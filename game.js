@@ -420,14 +420,15 @@
     }
     const time = clockText(playback.elapsed);
     if (get("bout-clock").textContent !== time) get("bout-clock").textContent = time;
-    if (playback.elapsed >= report.duration) finishPlayback();
+    if (playback.elapsed >= report.duration) finishPlayback(now);
   }
 
-  function finishPlayback() {
+  function finishPlayback(resultAt = null) {
     const report = state.report;
     const finalEvent = report.events.at(-1);
     const preceding = report.events.at(-2);
     playback.finished = true;
+    playback.resultAt = resultAt;
     playback.hp = finalEvent.hp;
     playback.elapsed = report.duration ?? 0;
     const clock = get("bout-clock");
@@ -509,6 +510,8 @@
     ctx.drawImage(scenery.arena, 0, 0);
     const report = state.report;
     const elapsed = playback.elapsed;
+    const tail = playback.resultAt === null || playback.resultAt === undefined ? 0 : now - playback.resultAt;
+    const animating = !playback.finished || (playback.resultAt != null && tail < 620);
     while (playback.strikes[playback.strikeIndex]?.at <= elapsed) playback.strikeIndex++;
     const lastStrike = playback.strikes[playback.strikeIndex - 1];
     const nextStrike = playback.strikes[playback.strikeIndex];
@@ -519,18 +522,52 @@
       reach: report.units[strike.actor].reach ?? 30,
       closeness: Math.max(closeFromLast, closeToNext)
     } : null);
-    const dodge = lastStrike?.effect === "dodge" && closeFromLast > 0;
-    if (dodge) positions[1 - lastStrike.actor].y += closeFromLast * 12;
-    const motion = !playback.finished && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const order = positions[0].y > positions[1].y ? [1, 0] : [0, 1];
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const attacks = [null, null];
+    const reactions = [null, null];
+    const impacts = [];
+    if (animating) {
+      const nearby = playback.strikes.slice(Math.max(0, playback.strikeIndex - 2), playback.strikeIndex + 2);
+      for (const event of nearby) {
+        const actor = event.actor;
+        const defender = 1 - actor;
+        const age = elapsed + tail - event.at;
+        const attack = A.combatPose(playback.fighters[actor].type, "attack", age, reducedMotion);
+        const react = A.combatPose(playback.fighters[defender].type, event.effect, age, reducedMotion);
+        if (attack) attacks[actor] = attack;
+        if (react) reactions[defender] = { pose: react, age, effect: event.effect };
+        if (age >= 0 && age < 340) impacts.push({ ...event, age });
+      }
+    }
+    const figures = positions.map((spot, index) => {
+      const other = positions[1 - index];
+      const dx = other.x - spot.x;
+      const dy = other.y - spot.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      const reaction = reactions[index];
+      const pose = reaction && (reaction.age >= 0 || !attacks[index]) ? reaction.pose : attacks[index];
+      const advance = pose?.advance ?? 0;
+      const sidestep = pose?.sidestep ?? 0;
+      const down = playback.hp[index] === 0 && !(reaction?.effect === "hit" && reaction.age < 260);
+      return {
+        x: spot.x + (dx * advance - dy * sidestep) / distance,
+        y: spot.y + (dy * advance + dx * sidestep) / distance,
+        mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down
+      };
+    });
+    const order = figures[0].y > figures[1].y ? [1, 0] : [0, 1];
     for (const index of order) {
       const fighter = playback.fighters[index];
-      const spot = positions[index];
-      A.sprite(ctx, spot.x, spot.y, fighter.look, {
-        scale: 2, mirror: spot.x > positions[1 - index].x,
-        step: motion ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0,
-        weapon: fighter.type, down: playback.hp[index] === 0
+      const figure = figures[index];
+      A.sprite(ctx, figure.x, figure.y, fighter.look, {
+        ...figure, scale: 2, weapon: fighter.type,
+        step: !playback.finished && !figure.pose && !reducedMotion
+          ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
       });
+    }
+    for (const event of impacts) {
+      A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect,
+        figures[event.actor], figures[1 - event.actor], event.age, reducedMotion);
     }
     playback.fighters.forEach((fighter, index) => {
       const hudX = index === 0 ? 25 : 247;

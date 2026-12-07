@@ -23,6 +23,68 @@
     { hair: 4, cloth: 1, skin: 0, face: 1, detail: 3 },
     { hair: 2, cloth: 2, skin: 2, face: 2, detail: 4 }
   ];
+  const attackFrames = {
+    shield: [
+      [-540, {}], [-290, { crouch: .15, lean: -.14, guard: .7, angle: -.75 }],
+      [0, { crouch: .12, lean: .22, advance: 8, guard: 1, angle: 2.1, extend: 4 }],
+      [170, { crouch: .12, lean: .16, advance: 5, guard: .8, angle: 2.3 }],
+      [490, {}]
+    ],
+    spear: [
+      [-550, {}], [-215, { lean: -.13, angle: 1.22, extend: -5 }],
+      [0, { lean: .24, advance: 10, angle: 1.55, extend: 9 }],
+      [140, { lean: .15, advance: 7, angle: 1.55, extend: 7 }], [430, {}]
+    ],
+    blade: [
+      [-620, {}], [-285, { lean: -.17, angle: -.92, extend: -2 }],
+      [-90, { angle: .36, advance: 4 }], [0, { lean: .26, angle: 2.28, advance: 12, extend: 5 }],
+      [220, { crouch: .12, angle: 2.5, advance: 7, extend: 3 }], [530, {}]
+    ],
+    skirmisher: [
+      [-360, {}], [-150, { crouch: .22, lean: -.1, angle: -.45, offhand: 1.2 }],
+      [0, { crouch: .13, lean: .27, advance: 14, angle: 1.98, extend: 4, offhand: -1 }],
+      [145, { lean: .14, advance: 10, angle: 2.2, offhand: 2.1 }],
+      [420, {}]
+    ]
+  };
+  const reactionFrames = {
+    block: [
+      [-240, {}], [0, { crouch: .14, lean: -.1, guard: 1, angle: .65, offhand: .8 }],
+      [150, { crouch: .14, advance: -4, guard: 1, angle: .65, offhand: .8 }], [520, {}]
+    ],
+    dodge: [
+      [-190, {}], [0, { crouch: .27, lean: -.23, sidestep: 11, advance: -6 }],
+      [150, { crouch: .19, lean: -.18, sidestep: 18, advance: -8 }], [530, {}]
+    ],
+    roll: [
+      [-205, {}], [0, { crouch: .32, sidestep: 12, advance: -5, roll: 1.6 }],
+      [210, { crouch: .36, sidestep: 25, advance: -9, roll: 4.9 }],
+      [370, { crouch: .14, sidestep: 19, roll: Math.PI * 2 }], [610, { roll: Math.PI * 2 }]
+    ],
+    hit: [
+      [0, { lean: -.21, angle: -.4, advance: -3, impact: 1 }],
+      [120, { lean: -.32, crouch: .15, angle: -.65, advance: -11, impact: .2 }], [470, {}]
+    ]
+  };
+
+  function combatPose(type, action, time, reducedMotion = false) {
+    const reaction = action === "dodge" && type === "skirmisher" && !reducedMotion ? "roll" : action;
+    const frames = action === "attack" ? attackFrames[type] : reactionFrames[reaction];
+    const nextIndex = frames?.findIndex(([at]) => at > time) ?? -1;
+    if (nextIndex < 1) return null;
+    const [start, from] = frames[nextIndex - 1];
+    const [end, to] = frames[nextIndex];
+    const progress = (time - start) / (end - start);
+    const pose = {};
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      pose[key] = (from[key] ?? 0) * (1 - progress) + (to[key] ?? 0) * progress;
+    }
+    if (reducedMotion) {
+      pose.advance = 0;
+      pose.sidestep = 0;
+    }
+    return pose;
+  }
 
   function rectangle(ctx, color, x, y, w, h) {
     ctx.fillStyle = color;
@@ -180,20 +242,30 @@
   }
 
   function sprite(ctx, x, y, look, options = {}) {
-    const skin = skins[look.skin];
-    const cloth = clothes[look.cloth];
+    const pose = options.pose ?? {};
+    const struck = pose.impact > .55;
+    const skin = struck ? ["#bc7451", "#e29b72", "#f6c59a"] : skins[look.skin];
+    const cloth = struck ? ["#874f3a", "#ba7250", "#e5aa79"] : clothes[look.cloth];
     const hair = hairColors[look.hair % hairColors.length];
     const step = options.step || 0;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (options.mirror) ctx.scale(-1, 1);
     if (options.scale) ctx.scale(options.scale, options.scale);
+    ellipse(ctx, "#303c2c", 0, 0, 8, 2);
     if (options.down) {
       ctx.translate(0, -4);
       ctx.rotate(-Math.PI / 2);
+    } else {
+      if (pose.roll) {
+        ctx.translate(0, -9);
+        ctx.rotate(pose.roll);
+        ctx.translate(0, 9);
+      }
+      if (pose.crouch) ctx.scale(1, 1 - pose.crouch);
+      if (pose.lean) ctx.transform(1, 0, -pose.lean, 1, 0, 0);
     }
     const fill = (color, dx, dy, w, h) => rectangle(ctx, color, dx, dy, w, h);
-    ellipse(ctx, "#303c2c", 0, 0, 8, 2);
     if ([3, 4, 5, 7].includes(look.hair)) fill(hair, -7, -17, 5, 11);
     fill("#412e24", -5, -7, 10, 5);
     fill("#38281e", -5, -4 + step, 4, 4);
@@ -223,29 +295,82 @@
     if (look.hair === 4) fill(hair, -8, -20, 4, 5);
     if (look.detail === 2 && !options.back) fill("#ca9d59", -5, -21, 10, 1);
     if (options.back) fill(hair, -5, -21, 10, 7);
-    if (options.weapon) equipment(ctx, options.weapon, look.gear);
+    if (options.weapon) equipment(ctx, options.weapon, look.gear, pose, skin[1], options.aim ?? 0);
     ctx.restore();
   }
 
-  function equipment(ctx, type, variant) {
+  function equipment(ctx, type, variant, pose, hand, aim) {
     const fill = (color, x, y, w, h) => rectangle(ctx, color, x, y, w, h);
-    if (type === "shield") {
-      ellipse(ctx, "#423323", -6, -9, 5, 6);
-      ellipse(ctx, variant ? "#af915a" : "#8e7147", -6, -9, 4, 5);
-      fill("#d4b983", -7, -10, 2, 2);
-      fill("#56635e", 7, -15, 3, 7);
-      fill("#bbc3a4", 8, -16, 2, 7);
-    } else if (type === "spear") {
-      fill("#6a4b30", 9, -23, 2, 22);
-      fill("#c4c7a6", 9, -26, 2, 5);
-      fill("#eeebcc", 9, -28, 1, 3);
-    } else {
-      const quick = type === "skirmisher";
-      fill("#614c32", 7, -8, 5, 2);
-      fill("#c4c7a6", 10, quick ? -14 : -19, 2, quick ? 7 : 12);
-      fill("#eeebcc", 11, quick ? -15 : -20, 1, quick ? 5 : 9);
-      if (quick) fill("#b2b692", -9, -10, 2, 5);
+    const guard = pose.guard ?? 0;
+    const extend = pose.extend ?? 0;
+    const angle = (pose.angle ?? 0) + aim * Math.min(1, Math.abs(pose.angle ?? 0));
+    function weapon(x, y, length, tilt, spear = false) {
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      if (tilt) ctx.rotate(tilt);
+      if (spear) {
+        fill("#6d5031", 0, -length + 4, 2, length + 5);
+        fill("#c4c7a6", -1, -length, 3, 6);
+        fill("#f3e8c5", 0, -length - 2, 1, 5);
+      } else {
+        fill("#6d5031", 0, -1, 2, 5);
+        fill("#866744", -1, -3, 4, 2);
+        fill(variant ? "#bdc6a6" : "#a5b7ad", 0, -length, 3, length - 3);
+        fill("#f3e8c5", 1, -length - 1, 1, length - 3);
+      }
+      fill(hand, 0, 0, 3, 2);
+      ctx.restore();
     }
+    if (type === "shield") {
+      weapon(6 + extend, -9, 10, angle);
+      const shieldX = -6 + guard * 12;
+      const shieldY = -9 - guard * 5;
+      ellipse(ctx, "#423323", shieldX, shieldY, 5, 6);
+      ellipse(ctx, variant ? "#af915a" : "#8e7147", shieldX, shieldY, 4, 5);
+      fill(guard > .7 ? "#f0d59a" : "#d4b983", shieldX - 1, shieldY - 1, 2, 2);
+      return;
+    }
+    const lengths = { spear: 21, blade: 15, skirmisher: 8 };
+    if (type === "skirmisher") weapon(-6 + guard * 8, -9, 8, pose.offhand ?? -.45);
+    weapon(6 + extend, -10, lengths[type], angle, type === "spear");
+  }
+
+  function combatEffect(ctx, type, effect, attacker, defender, elapsed, reducedMotion) {
+    if (elapsed < 0 || elapsed >= 340) return;
+    const time = elapsed / 340;
+    const dx = defender.x - attacker.x;
+    const dy = defender.y - attacker.y;
+    const contact = { x: attacker.x + dx * .68, y: attacker.y + dy * .68 - 24 };
+    ctx.save();
+    ctx.translate(Math.round(contact.x), Math.round(contact.y));
+    if (dx < 0) ctx.scale(-1, 1);
+    ctx.rotate(Math.atan2(dy, Math.abs(dx)) * .5);
+    ctx.globalAlpha = 1 - time * .8;
+    const pixel = (color, x, y, w, h) => rectangle(ctx, color, x, y, w, h);
+    if (!reducedMotion && time < .7) {
+      const trails = {
+        shield: [[-14, -7, 12, 3], [-6, -4, 9, 3], [0, -1, 8, 3]],
+        spear: [[-25, -3, 32, 2], [-19, 0, 31, 2]],
+        blade: [[-13, -12, 12, 3], [-5, -9, 12, 3], [1, -6, 10, 4], [6, -2, 8, 5], [3, 3, 9, 3]],
+        skirmisher: [[-11, -10, 10, 3], [-4, -7, 11, 2], [-8, 5, 11, 2], [-1, 2, 11, 2]]
+      };
+      for (const part of trails[type]) pixel("#fae8bd", ...part);
+    }
+    const burst = reducedMotion ? 4 : Math.round(4 + time * 10);
+    if (effect === "block") {
+      pixel("#ffd087", 5, -7, 3, 13);
+      pixel("#fff0ba", 0, -2, 14, 3);
+      pixel("#ffd087", 8 + burst, -burst - 3, 3, 3);
+      pixel("#ffd087", 8 + burst, burst, 3, 3);
+    } else if (effect === "hit") {
+      pixel("#faaf77", 5, -4, 7, 6);
+      pixel("#fdd3a0", 9 + burst, -burst, 4, 2);
+      pixel("#faaf77", 6 + burst * 2, burst, 3, 3);
+    } else {
+      pixel("#d3e0ca", 8, 3, 10, 2);
+      pixel("#d3e0ca", 12 + burst, 7, 7, 2);
+    }
+    ctx.restore();
   }
 
   function portrait(canvas, look) {
@@ -305,5 +430,6 @@
     return layer;
   }
 
-  root.BahaghariArt = { W, H, places, walkable, datuLooks, makeVillage, makeArena, sprite, portrait, rectangle };
+  root.BahaghariArt = { W, H, places, walkable, datuLooks, makeVillage, makeArena, sprite, portrait,
+    rectangle, combatPose, combatEffect };
 })(globalThis);
