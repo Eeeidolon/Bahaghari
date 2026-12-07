@@ -254,9 +254,7 @@
     const recentTargets = fighters.map(() => null);
     const followups = [];
     const combinations = fighters.map(() => null);
-    const nextAttack = units.map(unit => 600 + rng() * 970 + (46 - unit.reach) * 10);
-    const averageLevel = fighters.reduce((sum, fighter) => sum + fighter.level, 0) / fighters.length;
-    const minimum = 40000 + Math.ceil((averageLevel - 1) * 5000);
+    const nextAttack = units.map(unit => Math.round(600 + rng() * 970 + (46 - unit.reach) * 10));
     let at = 0;
     const ready = (index, type) => fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
@@ -283,11 +281,7 @@
     }
 
     function result(winner, outcome) {
-      // Stretch the exchanges together when the simulated finish would arrive too early.
-      const pace = Math.max(1, minimum / at);
-      const duration = Math.max(minimum, Math.round(at * pace));
-      for (const event of events) event.at = Math.round(event.at * pace);
-      return { events, winner, winningSide: side(winner), outcome, units, duration, pace };
+      return { events, winner, winningSide: side(winner), outcome, units, duration: at, pace: 1 };
     }
 
     function strike(actor, target, attackSkill = null, comboStep = 1) {

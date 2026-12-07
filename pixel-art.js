@@ -8,7 +8,7 @@
     .map(definition => definition.file));
   const sheets = Object.fromEntries([...spriteFiles].map(file => {
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + file + "?v=15";
+    image.src = "art/sprites/mandirigmas/" + file + "?v=16";
     return [file, image];
   }));
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
@@ -510,7 +510,7 @@
 
   function spriteClip(fighter, name) {
     const citizen = atlas?.citizens?.[fighter.sprite];
-    if (citizen) return citizen.clips[name.replace(/-west$/, "-east")];
+    if (citizen) return citizen.clips[name];
     const looks = atlas?.classes[fighter.type]?.looks;
     return looks?.[fighter.look.gear]?.clips[name] ?? looks?.[0].clips[name];
   }
@@ -530,7 +530,7 @@
     if (impact) {
       for (let index = 0; index < clip.impactFrame; index++) time += clip.frames[index].durationMs;
     }
-    if (clip.loop) time %= duration;
+    if (clip.loop) time = ((time % duration) + duration) % duration;
     if (clip.hold && time >= duration) return clip.frames.at(-1);
     if (time < 0 || time >= duration) return null;
     return clip.frames.find(frame => (time -= frame.durationMs) < 0);
@@ -555,7 +555,8 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(x), Math.round(y));
-    if ((options.weapon && options.mirror) || (fighter.sprite && direction === "west")) ctx.scale(-1, 1);
+    const facingTarget = options.weapon && (options.frame || options.down || clipName === "battle-idle");
+    if (facingTarget ? options.mirror : clip.mirror) ctx.scale(-1, 1);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
@@ -770,7 +771,7 @@
     if (look.detail === 1) box("#dfb977", 13, 29, 2, 3);
     if (look.detail === 3) box("#dfb977", 22, 40, 7, 2);
     const image = sheetFor(fighter);
-    const frame = spriteClip(fighter, "walk-east")?.frames[0];
+    const frame = spriteClip(fighter, "idle-southeast")?.frames[0];
     if (!image || !frame) return;
     function paintPortrait() {
       ctx.clearRect(0, 0, 48, 48);

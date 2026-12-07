@@ -16,6 +16,7 @@
   const saveKey = "bahaghari.campaign.v1";
   const datuLabels = ["Olive and Rattan", "Indigo and Clay", "Rust and Sand"];
   const keys = new Set();
+  const compass = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
   const position = { x: 171, y: 137, mirror: false, back: false, direction: "south", walkTime: 0 };
   const inputs = {
     arrowup: "up", w: "up", arrowdown: "down", s: "down",
@@ -37,7 +38,20 @@
   function load() {
     try {
       const data = JSON.parse(localStorage.getItem(saveKey));
-      return data?.version === 1 && data.opponent ? data : null;
+      if (data?.version !== 1 || !data.opponent) return null;
+      const report = data.phase === "bout" ? data.report : null;
+      if (Number.isFinite(report?.pace) && report.pace > 1 && report.duration && report.events?.length) {
+        // Keep the same outcome and progress when resuming a bout saved with a time floor.
+        const pace = report.pace;
+        for (const event of report.events) event.at = Math.round(event.at / pace);
+        report.duration = report.events.at(-1).at;
+        if (report.startedAt) {
+          const now = Date.now();
+          report.startedAt = now - Math.max(0, now - report.startedAt) / pace;
+        }
+        report.pace = 1;
+      }
+      return data;
     } catch {
       return null;
     }
@@ -871,8 +885,12 @@
   }
 
   function walkDirection(dx, dy) {
-    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "west" : "east";
-    return dy < 0 ? "north" : "south";
+    return compass[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + compass.length) % compass.length];
+  }
+
+  function strideTime(distance, scale, direction) {
+    const projection = direction === "north" || direction === "south" ? .73 : direction.length > 5 ? .89 : 1;
+    return distance * 26 / (scale * projection);
   }
 
   function villagers(now, dt) {
@@ -935,7 +953,8 @@
       const drill = !moving && actor.role === "train";
       const distance = previous.area === actor.area ? Math.hypot(actor.x - previous.x, actor.y - previous.y) : 0;
       const walking = distance > .035 || marching;
-      actor.walkTime = walking ? (actor.walkTime ?? 0) + (marching ? dt : distance * 17) : 0;
+      actor.walkTime = walking
+        ? (actor.walkTime ?? 0) + strideTime(marching ? dt * .035 : distance, .65, actor.direction ?? "south") : 0;
       const time = walking ? actor.walkTime : now + fighter.id * 120;
       visible.push({
         x: actor.x, y: actor.y, fighter, walking, time,
@@ -964,8 +983,9 @@
     const look = { hair: (index + 3) % 8, cloth: (index + 3) % 6, skin: (index + 1) % 5, face: index % 4, detail: 3 };
     return {
       x: room.guide.x + dx * progress, y: room.guide.y + dy * progress, service: true,
-      fighter: { look, sprite: villageArea }, direction, walking, time: walking ? travelTime * .58 : now + index * 57,
-      mirror: direction === "west", step: walking ? Math.round(Math.sin(travelTime / 125)) : 0
+      fighter: { look, sprite: villageArea }, direction, walking,
+      time: walking ? strideTime(Math.hypot(dx, dy) * travelTime / duration, .65, direction) : now + index * 57,
+      mirror: direction.endsWith("west"), step: walking ? Math.round(Math.sin(travelTime / 125)) : 0
     };
   }
 
@@ -988,7 +1008,7 @@
     }
     const travel = Math.hypot(position.x - beforeX, position.y - beforeY);
     if (travel) position.direction = walkDirection(position.x - beforeX, position.y - beforeY);
-    position.walkTime = travel ? position.walkTime + travel * 20 : 0;
+    position.walkTime = travel ? position.walkTime + strideTime(travel, .76, position.direction) : 0;
     const room = A.rooms[villageArea];
     let painted = false;
     if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
@@ -1098,6 +1118,7 @@
     const elapsed = playback.elapsed;
     const teamSize = playback.teamSize;
     const large = teamSize > 2;
+    const artScale = large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .86 : 1.12);
     const tail = playback.resultAt == null ? 0 : now - playback.resultAt;
     const animating = !playback.finished || (playback.resultAt != null && tail < 760);
     const { nearby, positions, targets } = arenaLayout(elapsed);
@@ -1157,13 +1178,18 @@
       const vy = previous ? spot.y - previous.y : 0;
       const travel = Math.hypot(vx, vy);
       const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
-      const footTime = (previous?.footTime ?? index * 83) + Math.min(travel, 9) * 25;
+      const backpedal = toward < -.55 && distance < (report.units[index].reach ?? 30) + 9;
+      const headingX = travel > .09 ? (previous?.headingX ?? vx) * .72 + vx * .28 : previous?.headingX ?? 0;
+      const headingY = travel > .09 ? (previous?.headingY ?? vy) * .72 + vy * .28 : previous?.headingY ?? 0;
       const stillMs = travel < .09 ? (previous?.stillMs ?? 0) + Math.min(50, now - (previous?.now ?? now)) : 0;
-      const motion = playback.finished || reducedMotion || stillMs > 110 ? "battle-idle"
-        : travel < .09 ? previous?.motion ?? "battle-idle"
-          : toward > .42 ? "advance" : toward < -.42 ? "retreat" : "circle";
+      const direction = backpedal ? walkDirection(dx, dy)
+        : travel > .09 ? walkDirection(headingX, headingY) : previous?.direction ?? walkDirection(dx, dy);
+      const footTime = (previous?.footTime ?? index * 83) +
+        strideTime(Math.min(travel, 9), artScale, direction) * (backpedal ? -1 : 1);
+      const motion = playback.finished || reducedMotion || stillMs > 110 || (!previous && !travel)
+        ? "battle-idle" : "battle-walk-" + direction;
       const mirror = Math.abs(dx) < 4 ? previous?.mirror ?? dx < 0 : dx < 0;
-      playback.footwork[index] = { ...spot, footTime, motion, stillMs, now, mirror };
+      playback.footwork[index] = { ...spot, footTime, direction, headingX, headingY, stillMs, now, mirror };
       return {
         x: spot.x + (dx * advance - dy * sidestep) / distance,
         y: spot.y + (dy * advance + dx * sidestep) / distance,
@@ -1178,7 +1204,7 @@
       const figure = figures[index];
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
-        fighter, artScale: large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .86 : 1.12),
+        fighter, artScale,
         time: figure.motion === "battle-idle" ? elapsed + index * 110 : figure.footTime,
         still: reducedMotion || playback.finished,
         step: !playback.finished && !figure.pose && !reducedMotion

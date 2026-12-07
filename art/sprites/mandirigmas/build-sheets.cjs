@@ -5,8 +5,11 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const sourceArt = require("./figure-source.json");
 const citizenArt = require("./citizen-source.json");
-for (const [direction, figures] of Object.entries(citizenArt)) {
-  Object.assign(sourceArt[direction], figures);
+const turnaroundArt = require("./turnaround-source.json");
+for (const views of [citizenArt, turnaroundArt]) {
+  for (const [direction, figures] of Object.entries(views)) {
+    sourceArt[direction] = { ...sourceArt[direction], ...figures };
+  }
 }
 for (const variants of Object.values(sourceArt)) {
   for (const figure of Object.values(variants)) figure.pixels = zlib.gunzipSync(Buffer.from(figure.rgba, "base64"));
@@ -48,6 +51,14 @@ const villageGroups = {
   datu: ["datu-0", "datu-1", "datu-2"],
   villagers: ["farm", "healer", "train", "requests", "arena"]
 };
+const directions = {
+  south: { source: "front", x: 0, y: .73 },
+  southeast: { source: "unarmed", x: .71, y: .54 },
+  east: { source: "profile", x: 1, y: 0 },
+  northeast: { source: "rearDiagonal", x: .71, y: -.54 },
+  north: { source: "rear", x: 0, y: -.73 }
+};
+const mirroredDirections = { west: "east", southwest: "southeast", northwest: "northeast" };
 
 const gaitTimes = [60, 48, 48, 52, 52, 56, 60, 48, 48, 52, 52, 56];
 function gait(frame, amplitude = 1, backward = false) {
@@ -70,10 +81,10 @@ function gait(frame, amplitude = 1, backward = false) {
   };
 }
 const clips = [
-  ...["south", "west", "east", "north"].map(direction => ({
+  ...Object.keys(directions).map(direction => ({
     id: "walk-" + direction, label: "Walk " + direction, mode: "village", direction, times: gaitTimes, loop: true
   })),
-  ...["south", "west", "east", "north"].map(direction => ({
+  ...Object.keys(directions).map(direction => ({
     id: "idle-" + direction, label: "Stand " + direction, mode: "village", direction, times: [200, 200, 200, 200], loop: true
   })),
   { id: "drill", label: "Training drill", mode: "village", direction: "east",
@@ -82,6 +93,9 @@ const clips = [
   { id: "battle-idle", label: "Battle stance", mode: "battle", times: [150, 120, 120, 135, 135, 160], loop: true },
   ...["advance", "retreat", "circle"].map(id => ({
     id, label: id[0].toUpperCase() + id.slice(1), mode: "battle", times: gaitTimes, loop: true
+  })),
+  ...Object.keys(directions).map(direction => ({
+    id: "battle-walk-" + direction, label: "Armed walk " + direction, mode: "battle", direction, times: gaitTimes, loop: true
   })),
   { id: "attack", label: "Attack", mode: "battle", times: [75, 100, 80, 55, 75, 95, 105, 100], impact: 3 },
   { id: "combo", label: "Second strike", mode: "battle", times: [55, 66, 68, 55, 65, 78, 100], impact: 3 },
@@ -335,6 +349,7 @@ function effect(p, action, type, phase) {
 
 function poseFor(type, clip, frame) {
   if (clip.id.startsWith("walk-")) return gait(frame);
+  if (clip.id.startsWith("battle-walk-")) return gait(frame, .84);
   if (clip.id.startsWith("idle-")) return { hips: [0, .5, 1, .5][frame] };
   if (clip.id === "rest") return { roll: -Math.PI / 2, shift: 7, bob: 18, hips: [0, .5, 1, .5][frame] };
   if (clip.id === "drill") {
@@ -435,11 +450,46 @@ function rollShape(roll, lying) {
   return { width: 1 - .32 * fold, height: 1 - .48 * fold, drop: 11 * fold };
 }
 
+function figurePixel(source, x, y) {
+  const sx = Math.round(x + source.anchor);
+  const sy = Math.round(y + source.height - 1);
+  if (sx < 0 || sx >= source.width || sy < 0 || sy >= source.height) return -1;
+  const pixel = (sy * source.width + sx) * 4;
+  return source.pixels[pixel + 3] ? pixel : -1;
+}
+
+function gaitPixel(source, x, y, pose, view, armed) {
+  const height = -y / source.height;
+  if (height <= .36) {
+    // Sample both legs independently. A swinging foot can cross the support foot.
+    for (const near of [true, false]) {
+      const step = near ? pose.front : pose.rear;
+      const lift = near ? pose.frontRise : pose.rearRise;
+      const foreAft = step * 1.58;
+      const upDown = foreAft * view.y - lift * 1.25;
+      const shin = source.height * .35;
+      const sy = y < -shin ? y : (y - upDown) / (1 + upDown / shin);
+      const legWeight = Math.max(0, 1 + sy / shin);
+      const convergence = view.source === "unarmed" ? .42 : view.source === "profile" ? .05 : .19;
+      const sx = (x - foreAft * view.x * legWeight) / (1 - convergence * legWeight);
+      if ((sx >= 0) !== near) continue;
+      const sample = figurePixel(source, sx, sy);
+      if (sample >= 0) return sample;
+    }
+    return -1;
+  }
+  const step = x >= 0 ? pose.front : pose.rear;
+  const arm = Math.min(1, Math.max(0, (Math.abs(x) - 11) / 12)) *
+    Math.max(0, 1 - Math.abs(height - .5) * 6);
+  const swing = step * arm * (armed ? .13 : .75);
+  const shoulder = (pose.twist ?? 0) * Math.min(1, height);
+  return figurePixel(source, x + swing * view.x - shoulder * .35, y + swing * view.y);
+}
+
 function plotFigure(image, source, pose, clip, type) {
   const [pivotX, pivotY] = PIVOT;
   const battle = clip.mode === "battle";
-  const side = battle || clip.direction === "east" || clip.direction === "west";
-  const mirror = clip.direction === "west" ? -1 : 1;
+  const view = directions[clip.direction ?? "southeast"];
   const shift = pose.shift ?? 0;
   const roll = pose.roll ?? 0;
   const lean = (pose.lean ?? 0) * .7;
@@ -452,37 +502,25 @@ function plotFigure(image, source, pose, clip, type) {
   const sin = Math.sin(roll);
   for (let y = 3; y < CELL - 3; y++) {
     for (let x = 3; x < CELL - 3; x++) {
-      const dx = (x - pivotX) * mirror - (bodyX - pivotX);
+      const dx = x - bodyX;
       const dy = y - bodyY;
       let sx = (dx * cos + dy * sin) / tuck.width;
       let sy = (-dx * sin + dy * cos) / tuck.height + centerY - pivotY;
       const height = -sy / source.height;
       sy -= (pose.hips ?? 0) * Math.max(0, Math.min(1, height * 1.8));
       sx -= lean * height * DENSITY;
-      if (pose.locomotion || pose.drill || battle && !clip.loop && !lying) {
+      if (!pose.locomotion && (pose.drill || battle && !clip.loop && !lying)) {
         const right = sx > 0;
         const leg = Math.max(0, 1 - height * 3.2);
         const arm = Math.min(1, Math.max(0, (Math.abs(sx) - 14) / 12)) *
           Math.max(0, 1 - Math.abs(height - .39) * 5);
-        if (pose.locomotion) {
-          const step = right ? pose.front : pose.rear;
-          const lift = right ? pose.frontRise : pose.rearRise;
-          const shoulderSwing = (pose.twist ?? 0) * Math.min(1, Math.max(0, height));
-          sx -= leg * (side ? 1.75 : .5) * step + shoulderSwing - arm * step * (battle ? .13 : .9);
-          sy += leg * (lift * 1.65 + (side ? 0 : step * .85));
-          if (!battle) sx *= 1 + leg * .14;
-        } else if (battle || pose.drill) {
-          const [handX, handY] = gripFor(type, pose, right);
-          sx -= arm * (handX - (right ? type === "shield" ? 15 : 14 : -15)) * DENSITY;
-          sy -= arm * (handY + 19) * DENSITY;
-          sx -= leg * (right ? Math.max(shift, 0) : -Math.abs(shift) * .7);
-        }
+        const [handX, handY] = gripFor(type, pose, right);
+        sx -= arm * (handX - (right ? type === "shield" ? 15 : 14 : -15)) * DENSITY;
+        sy -= arm * (handY + 19) * DENSITY;
+        sx -= leg * (right ? Math.max(shift, 0) : -Math.abs(shift) * .7);
       }
-      const sampleX = Math.round(sx + source.anchor);
-      const sampleY = Math.round(sy + source.height - 1);
-      if (sampleX < 0 || sampleX >= source.width || sampleY < 0 || sampleY >= source.height) continue;
-      const from = (sampleY * source.width + sampleX) * 4;
-      if (source.pixels[from + 3]) {
+      const from = pose.locomotion ? gaitPixel(source, sx, sy, pose, view, battle) : figurePixel(source, sx, sy);
+      if (from >= 0) {
         source.pixels.copy(image.rgba, (y * CELL + x) * 4, from, from + 4);
       }
     }
@@ -501,8 +539,9 @@ function sprite(type, look, clip, keyPose) {
   };
   const g = painter((x, y, color) => inkAt(ax + x * DENSITY, ay + y * DENSITY, color));
   if (clip.id !== "rest") g.oval("#251e1d55", pose.shift ?? 0, 2, 13, 2);
-  const armed = clip.mode === "battle" && (clip.loop || clip.id === "fall");
-  const mode = armed ? "armed" : clip.direction === "north" ? "rear" : "unarmed";
+  const directionalBattle = clip.id.startsWith("battle-walk-");
+  const armed = clip.mode === "battle" && (clip.loop || clip.id === "fall") && !directionalBattle;
+  const mode = armed ? "armed" : directions[clip.direction ?? "southeast"].source;
   plotFigure(image, sourceArt[mode][look.name], pose, clip, type);
   if (clip.mode === "battle" && mode !== "armed") {
     if (type === "shield") plotShield(image, look, pose);
@@ -517,8 +556,18 @@ function sprite(type, look, clip, keyPose) {
       const iy = Math.round(ay + py * DENSITY);
       if (ix >= 3 && iy >= 3 && ix < CELL-4 && iy < CELL-4) inkAt(ix, iy, color);
     });
-    const hand = gripFor(type, pose, type !== "shield");
-    equipment(held, type, pose, hand, gripFor(type, pose, false), look);
+    if (directionalBattle) {
+      const rear = clip.direction.startsWith("north");
+      const side = clip.direction === "east";
+      const tilt = type === "spear" ? (rear ? -74 : -27) : (rear ? 118 : 54);
+      const nearHand = side ? [8, -22] : [15, -19];
+      const farHand = side ? [-6, -20] : [-15, -19];
+      equipment(held, type, { ...pose, angle: tilt, off: rear ? 140 : 115 },
+        type === "shield" ? farHand : nearHand, farHand, look);
+    } else {
+      const hand = gripFor(type, pose, type !== "shield");
+      equipment(held, type, pose, hand, gripFor(type, pose, false), look);
+    }
     effect(g, clip.id, type, pose.fx);
   }
   return image;
@@ -566,6 +615,16 @@ const atlas = { cell: {width:CELL,height:CELL}, pivot: {x:PIVOT[0],y:PIVOT[1]}, 
 const overview = bitmap(1280, 640);
 const overviewArt = painter(overview.pixel);
 overviewArt.rect("#20251f", 0, 0, overview.width, overview.height);
+function addMirrors(clips, prefixes) {
+  for (const prefix of prefixes) {
+    for (const [direction, source] of Object.entries(mirroredDirections)) {
+      const clip = clips[prefix + source];
+      clips[prefix + direction] = {
+        ...clip, direction, label: clip.label.replace(source, direction), mirror: true
+      };
+    }
+  }
+}
 for (const [column, [type, definition]] of Object.entries(classes).entries()) {
   const animations = clips.map(clip => ({ clip, ...clipFrames(type, clip) }));
   const framesPerLook = animations.reduce((sum, animation) => sum + animation.frames.length, 0);
@@ -595,10 +654,11 @@ for (const [column, [type, definition]] of Object.entries(classes).entries()) {
       group.clips[clip.id] = { label: clip.label, mode: clip.mode, direction: clip.direction ?? "east",
         loop: !!clip.loop, impactFrame, hold: clip.id === "fall", frames: frameList };
     }
+    addMirrors(group.clips, ["walk-", "idle-", "battle-walk-"]);
   }
   writePng(file,sheet);
 }
-const citizenClips = clips.filter(clip => /^(walk|idle)-(east|north|south)$/.test(clip.id));
+const citizenClips = clips.filter(clip => clip.mode === "village" && /^(walk|idle)-/.test(clip.id));
 const citizenFrames = citizenClips.reduce((total, clip) => total + clip.times.length, 0);
 for (const [file, names] of Object.entries(villageGroups)) {
   const sheet = bitmap(CELL * COLUMNS, CELL * Math.ceil(citizenFrames * names.length / COLUMNS));
@@ -614,8 +674,9 @@ for (const [file, names] of Object.entries(villageGroups)) {
         copy(sprite(null, { name }, clip, poseFor(null, clip, frame)), sheet, x, y);
         return { x, y, durationMs };
       });
-      character.clips[clip.id] = { loop: true, frames };
+      character.clips[clip.id] = { label: clip.label, loop: true, direction: clip.direction, frames };
     }
+    addMirrors(character.clips, ["walk-", "idle-"]);
   }
   writePng(file + ".png", sheet);
 }
@@ -717,7 +778,13 @@ const preview = `<!doctype html>
       const selected = frames.find(item => (time -= item.durationMs) < 0) || frames.at(-1);
       const {width,height} = atlas.cell;
       ctx.clearRect(0,0,width,height);
+      ctx.save();
+      if (clip.mirror) {
+        ctx.translate(atlas.pivot.x * 2, 0);
+        ctx.scale(-1, 1);
+      }
       ctx.drawImage(image,selected.x,selected.y,width,height,0,0,width,height);
+      ctx.restore();
     }
   }
   function tick(now) {
