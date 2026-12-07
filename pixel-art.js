@@ -101,7 +101,7 @@
     ],
     hit: [
       [0, { lean: -.21, angle: -.4, advance: -3, impact: 1 }],
-      [120, { lean: -.32, crouch: .15, angle: -.65, advance: -11, impact: .2 }], [470, {}]
+      [105, { lean: -.32, crouch: .15, angle: -.65, advance: -13, impact: .2 }], [470, {}]
     ]
   };
   const skillFrames = {
@@ -557,6 +557,24 @@
     return withSheet(clip, reducedMotion && frame ? timedFrame(clip, age, true, true) : frame);
   }
 
+  function combatContact(fighter, direction, kind) {
+    const mirrored = direction.endsWith("west");
+    const source = direction.replace(/west$/, "east");
+    const profile = atlas.contact;
+    const bearing = profile.directions[source];
+    const heading = { x: bearing.x * (mirrored ? -1 : 1), y: bearing.y };
+    if (kind === "weapon") {
+      const reach = profile.reach[fighter.type];
+      return { x: heading.x * reach, y: heading.y * reach - profile.height };
+    }
+    if (kind === "guard" && fighter.type === "shield") {
+      const x = direction === "southeast" || direction === "southwest" ? 13 : 7 + bearing.x * 4.5;
+      return { x: mirrored ? -x : x, y: -25 + bearing.y * 4 };
+    }
+    const guard = kind === "guard" ? 5 : 0;
+    return { x: heading.x * guard, y: -profile.height + heading.y * guard };
+  }
+
   function drawCharacter(ctx, fighter, x, y, options) {
     if (!sheetReady(fighter)) return false;
     const direction = options.direction ?? "south";
@@ -685,77 +703,24 @@
     weapon(6 + extend, -10, lengths[type], angle, type === "spear");
   }
 
-  function combatEffect(ctx, type, effect, attacker, defender, elapsed, reducedMotion) {
-    if (elapsed < 0 || elapsed >= 340) return;
-    const time = elapsed / 340;
-    const dx = defender.x - attacker.x;
-    const dy = defender.y - attacker.y;
-    const contact = { x: attacker.x + dx * .68, y: attacker.y + dy * .68 - 24 };
+  function combatEffect(ctx, effect, contact, elapsed, scale, reducedMotion) {
+    if (effect === "dodge" || elapsed < 0 || elapsed >= 210) return;
+    const progress = elapsed / 210;
     ctx.save();
     ctx.translate(Math.round(contact.x), Math.round(contact.y));
-    if (dx < 0) ctx.scale(-1, 1);
-    ctx.rotate(Math.atan2(dy, Math.abs(dx)) * .5);
-    ctx.globalAlpha = 1 - time * .8;
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = 1 - progress;
     const pixel = (color, x, y, w, h) => rectangle(ctx, color, x, y, w, h);
-    if (!reducedMotion && time < .7) {
-      const trails = {
-        shield: [[-14, -7, 12, 3], [-6, -4, 9, 3], [0, -1, 8, 3]],
-        spear: [[-25, -3, 32, 2], [-19, 0, 31, 2]],
-        blade: [[-13, -12, 12, 3], [-5, -9, 12, 3], [1, -6, 10, 4], [6, -2, 8, 5], [3, 3, 9, 3]],
-        skirmisher: [[-11, -10, 10, 3], [-4, -7, 11, 2], [-8, 5, 11, 2], [-1, 2, 11, 2]]
-      };
-      for (const part of trails[type]) pixel("#fae8bd", ...part);
+    const guard = effect === "block";
+    const color = guard ? "#ffdf96" : "#f9b078";
+    const burst = reducedMotion ? 4 : Math.round(3 + progress * 9);
+    if (progress < .48) {
+      pixel(color, -2, -1, 5, 3);
+      pixel("#fff2d0", 0, -2, 2, 5);
     }
-    const burst = reducedMotion ? 4 : Math.round(4 + time * 10);
-    if (effect === "block") {
-      pixel("#ffd087", 5, -7, 3, 13);
-      pixel("#fff0ba", 0, -2, 14, 3);
-      pixel("#ffd087", 8 + burst, -burst - 3, 3, 3);
-      pixel("#ffd087", 8 + burst, burst, 3, 3);
-    } else if (effect === "hit") {
-      pixel("#faaf77", 5, -4, 7, 6);
-      pixel("#fdd3a0", 9 + burst, -burst, 4, 2);
-      pixel("#faaf77", 6 + burst * 2, burst, 3, 3);
-    } else {
-      pixel("#d3e0ca", 8, 3, 10, 2);
-      pixel("#d3e0ca", 12 + burst, 7, 7, 2);
-    }
-    ctx.restore();
-  }
-
-  function skillEffect(ctx, type, source, opponent, elapsed, reducedMotion) {
-    if (elapsed < 0 || elapsed >= 720) return;
-    const progress = elapsed / 720;
-    const dx = opponent.x - source.x;
-    const center = type === "shield" || type === "skirmisher" ? source : {
-      x: (source.x + opponent.x) / 2, y: (source.y + opponent.y) / 2
-    };
-    ctx.save();
-    ctx.translate(Math.round(center.x), Math.round(center.y));
-    if (dx < 0) ctx.scale(-1, 1);
-    ctx.globalAlpha = 1 - progress * .9;
-    const spread = reducedMotion ? 3 : Math.floor(progress * 15);
-    const pixel = (color, parts) => parts.forEach(part => rectangle(ctx, color, ...part));
-    switch (type) {
-      case "shield":
-        pixel("#ffd681", [[9, -40, 13, 3], [19, -37, 8, 4], [24, -33, 4, 19], [19, -14, 7, 4], [8, -10, 13, 3]]);
-        pixel("#fff2b9", [[24 + spread, -25, 6, 3], [21 + spread, -34, 3, 4], [21 + spread, -15, 3, 4]]);
-        break;
-      case "spear":
-        pixel("#9de7d2", [[-28, -27, 60, 2], [-16, -23, 53, 3], [0, -18, 25, 2]]);
-        pixel("#e8fff4", [[29 + spread, -27, 4, 4], [35 + spread, -23, 5, 3], [29 + spread, -18, 4, 3]]);
-        break;
-      case "blade":
-        pixel("#f6a96d", [[-24, -48, 16, 4], [-12, -44, 18, 5], [0, -39, 18, 5], [11, -34, 15, 6],
-          [19, -28, 10, 9], [13, -19, 15, 5], [3, -14, 16, 4]]);
-        pixel("#fff0b7", [[-20, -47, 14, 2], [-9, -42, 18, 2], [5, -36, 17, 3],
-          [18, -30, 8, 8], [21 + spread, -14, 4, 3], [24 + spread, -21, 3, 3]]);
-        break;
-      case "skirmisher":
-        pixel("#aab9eb", [[-26 - spread, -23, 13, 3], [-21 - spread, -17, 14, 2], [-14, -12, 10, 2]]);
-        pixel("#f0efff", [[11, -35, 15, 3], [23, -32, 8, 3], [16, -19, 16, 3], [25 + spread, -24, 5, 3]]);
-        break;
-    }
+    pixel(color, -burst, -burst, 2, 2);
+    pixel(color, burst, -burst + 1, 3, 2);
+    pixel(color, guard ? -burst : burst, burst, 2, 2);
     ctx.restore();
   }
 
@@ -832,6 +797,6 @@
 
   root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
     taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
-    battleFrame, preloadCombat, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
-    rectangle, combatPose, combatEffect, skillEffect };
+    battleFrame, combatContact, preloadCombat, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
+    rectangle, combatPose, combatEffect };
 })(globalThis);

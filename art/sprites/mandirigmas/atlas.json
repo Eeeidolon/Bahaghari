@@ -11,6 +11,37 @@
   "columns": 14,
   "battleFacing": "southeast",
   "battleMirror": "mirror around pivot.x for westward facings",
+  "contact": {
+    "reach": {
+      "shield": 23,
+      "spear": 39,
+      "blade": 30,
+      "skirmisher": 22
+    },
+    "height": 24,
+    "directions": {
+      "south": {
+        "x": 0,
+        "y": 0.73
+      },
+      "southeast": {
+        "x": 0.71,
+        "y": 0.54
+      },
+      "east": {
+        "x": 1,
+        "y": 0
+      },
+      "northeast": {
+        "x": 0.71,
+        "y": -0.54
+      },
+      "north": {
+        "x": 0,
+        "y": -0.73
+      }
+    }
+  },
   "classes": {
     "shield": {
       "name": "Shield Fighter",

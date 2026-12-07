@@ -59,6 +59,8 @@ const directions = {
   north: { source: "rear", x: 0, y: -.73 }
 };
 const mirroredDirections = { west: "east", southwest: "southeast", northwest: "northeast" };
+const contactReach = { shield: 23, spear: 39, blade: 30, skirmisher: 22 };
+const weaponLength = { short: 15, spear: 29, blade: 18, knife: 9 };
 
 const gaitTimes = [60, 48, 48, 52, 52, 56, 60, 48, 48, 52, 52, 56];
 function gait(frame, amplitude = 1, backward = false) {
@@ -173,7 +175,7 @@ const defense = {
     { gx: 8, gy: -22, angle: -76, shield: 2, fx: 2 }, idle
   ],
   hurt: [
-    idle, { gx: 6, gy: -17, angle: -63, shift: -4, lean: -2, flash: true, fx: 0 },
+    idle, { gx: 6, gy: -17, angle: -63, lean: -.45, flash: true, fx: 0 },
     { gx: 4, gy: -18, angle: -109, shift: -7, lean: -3, bob: 2, fx: 1 },
     { gx: 7, gy: -17, angle: -103, shift: -8, lean: -2, bob: 3, fx: 2 },
     { gx: 7, gy: -18, angle: -79, shift: -3, bob: 1 }, idle
@@ -272,10 +274,14 @@ function painter(pixel) {
   return { pixel, rect, poly, line, oval };
 }
 
-function weapon(p, grip, degrees, kind) {
+function weapon(p, grip, degrees, kind, lengthScale = 1, contact = null) {
   const angle = degrees * Math.PI / 180;
-  const point = (forward, across) => [grip[0] + forward * Math.cos(angle) - across * Math.sin(angle),
-    grip[1] + forward * Math.sin(angle) + across * Math.cos(angle)];
+  const point = (forward, across) => {
+    const reach = forward > 0 ? forward * lengthScale : forward;
+    const curve = contact && kind === "short" ? 6 * Math.max(0, forward) / weaponLength.short : 0;
+    return [grip[0] + reach * Math.cos(angle) - (across + curve) * Math.sin(angle),
+      grip[1] + reach * Math.sin(angle) + (across + curve) * Math.cos(angle)];
+  };
   const shape = (color, points) => p.poly(color, points.map(([f,a]) => point(f,a)));
   const line = (color, from, to, width) => p.line(color, ...point(from,0), ...point(to,0), width);
   if (kind === "spear") {
@@ -305,12 +311,16 @@ function weapon(p, grip, degrees, kind) {
 }
 
 function equipment(p, type, pose, hand, far, look) {
+  const contact = pose.contact;
+  const angle = contact ? Math.atan2(contact[1] - hand[1], contact[0] - hand[0]) * 180 / Math.PI : pose.angle;
+  const kind = type === "shield" ? "short" : type === "skirmisher" ? "knife" : type;
+  const lengthScale = contact ? Math.hypot(contact[0] - hand[0], contact[1] - hand[1]) / weaponLength[kind] : 1;
   if (type === "shield") {
     const carried = pose.gx === undefined || (pose.gx <= 8 && pose.angle === idle.angle);
-    weapon(p, hand, carried && !pose.projected ? 150 : pose.angle, "short");
+    weapon(p, hand, !contact && carried && !pose.projected ? 150 : angle, kind, lengthScale, contact);
   } else {
     if (type === "skirmisher") weapon(p, far, pose.off ?? 57, "knife");
-    weapon(p, hand, pose.angle, type === "skirmisher" ? "knife" : type);
+    weapon(p, hand, angle, kind, lengthScale, contact);
   }
   const skin = skins[look.skin];
   p.rect(skin[2], hand[0], hand[1], 2, 2);
@@ -461,6 +471,7 @@ function plotShield(image, look, pose, view) {
 }
 
 function gripFor(type, pose, right, view) {
+  if (pose.contactHand && right === (type !== "shield")) return pose.contactHand;
   const moveX = (pose.gx ?? 8) - 8;
   const moveY = (pose.gy ?? -19) + 19;
   if (view) {
@@ -471,6 +482,27 @@ function gripFor(type, pose, right, view) {
   }
   if (type === "shield") return right ? [15, -19] : [-15 + moveX * .65, -19 + moveY * .5];
   return right ? [14 + moveX * .75, -19 + moveY * .65] : [-15, -19 + (pose.off ?? 0) * .025];
+}
+
+function placeContact(type, pose, clip, view) {
+  const offense = ["attack", "combo", "finisher"].includes(clip.id) || clip.id === "skill" && type !== "shield";
+  if (!offense || pose.fx !== 0) return;
+  const heading = directions[clip.direction ?? "southeast"];
+  const reach = contactReach[type];
+  const shift = pose.shift ?? 0;
+  // Store the endpoint relative to the moving hand layer. The atlas exposes the same screen-space reach.
+  const tip = [reach * heading.x, -24 + reach * heading.y];
+  const contact = [tip[0] - shift * (view?.x ?? 1),
+    tip[1] - (pose.bob ?? 0) - shift * (view?.y ?? 0) * .7];
+  const kind = type === "shield" ? "short" : type === "skirmisher" ? "knife" : type;
+  const hand = gripFor(type, pose, type !== "shield", view);
+  const dx = contact[0] - hand[0];
+  const dy = contact[1] - hand[1];
+  const distance = Math.hypot(dx, dy) || 1;
+  const extend = Math.max(-7, Math.min(13, distance - weaponLength[kind]));
+  pose.contactHand = [hand[0] + dx / distance * extend, hand[1] + dy / distance * extend];
+  pose.contact = contact;
+  pose.tip = tip;
 }
 
 function projectWeapon(degrees, view, contact = false) {
@@ -604,6 +636,7 @@ function sprite(type, look, clip, keyPose) {
   if (clip.id !== "rest") g.oval("#251e1d55", pose.shift ?? 0, 2, 13, 2);
   const directionalBattle = /^battle-(walk|step)-/.test(clip.id);
   const view = clip.targetFacing || directionalBattle && clip.direction !== "southeast" ? directions[clip.direction] : null;
+  placeContact(type, pose, clip, view);
   const armed = clip.mode === "battle" && clip.id !== "battle-idle" &&
     (clip.loop || clip.id === "fall") && !directionalBattle && !view;
   const mode = armed ? "armed" : directions[clip.direction ?? "southeast"].source;
@@ -633,11 +666,14 @@ function sprite(type, look, clip, keyPose) {
     equipment(held, type, { ...pose, angle, off, projected: !!view }, hand, gripFor(type, pose, false, view), look);
   };
   const visibleGear = clip.mode === "battle" && !armed;
-  const gearBehind = view?.y < 0 && clip.id !== "fall";
+  const gearBehind = view?.y < 0 && clip.id !== "fall" && !pose.contact;
   if (visibleGear && gearBehind) gear();
   body();
   if (visibleGear && !gearBehind) gear();
-  if (visibleGear) {
+  if (pose.tip) {
+    inkAt(Math.round(ax + pose.tip[0] * DENSITY), Math.round(ay + pose.tip[1] * DENSITY), steel[2]);
+  }
+  if (visibleGear && !pose.contact) {
     const projected = view ? painter((x, y, color) => {
       const screenX = ax + (x * view.x - (y + 23) * view.y * .47) * DENSITY;
       const screenY = ay + (y + x * view.y * .78) * DENSITY;
@@ -688,7 +724,9 @@ function copy(from, to, x, y, scale = 1) {
 }
 
 const atlas = { cell: {width:CELL,height:CELL}, pivot: {x:PIVOT[0],y:PIVOT[1]}, pixelDensity: DENSITY,
-  columns: COLUMNS, battleFacing: "southeast", battleMirror: "mirror around pivot.x for westward facings", classes: {}, citizens: {} };
+  columns: COLUMNS, battleFacing: "southeast", battleMirror: "mirror around pivot.x for westward facings",
+  contact: { reach: contactReach, height: 24, directions: Object.fromEntries(Object.entries(directions)
+    .map(([direction, { x, y }]) => [direction, { x, y }])) }, classes: {}, citizens: {} };
 const overview = bitmap(1280, 640);
 const overviewArt = painter(overview.pixel);
 overviewArt.rect("#20251f", 0, 0, overview.width, overview.height);

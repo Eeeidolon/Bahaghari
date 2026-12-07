@@ -659,12 +659,15 @@
     const opponents = report.opponents ?? [report.enemy];
     const fighters = [...team, ...opponents];
     A.preloadCombat(fighters);
+    const choreography = planArena(fighters, report.events, team.length);
+    const duration = report.duration ? choreography.events.at(-1).at : null;
+    if (duration) report.presentationDuration = duration;
     const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
     playback = {
       index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
       skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
       downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), footwork: fighters.map(() => null),
-      strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
+      ...choreography, duration,
       origin: performance.now() - offset, elapsed: 0, fighters,
       finished: !report.duration
     };
@@ -698,18 +701,20 @@
     return event.target ?? 1 - event.actor;
   }
 
+  function isStrike(event) {
+    return event.effect === "hit" || event.effect === "block" || event.effect === "dodge";
+  }
+
   function stepPlayback(now) {
-    const report = state.report;
-    playback.elapsed = Math.min(report.duration, Math.max(0, now - playback.origin));
-    while (report.events[playback.index]?.at <= playback.elapsed) {
-      const event = report.events[playback.index++];
-      if (["hit", "block"].includes(event.effect)) {
+    playback.elapsed = Math.min(playback.duration, Math.max(0, now - playback.origin));
+    while (playback.events[playback.index]?.at <= playback.elapsed) {
+      const event = playback.events[playback.index++];
+      if (isStrike(event) && event.effect !== "dodge") {
         const target = strikeTarget(event);
         if (playback.hp[target] > 0 && event.hp[target] === 0) {
-          const spots = arenaLayout(event.at).positions;
-          playback.downSpots[target] = spots[target];
+          playback.downSpots[target] = event.approach.receive;
           playback.downTimes[target] = event.at;
-          playback.downFacings[target] = faceTarget(spots[target], spots[event.actor]);
+          playback.downFacings[target] = event.approach.receive.facing;
         }
       }
       playback.hp = event.hp;
@@ -719,20 +724,20 @@
     }
     const time = clockText(playback.elapsed);
     if (get("bout-clock").textContent !== time) get("bout-clock").textContent = time;
-    if (playback.elapsed >= report.duration) finishPlayback(now);
+    if (playback.elapsed >= playback.duration) finishPlayback(now);
   }
 
   function finishPlayback(resultAt = null) {
     const report = state.report;
-    const finalEvent = report.events.at(-1);
-    const preceding = report.events.at(-2);
+    const finalEvent = playback.events.at(-1);
+    const preceding = playback.events.at(-2);
     playback.finished = true;
     playback.resultAt = resultAt;
     playback.hp = finalEvent.hp;
-    playback.elapsed = report.duration ?? 0;
+    playback.elapsed = playback.duration ?? 0;
     const clock = get("bout-clock");
-    clock.hidden = !report.duration;
-    if (report.duration) clock.textContent = clockText(report.duration);
+    clock.hidden = !playback.duration;
+    if (playback.duration) clock.textContent = clockText(playback.duration);
     const amount = report.goldChange;
     get("bout-message").textContent = (report.won ? "Victory. " : "Defeat. ") +
       (preceding?.effect === "down" ? preceding.text + " " : "") + finalEvent.text +
@@ -1089,50 +1094,109 @@
     }
   }
 
+  function arenaScale(size) {
+    return size > 6 ? .46 : size > 2 ? .58 : size === 2 ? .86 : 1.12;
+  }
+
+  function patrolPositions(time, size) {
+    return size === 1 ? M.arenaPositions(time) : M.teamArenaPositions(time, size);
+  }
+
+  function mixSpot(from, to, progress) {
+    const t = Math.max(0, Math.min(1, progress));
+    const ease = t * t * (3 - 2 * t);
+    return { x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease };
+  }
+
+  function planArena(fighters, sourceEvents, size) {
+    const tracks = fighters.map(() => []);
+    const scale = arenaScale(size);
+    const opening = patrolPositions(0, size);
+    const events = [];
+    const strikes = [];
+    let cursor = 0;
+    for (const source of sourceEvents) {
+      const event = { ...source, at: Math.max(cursor, source.at) };
+      events.push(event);
+      cursor = event.at;
+      if (!isStrike(event)) continue;
+      const actor = event.actor;
+      const target = strikeTarget(event);
+      const prior = tracks[actor].at(-1);
+      const otherPrior = tracks[target].at(-1);
+      const patrol = patrolPositions(event.at, size);
+      const origin = index => {
+        const last = tracks[index].at(-1);
+        return last ? mixSpot(last, patrol[index], (event.at - last.at - 90) / 1280) : patrol[index];
+      };
+      const from = origin(actor);
+      const to = origin(target);
+      const attackFacing = faceTarget(from, to, prior?.target === target ? prior.facing : undefined);
+      const defenseFacing = compass[(compass.indexOf(attackFacing) + 4) % compass.length];
+      const weapon = A.combatContact(fighters[actor], attackFacing, "weapon");
+      const receiver = A.combatContact(fighters[target], defenseFacing, event.effect === "block" ? "guard" : "body");
+      const gapX = (weapon.x - receiver.x) * scale;
+      const gapY = (weapon.y - receiver.y) * scale;
+      const reach = Math.hypot(gapX, gapY) || 1;
+      const sidestep = event.effect === "dodge" ? 15 * scale * (actor % 2 ? -1 : 1) : 0;
+      const missX = -gapY / reach * sidestep;
+      const missY = gapX / reach * sidestep;
+      const lead = last => Math.max(36, Math.min(760, event.at - (last?.at ?? 0)));
+      const attackingLead = lead(prior) * .76;
+      const share = attackingLead / (attackingLead + lead(otherPrior) * .24);
+      const x = from.x + (to.x - from.x - gapX) * share;
+      const y = from.y + (to.y - from.y - gapY) * share;
+      const fit = (first, second, lower, upper) => Math.max(lower - Math.min(first, second),
+        Math.min(0, upper - Math.max(first, second)));
+      const fitX = fit(x, x + gapX + missX, 44, 340);
+      const fitY = fit(y, y + gapY + missY, 82, 197);
+      const launch = { x: x + fitX, y: y + fitY, target, facing: attackFacing };
+      const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
+        target: actor, facing: defenseFacing };
+      const arrive = (index, previous, spot) => {
+        const last = previous ?? opening[index];
+        const distance = Math.hypot(last.x - spot.x, last.y - spot.y);
+        return (previous?.at ?? 0) + Math.max(95, 64 + distance / .18);
+      };
+      // When several blows are scheduled close together, allow the fighters to finish their approach.
+      cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, receive)));
+      event.at = launch.at = receive.at = cursor;
+      event.approach = { launch, receive,
+        contact: { x: launch.x + weapon.x * scale, y: launch.y + weapon.y * scale } };
+      tracks[actor].push(launch);
+      tracks[target].push(receive);
+      strikes.push(event);
+    }
+    return { events, strikes, tracks };
+  }
+
+  function trackPosition(track, patrol, elapsed) {
+    let low = 0;
+    let high = track.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (track[mid].at <= elapsed) low = mid + 1;
+      else high = mid;
+    }
+    const before = track[low - 1];
+    const next = track[low];
+    const settle = next ? next.at - Math.min(44, (next.at - (before?.at ?? 0)) / 4) : Infinity;
+    const leave = before ? before.at + 20 : 0;
+    // Closely spaced exchanges share one approach, so a combo stays in range.
+    if (before && next && next.at - before.at <= 1250) {
+      return mixSpot(before, next, (elapsed - leave) / Math.max(1, settle - leave));
+    }
+    const roaming = before ? mixSpot(before, patrol, (elapsed - leave) / 720) : patrol;
+    if (!next) return roaming;
+    const approachStart = Math.max(leave, settle - 890);
+    return mixSpot(roaming, next, (elapsed - approachStart) / Math.max(1, settle - approachStart));
+  }
+
   function arenaLayout(elapsed) {
     const nearby = playback.strikes.filter(event => event.at >= elapsed - 780 && event.at <= elapsed + 1000);
-    const engagements = nearby.map(event => {
-      const progress = 1 - Math.abs(event.at - elapsed) / (event.at > elapsed ? 1000 : 780);
-      return { actor: event.actor, target: strikeTarget(event), reach: state.report.units[event.actor].reach ?? 30,
-        closeness: progress * progress * (3 - 2 * progress) };
-    }).sort((a, b) => b.closeness - a.closeness);
-    if (playback.teamSize === 1) {
-      const weight = engagements.reduce((sum, contact) => sum + contact.closeness ** 2, 0);
-      const reach = weight && engagements.reduce((sum, contact) => sum + contact.reach * contact.closeness ** 2, 0) / weight;
-      const approach = weight ? { reach, closeness: engagements[0].closeness } : undefined;
-      const positions = M.arenaPositions(elapsed, approach).map((spot, index) => playback.downSpots[index] ?? spot);
-      return { nearby, positions, targets: [1, 0] };
-    }
-
     const size = playback.teamSize;
-    const patrol = M.teamArenaPositions(elapsed, size);
-    const positions = patrol.map((spot, index) => {
-      if (playback.downSpots[index]) return playback.downSpots[index];
-      const weights = [];
-      const rivals = new Set();
-      for (const contact of engagements) {
-        if (contact.actor !== index && contact.target !== index) continue;
-        const other = contact.actor === index ? contact.target : contact.actor;
-        if (rivals.has(other)) continue;
-        rivals.add(other);
-        weights.push(contact);
-      }
-      const total = weights.reduce((sum, contact) => sum + contact.closeness ** 2, 0);
-      const strongest = weights[0]?.closeness ?? 0;
-      if (!total) return spot;
-      return weights.reduce((point, contact) => {
-        const attacking = contact.actor === index;
-        const opponent = attacking ? contact.target : contact.actor;
-        const other = playback.downSpots[opponent] ?? patrol[opponent];
-        const dx = other.x - spot.x;
-        const dy = other.y - spot.y;
-        const distance = Math.hypot(dx, dy);
-        const reach = size > 2 ? contact.reach * .82 : contact.reach;
-        if (distance <= reach) return point;
-        const movement = (distance - reach) * strongest * (contact.closeness ** 2 / total) * (attacking ? .62 : .38);
-        return { x: point.x + dx / distance * movement, y: point.y + dy / distance * movement };
-      }, spot);
-    });
+    const positions = patrolPositions(elapsed, size).map((spot, index) =>
+      playback.downSpots[index] ?? trackPosition(playback.tracks[index], spot, elapsed));
     const targets = positions.map((spot, index) => {
       const first = index < size ? size : 0;
       const opposing = Array.from({ length: size }, (_, offset) => first + offset);
@@ -1152,7 +1216,7 @@
     const elapsed = playback.elapsed;
     const teamSize = playback.teamSize;
     const large = teamSize > 2;
-    const artScale = large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .86 : 1.12);
+    const artScale = arenaScale(teamSize);
     const tail = playback.resultAt == null ? 0 : now - playback.resultAt;
     const animating = !playback.finished || (playback.resultAt != null && tail < 760);
     const { nearby, positions, targets } = arenaLayout(elapsed);
@@ -1165,12 +1229,12 @@
       const previous = playback.footwork[index];
       return faceTarget(positions[index], positions[target], previous?.target === target ? previous.goal : undefined);
     }
-    function actionAt(index, action, clip, age, target, detail) {
+    function actionAt(index, action, clip, age, anchor, opponentAnchor, detail) {
       const fighter = playback.fighters[index];
       const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
       const frame = A.battleFrame(fighter, clip, "southeast", age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
-      return { pose, clip, age, target, ...detail };
+      return { pose, clip, age, anchor, opponentAnchor, target: anchor.target, ...detail };
     }
     function setAction(actions, index, next) {
       const current = actions[index];
@@ -1182,22 +1246,23 @@
         const actor = event.actor;
         const defender = strikeTarget(event);
         const age = elapsed + tail - event.at;
+        const { launch, receive, contact } = event.approach;
         if (age < 0 && age >= -345) {
-          if (!upcoming[actor]) upcoming[actor] = { target: defender, wait: -age };
-          if (!upcoming[defender]) upcoming[defender] = { target: actor, wait: -age };
+          if (!upcoming[actor]) upcoming[actor] = { anchor: launch, wait: -age };
+          if (!upcoming[defender]) upcoming[defender] = { anchor: receive, wait: -age };
         }
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
         const reactionClip = event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt" : event.effect;
         const clip = event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher" : event.comboStep === 2 ? "combo" : "attack";
         const attack = actionAt(actor, event.attackSkill ?? "attack", clip,
-          age, defender, { skill: event.attackSkill, combo: event.comboStep });
+          age, launch, receive, { skill: event.attackSkill, combo: event.comboStep });
         const react = event.effect !== "hit" || age >= 0
-          ? actionAt(defender, reaction, reactionClip, age, actor, { effect: event.effect }) : null;
+          ? actionAt(defender, reaction, reactionClip, age, receive, launch, { effect: event.effect }) : null;
         if (attack && playback.hp[actor] > 0) setAction(attacks, actor, attack);
         if (react && (playback.hp[defender] > 0 || (event.hp[defender] === 0 && age < 260))) {
           setAction(reactions, defender, react);
         }
-        if (age >= 0 && age < (event.attackSkill || event.defenseSkill ? 720 : 340)) impacts.push({ ...event, age });
+        if (age >= 0 && age < 210 && event.effect !== "dodge") impacts.push({ contact, effect: event.effect, age });
       }
     }
     const figures = positions.map((spot, index) => {
@@ -1205,19 +1270,20 @@
       const attack = attacks[index];
       const rollingIntoCounter = attack?.skill === "skirmisher" && reaction?.effect === "dodge" && reaction.age >= 330;
       const reactionTakesPriority = reaction && !rollingIntoCounter &&
-        (!attack || (reaction.age >= 0 && reaction.age < (reaction.effect === "dodge" ? 410 : 225)));
+        (!attack || reaction.age >= 0 && (attack.age < -64 || reaction.age <= attack.age));
       const action = reactionTakesPriority ? reaction : attack;
       const next = upcoming[index];
-      const lead = next && (!action || (action.age >= 110 && next.target !== action.target));
+      const lead = next && (!action || (action.age >= 75 && next.anchor.target !== action.target));
       const pose = lead ? null : action?.pose;
-      const target = lead ? next.target : action?.target ?? targets[index];
+      const anchor = lead ? next.anchor : action?.anchor;
+      const target = anchor?.target ?? targets[index];
       const other = positions[target];
       const dx = other.x - spot.x;
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy) || 1;
       const down = playback.hp[index] === 0;
-      const advance = down ? 0 : pose?.advance ?? 0;
-      const sidestep = down ? 0 : pose?.sidestep ?? 0;
+      const recoil = !down && !lead && reactionTakesPriority && action.age > 0 && action.effect !== "dodge"
+        ? Math.min(1, action.age / 66) * Math.min(0, pose?.advance ?? 0) * artScale : 0;
       const fallAge = elapsed + tail - (playback.downTimes[index] ?? -Infinity);
       const previous = playback.footwork[index];
       const dt = Math.max(0, Math.min(66, now - (previous?.now ?? now)));
@@ -1226,7 +1292,7 @@
       const travel = Math.hypot(vx, vy);
       const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
       const backpedal = toward < -.45;
-      const goal = (down && playback.downFacings[index]) || facing(index, target);
+      const goal = (down && playback.downFacings[index]) || anchor?.facing || facing(index, target);
       const contact = down ? 0 : lead ? next.wait : action ? Math.max(0, -action.age) : Infinity;
       const bearing = turnBearing(previous?.bearing, goal, dt, contact, reducedMotion);
       const direction = compass[Math.round(bearing) % compass.length];
@@ -1241,13 +1307,16 @@
         (turning && travel < .09 ? dt * .46 : 0);
       const standing = !stepping || stride < .18;
       const motion = (standing ? "battle-idle-" : stride < .72 ? "battle-step-" : "battle-walk-") + direction;
-      const snap = !previous || down || reducedMotion;
+      const onContact = action && !lead && Math.abs(action.age) < 32;
+      const snap = !previous || down || reducedMotion || onContact;
       const response = snap ? 1 : 1 - Math.exp(-dt / 33);
-      const shiftX = (dx * advance - dy * sidestep) / distance;
-      const shiftY = (dy * advance + dx * sidestep) / distance;
+      const shiftX = dx * recoil / distance;
+      const shiftY = dy * recoil / distance;
       const offsetX = (previous?.offsetX ?? 0) * (1 - response) + shiftX * response;
       const offsetY = (previous?.offsetY ?? 0) * (1 - response) + shiftY * response;
-      const useAction = !down && !lead && action && (action.age >= -78 || stride < .52);
+      const inRange = action && Math.max(Math.hypot(action.anchor.x - spot.x, action.anchor.y - spot.y),
+        Math.hypot(action.opponentAnchor.x - other.x, action.opponentAnchor.y - other.y)) < 8 * artScale;
+      const useAction = !down && !lead && action && (action.age >= 0 || inRange);
       const frame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
       playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, now, offsetX, offsetY };
       return {
@@ -1285,17 +1354,7 @@
       });
     }
     for (const event of impacts) {
-      const attacker = figures[event.actor];
-      const defender = figures[strikeTarget(event)];
-      if (!event.attackSkill && !event.defenseSkill) {
-        A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect, attacker, defender, event.age, reducedMotion);
-      }
-      if (event.attackSkill && !A.sheetReady(playback.fighters[event.actor])) {
-        A.skillEffect(ctx, event.attackSkill, attacker, defender, event.age, reducedMotion);
-      }
-      if (event.defenseSkill && !A.sheetReady(playback.fighters[strikeTarget(event)])) {
-        A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
-      }
+      A.combatEffect(ctx, event.effect, event.contact, event.age, artScale, reducedMotion);
     }
     if (large) {
       drawTeamHud(figures, report, elapsed + tail);

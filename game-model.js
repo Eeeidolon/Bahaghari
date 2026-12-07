@@ -599,7 +599,7 @@
     }));
     return {
       fighters, totals, knockouts, teamSize, won: report.won, goldChange: report.goldChange,
-      outcome: report.outcome, duration: report.duration ?? null, day: state.day,
+      outcome: report.outcome, duration: report.presentationDuration ?? report.duration ?? null, day: state.day,
       rivalry: state.rivalry, rival: state.rival
     };
   }
