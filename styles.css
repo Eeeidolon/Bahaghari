@@ -99,6 +99,8 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .fighter-profile canvas { width: 76px; height: 76px; background: #323629; image-rendering: pixelated; }
 .battle-log { position: absolute; left: .55rem; right: .55rem; bottom: .45rem; padding: .5rem .65rem; background: #141b14e8; border: 1px solid #7a704d; }
 .battle-log p { margin: 0; color: var(--ink); min-height: 1.3em; }
+.battle-line { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+#bout-clock { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 700; }
 .battle-log .actions { margin-top: .35rem; }
 .danger { color: var(--danger) !important; }
 @media (max-width: 880px) {

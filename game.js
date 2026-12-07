@@ -22,7 +22,6 @@
   let screen = "";
   let nearest = null;
   let playback = null;
-  let timer = null;
   let previousTime = 0;
   let lastFocus = null;
 
@@ -85,8 +84,9 @@
 
   function renderHud() {
     if (!state) return;
+    const pending = Boolean(playback && !playback.finished);
     get("resources").hidden = false;
-    get("gold").textContent = state.gold;
+    get("gold").textContent = state.gold - (pending ? state.report.goldChange : 0);
     get("food").textContent = state.food;
     get("settlement").textContent = state.settlement;
     get("rival-label").textContent = state.rival;
@@ -102,10 +102,27 @@
       return day;
     }));
     get("day-label").textContent = "Day " + state.day + " of " + M.WEEK;
-    get("score").textContent = record(state.wins, state.losses);
+    get("score").textContent = record(state.wins - Number(pending && state.report.won),
+      state.losses - Number(pending && !state.report.won));
     get("prepare").disabled = state.phase !== "village";
     get("reset").hidden = false;
     get("reset").disabled = state.phase === "bout";
+    const sceneTitle = get("scene-title");
+    const detail = get("scene-detail");
+    if (state.phase === "bout") {
+      sceneTitle.textContent = "The arena";
+      detail.textContent = "Day " + state.day + " · Automatic 1v1";
+      get("scene-tag").textContent = "Bout";
+    } else {
+      sceneTitle.textContent = state.settlement;
+      detail.textContent = state.phase === "village" ? "Walk the village or visit a place below." : "The day’s bout is finished.";
+      get("scene-tag").textContent = "Village";
+    }
+    if (pending) {
+      const empty = get("roster").querySelector(".empty");
+      if (empty) empty.textContent = "Bout in progress.";
+      return;
+    }
     const active = M.living(state);
     get("roster-count").textContent = active.length + " active";
     const roster = get("roster");
@@ -117,18 +134,6 @@
       heading.className = "roster-group";
       heading.textContent = title;
       roster.append(heading, ...fighters.map(rosterCard));
-    }
-
-    const sceneTitle = get("scene-title");
-    const detail = get("scene-detail");
-    if (state.phase === "bout") {
-      sceneTitle.textContent = "The arena";
-      detail.textContent = "Day " + state.day + " · Automatic 1v1";
-      get("scene-tag").textContent = "Bout";
-    } else {
-      sceneTitle.textContent = state.settlement;
-      detail.textContent = state.phase === "village" ? "Walk the village or visit a place below." : "The day’s bout is finished.";
-      get("scene-tag").textContent = "Village";
     }
   }
 
@@ -187,7 +192,8 @@
       "<h3>" + M.classes[fighter.type].name + " · Level " + fighter.level + "</h3>" +
       "<p>" + M.personalities[fighter.personality].name + ' · “' + M.personalities[fighter.personality].dialogue + '”</p>' +
       "<p>" + fighter.xp + " / " + M.xpNeeded(fighter.level) + " XP · " + record(fighter.wins, fighter.losses) +
-      "</p><p>Fatigue " + fighter.fatigue + " / 4</p>" + injury + assignment +
+      "</p><p>Attack interval " + (M.stats(fighter, M.stances.balanced).interval / 1000).toFixed(1) +
+      " s · Fatigue " + fighter.fatigue + " / 4</p>" + injury + assignment +
       "</div></div><ol class='history'>" + history + "</ol>");
     get("profile-art").append(portrait(fighter));
   }
@@ -320,8 +326,9 @@
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       if (!M.startBout(state, formFighter(), fields.get("stance"), Number(fields.get("wager")))) return;
+      state.report.startedAt = Date.now();
       save();
-      startPlayback(false);
+      startPlayback();
     });
     overlay.querySelector("[data-forfeit]")?.addEventListener("click", () => {
       if (!M.forfeit(state)) return;
@@ -338,7 +345,6 @@
   }
 
   function nextDay() {
-    clearTimeout(timer);
     playback = null;
     if (!M.advance(state)) return;
     save();
@@ -370,57 +376,71 @@
     });
   }
 
-  function startPlayback(completed) {
+  function startPlayback() {
     if (!state.report) return;
-    clearTimeout(timer);
     const report = state.report;
     const fighter = findFighter(report.player);
+    const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
     playback = {
-      index: 0, hp: report.units.map(unit => unit.maxHp), event: null,
-      time: performance.now(), fighters: [fighter, report.enemy]
+      index: 0, strikeIndex: 0, hp: report.units.map(unit => unit.maxHp),
+      strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
+      origin: performance.now() - offset, elapsed: 0, fighters: [fighter, report.enemy],
+      finished: !report.duration
     };
     renderHud();
     screen = "battle";
     keys.clear();
     overlay.hidden = false;
     get("location-prompt").hidden = true;
-    overlay.innerHTML = '<div class="battle-log"><p id="bout-message" aria-live="polite"></p><div class="actions">' +
+    overlay.innerHTML = '<div class="battle-log"><div class="battle-line"><p id="bout-message" aria-live="polite"></p>' +
+      '<span id="bout-clock" aria-label="Bout time">0:00</span></div><div class="actions">' +
       '<button id="skip-bout">Skip to result</button><button class="primary" id="next-day" hidden>End the day</button></div></div>';
-    get("skip-bout").addEventListener("click", finishPlayback);
+    get("skip-bout").addEventListener("click", () => {
+      report.skipped = true;
+      save();
+      finishPlayback();
+    });
     get("next-day").addEventListener("click", nextDay);
-    if (completed) finishPlayback();
-    else {
-      get("bout-message").textContent = fighter.name + " faces " + report.enemy.name + ".";
-      timer = setTimeout(stepPlayback, 620);
-    }
+    if (playback.finished || report.skipped) finishPlayback();
+    else get("bout-message").textContent = fighter.name + " faces " + report.enemy.name + ".";
   }
 
-  function stepPlayback() {
-    const event = state.report.events[playback.index++];
-    if (!event) {
-      finishPlayback();
-      return;
+  function clockText(milliseconds) {
+    const seconds = Math.floor(milliseconds / 1000);
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+
+  function stepPlayback(now) {
+    const report = state.report;
+    playback.elapsed = Math.min(report.duration, Math.max(0, now - playback.origin));
+    while (report.events[playback.index]?.at <= playback.elapsed) {
+      const event = report.events[playback.index++];
+      playback.hp = event.hp;
+      get("bout-message").textContent = event.text;
     }
-    playback.hp = event.hp;
-    playback.event = event;
-    playback.time = performance.now();
-    get("bout-message").textContent = event.text;
-    timer = setTimeout(stepPlayback, event.effect === "down" ? 240 : 520);
+    const time = clockText(playback.elapsed);
+    if (get("bout-clock").textContent !== time) get("bout-clock").textContent = time;
+    if (playback.elapsed >= report.duration) finishPlayback();
   }
 
   function finishPlayback() {
-    clearTimeout(timer);
     const report = state.report;
     const finalEvent = report.events.at(-1);
+    const preceding = report.events.at(-2);
+    playback.finished = true;
     playback.hp = finalEvent.hp;
-    playback.event = finalEvent;
-    playback.time = 0;
+    playback.elapsed = report.duration ?? 0;
+    const clock = get("bout-clock");
+    clock.hidden = !report.duration;
+    if (report.duration) clock.textContent = clockText(report.duration);
     const amount = report.goldChange;
-    get("bout-message").textContent = (report.won ? "Victory. " : "Defeat. ") + finalEvent.text +
+    get("bout-message").textContent = (report.won ? "Victory. " : "Defeat. ") +
+      (preceding?.effect === "down" ? preceding.text + " " : "") + finalEvent.text +
       " " + (amount >= 0 ? "+" : "−") + Math.abs(amount) + " gold.";
     get("skip-bout").hidden = true;
     get("next-day").hidden = false;
     get("next-day").focus({ preventScroll: true });
+    renderHud();
   }
 
   function villagers(now) {
@@ -485,20 +505,34 @@
   }
 
   function drawArena(now) {
+    if (!playback.finished) stepPlayback(now);
     ctx.drawImage(scenery.arena, 0, 0);
     const report = state.report;
-    const event = playback.event;
-    const progress = Math.max(0, 1 - (now - playback.time) / 320);
-    playback.fighters.forEach((fighter, index) => {
-      const strike = event?.actor === index && ["hit", "block", "dodge"].includes(event.effect);
-      const direction = index === 0 ? 1 : -1;
-      const idleX = index === 0 ? 161 : 223;
-      const dodge = event?.actor === 1 - index && event.effect === "dodge";
-      const x = idleX + (strike ? progress * direction * 34 : dodge ? -progress * direction * 13 : 0);
-      A.sprite(ctx, x, 158, fighter.look, {
-        scale: 2, mirror: index === 0 ? false : true,
+    const elapsed = playback.elapsed;
+    while (playback.strikes[playback.strikeIndex]?.at <= elapsed) playback.strikeIndex++;
+    const lastStrike = playback.strikes[playback.strikeIndex - 1];
+    const nextStrike = playback.strikes[playback.strikeIndex];
+    const closeFromLast = Math.max(0, 1 - (elapsed - (lastStrike?.at ?? -Infinity)) / 780);
+    const closeToNext = Math.max(0, 1 - ((nextStrike?.at ?? Infinity) - elapsed) / 1000);
+    const strike = closeFromLast >= closeToNext ? lastStrike : nextStrike;
+    const positions = M.arenaPositions(elapsed, strike ? {
+      reach: report.units[strike.actor].reach ?? 30,
+      closeness: Math.max(closeFromLast, closeToNext)
+    } : null);
+    const dodge = lastStrike?.effect === "dodge" && closeFromLast > 0;
+    if (dodge) positions[1 - lastStrike.actor].y += closeFromLast * 12;
+    const motion = !playback.finished && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const order = positions[0].y > positions[1].y ? [1, 0] : [0, 1];
+    for (const index of order) {
+      const fighter = playback.fighters[index];
+      const spot = positions[index];
+      A.sprite(ctx, spot.x, spot.y, fighter.look, {
+        scale: 2, mirror: spot.x > positions[1 - index].x,
+        step: motion ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0,
         weapon: fighter.type, down: playback.hp[index] === 0
       });
+    }
+    playback.fighters.forEach((fighter, index) => {
       const hudX = index === 0 ? 25 : 247;
       A.rectangle(ctx, "#242c21", hudX, 15, 112, 29);
       A.rectangle(ctx, "#444735", hudX + 7, 32, 98, 5);
@@ -511,8 +545,9 @@
       ctx.fillText(fighter.name, hudX + 7, 27, 98);
       ctx.fillStyle = "#e4d3ac";
       ctx.font = "8px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(M.classes[fighter.type].name, idleX, 170);
+      const interval = report.units[index].interval;
+      const attack = interval ? " · " + (interval * report.pace / 1000).toFixed(1) + "s" : "";
+      ctx.fillText(M.classes[fighter.type].name + attack, hudX + 7, 53, 98);
     });
   }
 
@@ -568,7 +603,6 @@
   document.querySelectorAll("[data-place]").forEach(button => button.addEventListener("click", () => showPlace(button.dataset.place)));
   get("reset").addEventListener("click", () => {
     if (!window.confirm("Start a new campaign and replace this browser’s save?")) return;
-    clearTimeout(timer);
     playback = null;
     try {
       localStorage.removeItem(saveKey);
@@ -596,8 +630,8 @@
   if (!state) chooseDatu();
   else {
     save();
-    renderHud();
-    if (state.phase === "bout") startPlayback(true);
+    if (state.phase === "bout") startPlayback();
+    else renderHud();
     if (state.phase === "forfeit") showForfeit();
     if (state.phase === "summary") showSummary();
   }

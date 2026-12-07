@@ -3,15 +3,15 @@
 
   const WEEK = 7;
   const classes = {
-    shield: { name: "Shield Fighter", hp: 38, attack: 7, guard: .32, dodge: .09 },
-    spear: { name: "Spearfighter", hp: 33, attack: 9, guard: .18, dodge: .16 },
-    blade: { name: "Blade Fighter", hp: 35, attack: 10, guard: .16, dodge: .12 },
-    skirmisher: { name: "Skirmisher", hp: 30, attack: 8, guard: .13, dodge: .29 }
+    shield: { name: "Shield Fighter", hp: 50, attack: 8, guard: .32, dodge: .09, interval: 6600, reach: 30 },
+    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 6000, reach: 46 },
+    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 5200, reach: 28 },
+    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 4400, reach: 26 }
   };
   const stances = {
-    aggressive: { label: "Aggressive", force: 1.23, defense: -.06 },
-    balanced: { label: "Balanced", force: 1, defense: 0 },
-    defensive: { label: "Defensive", force: .82, defense: .10 }
+    aggressive: { label: "Aggressive", force: 1.23, defense: -.06, tempo: .92 },
+    balanced: { label: "Balanced", force: 1, defense: 0, tempo: 1 },
+    defensive: { label: "Defensive", force: .82, defense: .10, tempo: 1.09 }
   };
   const personalities = [
     { name: "Merciful", mercy: .96, dialogue: "A fallen fighter has paid enough." },
@@ -46,6 +46,7 @@
     return {
       id: state.nextId++, name, type: appearance.type ?? pick(Object.keys(classes), rng),
       personality: pick(personalities.map((_, i) => i), rng),
+      speed: .88 + rng() * .24,
       look: {
         hair: appearance.hair ?? Math.floor(rng() * 8),
         cloth: appearance.cloth ?? Math.floor(rng() * 6),
@@ -175,11 +176,15 @@
     const base = classes[fighter.type];
     const injury = fighter.injury ? .86 : 1;
     const fatigue = 1 - fighter.fatigue * .06;
+    const rank = fighter.level - 1;
     return {
-      maxHp: Math.round((base.hp + (fighter.level - 1) * 4) * injury),
-      attack: (base.attack + (fighter.level - 1) * 1.5) * injury * fatigue * stance.force,
+      maxHp: Math.round((base.hp + rank * 10) * injury),
+      attack: (base.attack + rank * 1.25) * injury * fatigue * stance.force,
       dodge: Math.max(.03, (base.dodge + stance.defense) * fatigue * injury),
-      guard: Math.max(.05, (base.guard + stance.defense) * injury)
+      guard: Math.max(.05, (base.guard + stance.defense) * injury),
+      interval: Math.round(Math.max(3000, base.interval * stance.tempo /
+        ((fighter.speed ?? 1) * fatigue * injury * (1 + Math.min(rank, 12) * .025)))),
+      reach: base.reach
     };
   }
 
@@ -188,10 +193,22 @@
     const units = [stats(player, stances[choice]), stats(enemy, stances[enemy.stance])];
     const hp = units.map(unit => unit.maxHp);
     const events = [];
-    const record = (actor, effect, text) => events.push({ actor, effect, text, hp: hp.slice() });
-    const spears = fighters.map(fighter => fighter.type === "spear");
-    let actor = spears[0] === spears[1] ? Math.floor(rng() * 2) : Number(spears[1]);
-    for (let turn = 0; turn < 32; turn++) {
+    const nextAttack = units.map(unit => unit.interval * (.67 + rng() * .18) - unit.reach * 16);
+    const minimum = 40000 + (player.level + enemy.level - 2) * 2500;
+    let at = 0;
+    const record = (actor, effect, text) => events.push({ at, actor, effect, text, hp: hp.slice() });
+    function result(winner, outcome) {
+      // Stretch the exchanges together when the simulated finish would arrive too early.
+      const pace = Math.max(1, minimum / at);
+      const duration = Math.max(minimum, Math.round(at * pace));
+      for (const event of events) event.at = Math.round(event.at * pace);
+      return { events, winner, outcome, units, duration, pace };
+    }
+
+    for (let exchange = 0; exchange < 48; exchange++) {
+      const actor = Number(nextAttack[1] < nextAttack[0]);
+      at = nextAttack[actor];
+      nextAttack[actor] += units[actor].interval;
       const target = 1 - actor;
       const a = fighters[actor].name;
       const b = fighters[target].name;
@@ -210,21 +227,35 @@
           const finishingChance = remaining <= -5 ? .14 : .035;
           if (rng() < finishingChance) {
             record(actor, "fatal", b + " dies from the finishing blow.");
-            return { events, winner: actor, outcome: "fatal", units };
+            return result(actor, "fatal");
           }
           const surrendered = rng() < .72;
           record(actor, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
           const spared = rng() < personalities[fighters[actor].personality].mercy;
           record(actor, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
-          return { events, winner: actor, outcome: spared ? "spared" : "killed", units };
+          return result(actor, spared ? "spared" : "killed");
         }
       }
-      actor = target;
     }
     const healthShares = hp.map((health, index) => health / units[index].maxHp);
     const winner = healthShares[0] === healthShares[1] ? Math.floor(rng() * 2) : Number(healthShares[1] > healthShares[0]);
     record(winner, "decision", fighters[winner].name + " wins by decision.");
-    return { events, winner, outcome: "decision", units };
+    return result(winner, "decision");
+  }
+
+  function arenaPositions(elapsed, nearStrike) {
+    const time = elapsed / 1000;
+    const centerX = 192 + Math.sin(time / 6) * 43;
+    const centerY = 131 + Math.sin(time / 4.4) * 17;
+    const bearing = time / 4 + Math.sin(time / 2.7) * .3;
+    const offsetX = Math.cos(bearing);
+    const offsetY = Math.sin(bearing) * .65;
+    const gap = 76 + Math.cos(time / 1.7) * 13;
+    const distance = (gap + ((nearStrike?.reach ?? gap) - gap) * (nearStrike?.closeness ?? 0)) / 2;
+    return [-1, 1].map(side => ({
+      x: centerX + side * distance * offsetX,
+      y: centerY + side * distance * offsetY
+    }));
   }
 
   function startBout(state, fighter, stance, wager, rng = Math.random) {
@@ -367,7 +398,7 @@
 
   const api = { WEEK, classes, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
-    simulate, startBout, treatmentPatients, advance, forfeit, nextRivalry };
+    simulate, arenaPositions, startBout, treatmentPatients, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
 })(globalThis);
