@@ -3,6 +3,12 @@
 
   const W = 384;
   const H = 256;
+  const atlas = root.BahaghariSpriteAtlas;
+  const sheets = Object.fromEntries(Object.entries(atlas?.classes ?? {}).map(([type, definition]) => {
+    const image = new Image();
+    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=11";
+    return [type, image];
+  }));
   const places = {
     farm: { name: "Farm", x: 116, y: 84, sign: [99, 42] },
     healer: { name: "Healing house", x: 225, y: 91, sign: [226, 42] },
@@ -441,7 +447,61 @@
     }
   }
 
+  function spriteClip(fighter, name) {
+    const looks = atlas?.classes[fighter.type]?.looks;
+    return looks?.[fighter.look.gear]?.clips[name] ?? looks?.[0].clips[name];
+  }
+
+  function sheetReady(fighter) {
+    return sheets[fighter.type]?.naturalWidth > 0;
+  }
+
+  function timedFrame(clip, time, impact = false, still = false) {
+    if (!clip) return null;
+    if (still) return clip.frames[clip.impactFrame ?? 0];
+    const duration = clip.frames.reduce((sum, frame) => sum + frame.durationMs, 0);
+    if (impact) {
+      for (let index = 0; index < clip.impactFrame; index++) time += clip.frames[index].durationMs;
+    }
+    if (clip.loop) time %= duration;
+    if (time < 0 || time >= duration) return null;
+    return clip.frames.find(frame => (time -= frame.durationMs) < 0);
+  }
+
+  function battleFrame(fighter, action, age, reducedMotion) {
+    const clip = spriteClip(fighter, action);
+    const frame = timedFrame(clip, age, true);
+    if (reducedMotion && frame) return timedFrame(clip, age, true, true);
+    return frame;
+  }
+
+  function drawMandirigma(ctx, fighter, x, y, options) {
+    if (!sheetReady(fighter)) return false;
+    const clip = spriteClip(fighter, options.weapon ? "battle-idle" : "walk-" + (options.direction ?? "south"));
+    const frame = options.frame ?? timedFrame(clip, options.time ?? 0, false, options.still || options.down || options.resting);
+    const scale = options.artScale ?? .65;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (!options.resting) ellipse(ctx, "#303c2c", 0, 0, Math.round(11 * scale), 2);
+    if (options.weapon && options.mirror) ctx.scale(-1, 1);
+    if (options.resting || options.down) {
+      ctx.translate(10, -3);
+      ctx.rotate(-Math.PI / 2);
+    } else if (options.drill) {
+      ctx.transform(1, 0, -.14, 1, 0, 0);
+    }
+    const { width, height } = atlas.cell;
+    const pivot = atlas.pivot;
+    ctx.drawImage(sheets[fighter.type], frame.x, frame.y, width, height,
+      -Math.round(pivot.x * scale), -Math.round(pivot.y * scale),
+      Math.round(width * scale), Math.round(height * scale));
+    ctx.restore();
+    return true;
+  }
+
   function sprite(ctx, x, y, look, options = {}) {
+    if (options.fighter && drawMandirigma(ctx, options.fighter, x, y, options)) return;
     const pose = options.pose ?? {};
     const struck = pose.impact > .55;
     const skin = struck ? ["#bc7451", "#e29b72", "#f6c59a"] : skins[look.skin];
@@ -612,7 +672,8 @@
     ctx.restore();
   }
 
-  function portrait(canvas, look) {
+  function portrait(canvas, fighter) {
+    const look = fighter.look;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const skin = skins[look.skin];
@@ -642,6 +703,17 @@
     if (look.face === 2) box(hair, 18, 31, 13, 4);
     if (look.detail === 1) box("#dfb977", 13, 29, 2, 3);
     if (look.detail === 3) box("#dfb977", 22, 40, 7, 2);
+    const image = sheets[fighter.type];
+    const frame = spriteClip(fighter, "walk-south")?.frames[0];
+    if (!image || !frame) return;
+    function paintPortrait() {
+      ctx.clearRect(0, 0, 48, 48);
+      ellipse(ctx, "#3d4734", 24, 25, 21, 22);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, frame.x + 12, frame.y + 9, 36, 36, 0, 0, 48, 48);
+    }
+    if (sheetReady(fighter)) paintPortrait();
+    else if (!image.complete) image.addEventListener("load", paintPortrait, { once: true });
   }
 
   function makeArena() {
@@ -671,5 +743,6 @@
 
   root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
     taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
+    battleFrame, sheetReady,
     rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

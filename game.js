@@ -77,7 +77,7 @@
     image.width = 48;
     image.height = 48;
     image.setAttribute("aria-hidden", "true");
-    A.portrait(image, fighter.look);
+    A.portrait(image, fighter);
     return image;
   }
 
@@ -547,6 +547,7 @@
       actor.y = start.y + (entrance.y - start.y) * progress;
       actor.mirror = false;
       actor.back = true;
+      actor.direction = "north";
     });
     if (progress === 1) finishMuster();
   }
@@ -847,6 +848,7 @@
       const dx = next.x - actor.x;
       const dy = next.y - actor.y;
       const distance = Math.hypot(dx, dy);
+      if (next.area === actor.area && distance > 0) actor.direction = walkDirection(dx, dy);
       if (next.area !== actor.area || distance <= remaining) {
         if (next.area === actor.area) remaining -= distance;
         Object.assign(actor, actor.route.shift());
@@ -859,6 +861,11 @@
       break;
     }
     if (!actor.route.length && actor.role === "away") actor.area = null;
+  }
+
+  function walkDirection(dx, dy) {
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "west" : "east";
+    return dy < 0 ? "north" : "south";
   }
 
   function villagers(now, dt) {
@@ -915,6 +922,7 @@
           actor.x = x;
           actor.y = y;
           actor.mirror = Math.sin(phase) > 0;
+          actor.direction = walkDirection(-Math.sin(phase) * 8, Math.cos(phase) * 4);
         }
         step = Math.sin(now / 120 + fighter.id) > 0 ? 1 : -1;
       }
@@ -922,6 +930,8 @@
       const striking = drill && Math.sin(now / 170 + fighter.id * .66) > .27;
       visible.push({
         x: actor.x + (striking ? 1 : 0), y: actor.y, fighter, step,
+        direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
+        still: !step, time: now + fighter.id * 120,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
         back: !drill && actor.role !== "care" && actor.back, resting: !moving && actor.role === "care",
         drill: striking, pose: striking ? { lean: .16, crouch: .05 } : null
@@ -931,6 +941,7 @@
   }
 
   function drawVillage(now, dt) {
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canMove = canWalkVillage();
     const xMove = canMove ? Number(keys.has("right")) - Number(keys.has("left")) : 0;
     const yMove = canMove ? Number(keys.has("down")) - Number(keys.has("up")) : 0;
@@ -960,11 +971,13 @@
     if (state) {
       const look = A.datuLooks[state.datu];
       characters.push({ ...position, fighter: { look }, datu: true,
-        step: (xMove || yMove) && !matchMedia("(prefers-reduced-motion: reduce)").matches
+        step: (xMove || yMove) && !reducedMotion
           ? (Math.sin(now / 83) > 0 ? 1 : -1) : 0 });
     }
     characters.sort((a, b) => a.y - b.y).forEach(character => {
-      A.sprite(ctx, character.x, character.y, character.fighter.look, character);
+      A.sprite(ctx, character.x, character.y, character.fighter.look, {
+        ...character, still: character.still || character.service || reducedMotion
+      });
       if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 31, 4, 2);
     });
     const sites = room ? [
@@ -1040,17 +1053,31 @@
     const attacks = positions.map(() => null);
     const reactions = positions.map(() => null);
     const impacts = [];
+    function actionAt(index, action, clip, age, target, detail) {
+      const fighter = playback.fighters[index];
+      const pose = A.combatPose(fighter.type, action, age, reducedMotion);
+      const frame = A.battleFrame(fighter, clip, age, reducedMotion);
+      if (A.sheetReady(fighter) ? !frame : !pose) return null;
+      return { pose, frame, age, target, ...detail };
+    }
+    function setAction(actions, index, next) {
+      const current = actions[index];
+      if (!current || next.age >= 0 || (current.age < 0 && next.age > current.age)) actions[index] = next;
+    }
     if (animating) {
       for (const event of nearby) {
         const actor = event.actor;
         const defender = strikeTarget(event);
         const age = elapsed + tail - event.at;
-        const attack = A.combatPose(playback.fighters[actor].type, event.attackSkill ?? "attack", age, reducedMotion);
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
-        const react = A.combatPose(playback.fighters[defender].type, reaction, age, reducedMotion);
-        if (attack && playback.hp[actor] > 0) attacks[actor] = { pose: attack, skill: event.attackSkill, target: defender };
+        const reactionClip = event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt" : event.effect;
+        const attack = actionAt(actor, event.attackSkill ?? "attack", event.attackSkill ? "skill" : "attack",
+          age, defender, { skill: event.attackSkill });
+        const react = event.effect !== "hit" || age >= 0
+          ? actionAt(defender, reaction, reactionClip, age, actor, { effect: event.effect }) : null;
+        if (attack && playback.hp[actor] > 0) setAction(attacks, actor, attack);
         if (react && (playback.hp[defender] > 0 || (event.hp[defender] === 0 && age < 260))) {
-          reactions[defender] = { pose: react, age, effect: event.effect, target: actor };
+          setAction(reactions, defender, react);
         }
         if (age >= 0 && age < (event.attackSkill || event.defenseSkill ? 720 : 340)) impacts.push({ ...event, age });
       }
@@ -1067,11 +1094,12 @@
       const distance = Math.hypot(dx, dy) || 1;
       const advance = pose?.advance ?? 0;
       const sidestep = pose?.sidestep ?? 0;
-      const down = playback.hp[index] === 0 && !(reaction?.effect === "hit" && reaction.age < 260);
+      const down = playback.hp[index] === 0 && !(reaction && reaction.age >= 0 && reaction.age < 260);
       return {
         x: spot.x + (dx * advance - dy * sidestep) / distance,
         y: spot.y + (dy * advance + dx * sidestep) / distance,
-        mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down
+        mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down,
+        frame: down ? null : action?.frame
       };
     });
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
@@ -1080,6 +1108,8 @@
       const figure = figures[index];
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
+        fighter, artScale: large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .82 : 1),
+        time: elapsed + index * 110, still: reducedMotion || playback.finished,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
       });
@@ -1103,8 +1133,12 @@
       if (!event.attackSkill && !event.defenseSkill) {
         A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect, attacker, defender, event.age, reducedMotion);
       }
-      if (event.attackSkill) A.skillEffect(ctx, event.attackSkill, attacker, defender, event.age, reducedMotion);
-      if (event.defenseSkill) A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
+      if (event.attackSkill && !A.sheetReady(playback.fighters[event.actor])) {
+        A.skillEffect(ctx, event.attackSkill, attacker, defender, event.age, reducedMotion);
+      }
+      if (event.defenseSkill && !A.sheetReady(playback.fighters[strikeTarget(event)])) {
+        A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
+      }
     }
     if (large) {
       drawTeamHud(figures, report, elapsed + tail);
