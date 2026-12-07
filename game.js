@@ -29,6 +29,7 @@
   let lastFocus = null;
   let villageArea = "village";
   let assignmentNotice = null;
+  let musterTravel = null;
   const villagersById = new Map();
 
   function load() {
@@ -59,6 +60,7 @@
   }
 
   function rosterStatus(fighter, inTreatment) {
+    if (state.muster?.players?.includes(fighter.id)) return "Selected for this bout";
     const availability = M.availability(fighter);
     if (fighter.dead || fighter.departed || fighter.assignment || !fighter.injury) return availability || "Available";
     const minor = fighter.injury.type === "minor";
@@ -119,10 +121,11 @@
     get("prepare").disabled = state.phase !== "village";
     get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
-    get("reset").disabled = state.phase === "bout";
-    const inRoom = state.phase === "village" && villageArea !== "village";
+    const mustering = state.phase === "muster";
+    get("reset").disabled = state.phase === "bout" || mustering;
+    const inRoom = (state.phase === "village" || mustering) && villageArea !== "village";
     get("map-toggle").hidden = inRoom;
-    get("room-controls").hidden = !inRoom;
+    get("room-controls").hidden = !inRoom || mustering;
     if (inRoom) get("room-service").textContent = A.rooms[villageArea].service;
     get("village-notice").hidden = !inRoom || !get("village-notice").textContent;
     const sceneTitle = get("scene-title");
@@ -133,6 +136,11 @@
       detail.textContent = "Day " + state.day + " · Automatic " + size + "v" + size;
       canvas.setAttribute("aria-label", "Arena. Fighters move and fight automatically.");
       get("scene-tag").textContent = "Bout";
+    } else if (mustering) {
+      sceneTitle.textContent = "Arena gate";
+      detail.textContent = "Watch your lineup gather and enter the arena.";
+      canvas.setAttribute("aria-label", "Arena gate. The selected fighters walk to the entrance before the bout.");
+      get("scene-tag").textContent = "Lineup";
     } else if (inRoom) {
       const name = A.places[villageArea].name;
       sceneTitle.textContent = name;
@@ -181,7 +189,7 @@
   }
 
   function closeDialog() {
-    if (!state || state.phase !== "village") return;
+    if (!state || (state.phase !== "village" && state.phase !== "muster")) return;
     screen = "";
     overlay.hidden = true;
     overlay.replaceChildren();
@@ -383,7 +391,7 @@
       "</div>" + (available.length ? "<form id='bout-form'>" + fields +
       '<label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
       maxWager + '" value="' + wager + '" step="1" required></label><p>Win and gain your stake in profit. Lose and pay your stake.</p>' +
-      "<div class='actions'><button type='submit' class='primary'>Enter the arena</button></div></form>"
+      "<div class='actions'><button type='submit' class='primary'>Send lineup to the arena</button></div></form>"
       : "<p>No fighter is available. You can yield today’s bout.</p><div class='actions'><button data-forfeit>Yield today’s bout</button></div>"));
     const selectors = [...overlay.querySelectorAll("[name=fighter]")];
     const selected = new Set();
@@ -418,11 +426,9 @@
     get("bout-form")?.addEventListener("submit", event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      if (!M.startBout(state, fields.getAll("fighter").map(findFighter), fields.getAll("stance"),
+      if (!M.musterBout(state, fields.getAll("fighter").map(findFighter), fields.getAll("stance"),
         Number(fields.get("wager")))) return;
-      state.report.startedAt = Date.now();
-      save();
-      startPlayback();
+      startMuster();
     });
     overlay.querySelector("[data-forfeit]")?.addEventListener("click", () => {
       if (!M.forfeit(state)) return;
@@ -473,6 +479,67 @@
     placeDatu("village", { x: place.x, y: place.y + 7 });
     renderHud();
     canvas.focus({ preventScroll: true });
+  }
+
+  function startMuster() {
+    if (villageArea !== "arena") placeDatu("arena", { x: A.roomDoor.x, y: A.roomDoor.y - 18 });
+    assignmentNotice = null;
+    musterTravel = { ready: 0, wait: 0, march: 0 };
+    setVillageNotice("The selected fighters are walking to the Arena Gate.");
+    closeDialog();
+    save();
+    renderHud();
+    canvas.focus({ preventScroll: true });
+  }
+
+  function finishMuster() {
+    musterTravel = null;
+    if (!M.enterMusteredBout(state)) {
+      setVillageNotice("The lineup is no longer available. Choose your fighters again.");
+      save();
+      renderHud();
+      return;
+    }
+    state.report.startedAt = Date.now();
+    setVillageNotice("");
+    save();
+    startPlayback();
+  }
+
+  function stepMuster(dt) {
+    const walkers = Array.isArray(state.muster?.players) ? state.muster.players.map(id => villagersById.get(id)) : null;
+    if (!walkers?.length || walkers.some(actor => !actor)) {
+      finishMuster();
+      return;
+    }
+    const ready = walkers.filter(actor => actor.area === "arena" && !actor.route.length).length;
+    if (ready < walkers.length) {
+      if (ready !== musterTravel.ready) setVillageNotice(ready + "/" + walkers.length + " fighters at the gate.");
+      musterTravel.ready = ready;
+      return;
+    }
+    if (musterTravel.ready < walkers.length) {
+      musterTravel.ready = ready;
+      setVillageNotice(walkers.length === 1 ? "Your fighter has reached the gate." : "Your lineup has assembled at the gate.");
+    }
+    if (musterTravel.wait < 420) {
+      musterTravel.wait += dt;
+      return;
+    }
+    if (!musterTravel.march) {
+      setVillageNotice(walkers.length === 1 ? "Your fighter is entering the arena." : "Your Mandirigmas are entering together.");
+    }
+    musterTravel.march += dt;
+    const progress = Math.min(1, musterTravel.march / 1000);
+    walkers.forEach((actor, index) => {
+      const start = A.musterSpot(index, walkers.length);
+      const entrance = A.musterSpot(index, walkers.length, true);
+      actor.x = start.x + (entrance.x - start.x) * progress;
+      actor.y = start.y + (entrance.y - start.y) * progress;
+      actor.mirror = false;
+      actor.back = true;
+    });
+    if (progress === 1) finishMuster();
   }
 
   function nextDay() {
@@ -752,6 +819,7 @@
     let trainer = 0;
     let waiting = 0;
     const visible = [];
+    const lineup = Array.isArray(state.muster?.players) ? state.muster.players : [];
     for (const fighter of living) {
       const home = villageHome(fighter.id);
       let goal = { ...home, role: "home", area: "village" };
@@ -769,7 +837,12 @@
       if (!actor) {
         actor = { ...goal, area: goal.role === "away" ? null : goal.area, route: [] };
         villagersById.set(fighter.id, actor);
-      } else if (actor.role !== goal.role || actor.slot !== goal.slot) {
+      }
+      const musterSlot = lineup.indexOf(fighter.id);
+      if (musterSlot >= 0) {
+        goal = { ...A.musterSpot(musterSlot, lineup.length), role: "muster", area: "arena", slot: musterSlot };
+      }
+      if (actor.role !== goal.role || actor.slot !== goal.slot) {
         routeVillager(actor, goal);
       }
       if (actor.route.length) advanceVillager(actor, dt);
@@ -779,7 +852,8 @@
         assignmentNotice = null;
       }
       if (actor.area !== villageArea) continue;
-      let step = moving ? (Math.sin(now / 95 + fighter.id) > 0 ? 1 : -1) : 0;
+      const marching = actor.role === "muster" && musterTravel?.march > 0;
+      let step = (moving || marching) ? (Math.sin(now / 95 + fighter.id) > 0 ? 1 : -1) : 0;
       if (!moving && actor.role === "home") {
         const phase = now / 1500 + fighter.id * 1.25;
         const x = home.x + Math.cos(phase) * 8;
@@ -804,7 +878,7 @@
   }
 
   function drawVillage(now, dt) {
-    const canMove = state?.phase === "village" && !screen;
+    const canMove = canWalkVillage();
     const xMove = canMove ? Number(keys.has("right")) - Number(keys.has("left")) : 0;
     const yMove = canMove ? Number(keys.has("down")) - Number(keys.has("up")) : 0;
     const speed = dt * .085 * (xMove && yMove ? .707 : 1);
@@ -848,7 +922,7 @@
       .map(character => ({ ...character, name: character.fighter.name }));
     let distance = 20;
     nearest = null;
-    if (canMove) for (const candidate of [...sites, ...people]) {
+    if (state?.phase === "village" && !screen) for (const candidate of [...sites, ...people]) {
       const gap = Math.hypot(position.x - candidate.x, position.y - candidate.y);
       if (gap >= distance || (!candidate.action && nearest?.action)) continue;
       nearest = candidate;
@@ -1045,16 +1119,23 @@
     const dt = Math.min(35, now - previousTime);
     previousTime = now;
     if (playback) drawArena(now);
-    else drawVillage(now, dt);
+    else {
+      drawVillage(now, dt);
+      if (state?.phase === "muster") stepMuster(dt);
+    }
     requestAnimationFrame(frame);
   }
 
   function interact() {
-    if (!nearest || screen) return;
+    if (!nearest || screen || state?.phase !== "village") return;
     if (nearest.action === "enter") enterPlace(nearest.id);
     else if (nearest.action === "exit") leavePlace();
     else if (nearest.action === "service") openService(villageArea);
     else if (nearest.fighter) showFighter(nearest.fighter);
+  }
+
+  function canWalkVillage() {
+    return !screen && (state?.phase === "village" || state?.phase === "muster");
   }
 
   window.addEventListener("keydown", event => {
@@ -1063,7 +1144,7 @@
       else leavePlace();
       return;
     }
-    if (screen || !state || state.phase !== "village" || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!canWalkVillage() || event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key.toLowerCase();
     if (inputs[key]) {
       keys.add(inputs[key]);
@@ -1078,7 +1159,7 @@
   document.querySelectorAll("[data-move]").forEach(button => {
     const move = button.dataset.move;
     button.addEventListener("pointerdown", event => {
-      if (screen || state?.phase !== "village") return;
+      if (!canWalkVillage()) return;
       button.setPointerCapture(event.pointerId);
       keys.add(move);
     });
@@ -1110,6 +1191,7 @@
       // A blocked save cannot be removed from this page.
     }
     state = null;
+    musterTravel = null;
     placeDatu("village", { x: 171, y: 137 });
     villagersById.clear();
     assignmentNotice = null;
@@ -1139,6 +1221,7 @@
     if (state.phase === "village") M.ensureRivalLineup(state);
     save();
     if (state.phase === "bout") startPlayback();
+    else if (state.phase === "muster") startMuster();
     else renderHud();
     if (state.phase === "forfeit") showForfeit();
     if (state.phase === "summary") showSummary();

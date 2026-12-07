@@ -15,7 +15,7 @@
     healer: { service: "Talk to the healer", guide: { x: 192, y: 78 }, colors: ["#403c2c", "#6d543b", "#a78255"] },
     train: { service: "Talk to the instructor", guide: { x: 192, y: 83 }, colors: ["#494734", "#7b6345", "#aa8e60"] },
     requests: { service: "Talk to the steward", guide: { x: 192, y: 85 }, colors: ["#44382c", "#74553b", "#aa8050"] },
-    arena: { service: "Talk to the arena steward", guide: { x: 192, y: 86 }, colors: ["#463c30", "#6d5941", "#9c8058"] }
+    arena: { service: "Talk to the arena steward", guide: { x: 289, y: 87 }, colors: ["#463c30", "#6d5941", "#9c8058"] }
   };
   const roomDoor = { x: 192, y: 222 };
   const dispatchDesk = { x: 225, y: 114 };
@@ -213,6 +213,13 @@
     return { x: 68 + index % 11 * 23, y: 205 - Math.floor(index / 11) % 2 * 12 };
   }
 
+  function musterSpot(index, size, entering = false) {
+    const row = Math.floor(index / 5);
+    const inRow = Math.min(5, size - row * 5);
+    const column = index % 5 - (inRow - 1) / 2;
+    return { x: 192 + column * (entering ? 23 : 27), y: entering ? 54 + row * 8 : 131 + row * 25 };
+  }
+
   function tree(ctx, x, y, size) {
     ellipse(ctx, "#2b4130", x + 3, y + 4, size + 2, 5);
     rectangle(ctx, "#654b32", x - 2, y - 12, 4, 14);
@@ -370,7 +377,7 @@
     rectangle(ctx, trim, 208, 225, 5, 14);
     rectangle(ctx, "#bba16c", 178, 227, 29, 2);
     label(ctx, "Village", 192, 249);
-    label(ctx, rooms[area].service.replace("Talk to the ", ""), 192, 48);
+    label(ctx, rooms[area].service.replace("Talk to the ", ""), rooms[area].guide.x, 48);
 
     if (area === "train") {
       for (let slot = 0; slot < 20; slot++) {
@@ -395,8 +402,12 @@
       rectangle(ctx, "#332b20", 345, 116, 13, 33);
       label(ctx, "Trail", 325, 111);
     } else if (area === "arena") {
-      rectangle(ctx, "#58432e", 156, 52, 72, 9);
-      for (let x = 161; x < 225; x += 11) rectangle(ctx, "#af925f", x, 52, 3, 8);
+      rectangle(ctx, "#392f23", 127, 33, 130, 26);
+      rectangle(ctx, "#a78253", 132, 55, 120, 5);
+      rectangle(ctx, "#815e3c", 126, 33, 7, 32);
+      rectangle(ctx, "#815e3c", 251, 33, 7, 32);
+      label(ctx, "Arena", 192, 30);
+      rectangle(ctx, "#7c6243", 140, 60, 104, 36);
       for (const x of [69, 266]) table(ctx, x, 127, 47);
       ellipse(ctx, "#82694a", 192, 157, 54, 26);
       ellipse(ctx, "#a88b61", 192, 157, 50, 22);
@@ -659,6 +670,6 @@
   }
 
   root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
-    taskSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
+    taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
     rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

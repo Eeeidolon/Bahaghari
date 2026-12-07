@@ -421,15 +421,46 @@
     });
   }
 
-  function startBout(state, fighters, stancesChosen, wager, rng = Math.random) {
+  function checkBout(state, fighters, stancesChosen, wager, rng) {
     const team = Array.isArray(fighters) ? fighters : [fighters];
     const choices = Array.isArray(stancesChosen) ? stancesChosen : [stancesChosen];
     const maxWager = Math.min(state.gold, 30);
-    if (state.phase !== "village" || !Number.isInteger(wager) || wager < 0 || wager > maxWager) return false;
+    if (!Number.isInteger(wager) || wager < 0 || wager > maxWager) return null;
     ensureRivalLineup(state, rng);
     const { teamSize, eligible, opponents } = boutLineup(state);
     if (team.length !== teamSize || new Set(team).size !== teamSize || !team.every(fighter => eligible.includes(fighter))
-      || choices.length !== teamSize || !choices.every(choice => Object.hasOwn(stances, choice))) return false;
+      || choices.length !== teamSize || !choices.every(choice => Object.hasOwn(stances, choice))) return null;
+    return { team, choices, opponents, teamSize, wager };
+  }
+
+  function startBout(state, fighters, stancesChosen, wager, rng = Math.random) {
+    if (state.phase !== "village") return false;
+    const bout = checkBout(state, fighters, stancesChosen, wager, rng);
+    return bout ? resolveBout(state, bout, rng) : false;
+  }
+
+  function musterBout(state, fighters, stancesChosen, wager, rng = Math.random) {
+    if (state.phase !== "village") return false;
+    const bout = checkBout(state, fighters, stancesChosen, wager, rng);
+    if (!bout) return false;
+    state.muster = { players: bout.team.map(fighter => fighter.id), stances: bout.choices.slice(), wager };
+    state.phase = "muster";
+    return true;
+  }
+
+  function enterMusteredBout(state, rng = Math.random) {
+    if (state.phase !== "muster") return false;
+    const lineup = state.muster;
+    const players = Array.isArray(lineup?.players)
+      ? lineup.players.map(id => state.roster.find(fighter => fighter.id === id)) : null;
+    const bout = players && checkBout(state, players, lineup.stances, lineup.wager, rng);
+    state.muster = null;
+    if (bout) return resolveBout(state, bout, rng);
+    state.phase = "village";
+    return false;
+  }
+
+  function resolveBout(state, { team, choices, opponents, teamSize, wager }, rng) {
     const result = simulate(team, opponents, choices, rng);
     const won = result.winningSide === 0;
     const purse = won ? 16 : 6;
@@ -634,7 +665,7 @@
 
   const api = { WEEK, MAX_TEAM_SIZE, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
-    simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout,
+    simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
