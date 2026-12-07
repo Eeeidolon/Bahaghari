@@ -6,8 +6,13 @@
   const atlas = root.BahaghariSpriteAtlas;
   const sheets = Object.fromEntries(Object.entries(atlas?.classes ?? {}).map(([type, definition]) => {
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=12";
+    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=13";
     return [type, image];
+  }));
+  const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
+    const image = new Image();
+    image.src = "art/scenery/" + name + ".png?v=13";
+    return [name, image];
   }));
   const places = {
     farm: { name: "Farm", x: 116, y: 84, sign: [99, 42] },
@@ -28,6 +33,17 @@
   const dispatchExit = { x: 335, y: 131 };
   const walls = [[63, 43, 110, 77], [191, 48, 251, 77], [286, 109, 305, 134], [346, 109, 371, 134],
     [83, 135, 116, 151], [207, 152, 230, 167], [253, 152, 282, 169]];
+  const villageBuildings = [
+    { tile: 0, x: 60, y: 78, width: 54, height: 35 },
+    { tile: 1, x: 185, y: 85, width: 75, height: 60 },
+    { tile: 2, x: 80, y: 151, width: 39, height: 35 },
+    { tile: 3, x: 203, y: 168, width: 33, height: 31 },
+    { tile: 3, x: 251, y: 170, width: 33, height: 30 },
+    { tile: 4, x: 279, y: 129, width: 98, height: 53 }
+  ];
+  const villageTrees = [[67, 36, 23], [151, 46, 29], [282, 42, 31], [344, 52, 31],
+    [371, 83, 21], [369, 205, 26], [343, 250, 31], [92, 242, 21], [64, 201, 21]]
+    .map(([x, y, width]) => ({ tile: 5, x: x - width / 2, y, width, height: width * 1.1 }));
   const skins = [["#97614a", "#be8661", "#dfaa7e"], ["#744631", "#a76945", "#cd9265"],
     ["#583323", "#865134", "#b7784d"], ["#8c5037", "#b97954", "#da9e6f"], ["#a2674d", "#cf9472", "#edb991"]];
   const clothes = [["#3c4b2f", "#687941", "#a0a268"], ["#37374c", "#53566e", "#8484a0"],
@@ -353,6 +369,29 @@
     return layer;
   }
 
+  function drawScenery(ctx, name, fallback) {
+    const image = sceneArt[name];
+    if (!image?.naturalWidth || (name === "village" && !sceneArt.props.naturalWidth)) {
+      ctx.drawImage(fallback, 0, 0);
+      return false;
+    }
+    ctx.drawImage(image, 0, 0, W, H);
+    return true;
+  }
+
+  function drawVillageProp(ctx, { tile, x, y, width, height }) {
+    const image = sceneArt.props;
+    const size = image.naturalWidth / 3;
+    ctx.drawImage(image, tile % 3 * size, Math.floor(tile / 3) * size, size, size, x, y - height, width, height);
+  }
+
+  function villageLabels(ctx) {
+    for (const place of Object.values(places)) {
+      rectangle(ctx, "#d7b77d", place.x - 2, place.y - 1, 5, 3);
+      label(ctx, place.name, ...place.sign);
+    }
+  }
+
   function table(ctx, x, y, width) {
     rectangle(ctx, "#423026", x, y + 5, width, 9);
     rectangle(ctx, "#bc925c", x, y, width, 8);
@@ -366,6 +405,9 @@
     layer.height = H;
     const ctx = layer.getContext("2d");
     const [outside, floor, trim] = rooms[area].colors;
+    const furnished = document.createElement("canvas");
+    furnished.width = W;
+    furnished.height = H;
     rectangle(ctx, outside, 0, 0, W, H);
     rectangle(ctx, "#2e2b21", 24, 30, 336, 213);
     rectangle(ctx, trim, 27, 33, 330, 205);
@@ -378,6 +420,24 @@
     for (const x of [33, 350]) {
       for (let y = 45; y < 235; y += 23) rectangle(ctx, "#5f4b34", x - 2, y, 4, 14);
     }
+    drawRoomFurnishings(ctx, area, trim);
+    drawRoomFurnishings(furnished.getContext("2d"), area, trim);
+    return { fallback: layer, furnished };
+  }
+
+  function drawRoom(ctx, area, drawing) {
+    const backdrop = sceneArt[area === "farm" || area === "train" ? "yard" : "hall"];
+    if (!backdrop.naturalWidth) {
+      ctx.drawImage(drawing.fallback, 0, 0);
+      return;
+    }
+    const wall = Math.round(backdrop.naturalHeight * (backdrop === sceneArt.hall ? .43 : .2));
+    ctx.drawImage(backdrop, 0, 0, backdrop.naturalWidth, wall, 0, 0, W, 52);
+    ctx.drawImage(backdrop, 0, wall, backdrop.naturalWidth, backdrop.naturalHeight - wall, 0, 52, W, H - 52);
+    ctx.drawImage(drawing.furnished, 0, 0);
+  }
+
+  function drawRoomFurnishings(ctx, area, trim) {
     rectangle(ctx, "#28251d", 175, 228, 34, 12);
     rectangle(ctx, trim, 172, 225, 5, 14);
     rectangle(ctx, trim, 208, 225, 5, 14);
@@ -418,7 +478,6 @@
       ellipse(ctx, "#82694a", 192, 157, 54, 26);
       ellipse(ctx, "#a88b61", 192, 157, 50, 22);
     }
-    return layer;
   }
 
   function roomFixtures(ctx, area, state) {
@@ -464,6 +523,7 @@
       for (let index = 0; index < clip.impactFrame; index++) time += clip.frames[index].durationMs;
     }
     if (clip.loop) time %= duration;
+    if (clip.hold && time >= duration) return clip.frames.at(-1);
     if (time < 0 || time >= duration) return null;
     return clip.frames.find(frame => (time -= frame.durationMs) < 0);
   }
@@ -477,20 +537,17 @@
 
   function drawMandirigma(ctx, fighter, x, y, options) {
     if (!sheetReady(fighter)) return false;
-    const clip = spriteClip(fighter, options.weapon ? "battle-idle" : "walk-" + (options.direction ?? "south"));
-    const frame = options.frame ?? timedFrame(clip, options.time ?? 0, false, options.still || options.down || options.resting);
+    const direction = options.direction ?? "south";
+    const clipName = options.weapon ? options.motion ?? "battle-idle"
+      : options.resting ? "rest" : options.drill ? "drill" : (options.walking && !options.still ? "walk-" : "idle-") + direction;
+    const clip = spriteClip(fighter, options.down ? "fall" : clipName);
+    const frame = options.frame ?? timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
+      false, options.still && !options.down);
     const scale = options.artScale ?? .65;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(x), Math.round(y));
-    if (!options.resting) ellipse(ctx, "#303c2c", 0, 0, Math.round(11 * scale), 2);
     if (options.weapon && options.mirror) ctx.scale(-1, 1);
-    if (options.resting || options.down) {
-      ctx.translate(10, -3);
-      ctx.rotate(-Math.PI / 2);
-    } else if (options.drill) {
-      ctx.transform(1, 0, -.14, 1, 0, 0);
-    }
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
@@ -746,6 +803,6 @@
 
   root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
     taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
-    battleFrame, sheetReady,
+    battleFrame, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
     rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

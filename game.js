@@ -644,6 +644,7 @@
     playback = {
       index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
       skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
+      downTimes: fighters.map(() => null), footwork: fighters.map(() => null),
       strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
       origin: performance.now() - offset, elapsed: 0, fighters,
       finished: !report.duration
@@ -683,10 +684,11 @@
     playback.elapsed = Math.min(report.duration, Math.max(0, now - playback.origin));
     while (report.events[playback.index]?.at <= playback.elapsed) {
       const event = report.events[playback.index++];
-      if (playback.teamSize > 1 && ["hit", "block"].includes(event.effect)) {
+      if (["hit", "block"].includes(event.effect)) {
         const target = strikeTarget(event);
         if (playback.hp[target] > 0 && event.hp[target] === 0) {
           playback.downSpots[target] = arenaLayout(event.at).positions[target];
+          playback.downTimes[target] = event.at;
         }
       }
       playback.hp = event.hp;
@@ -906,6 +908,7 @@
       if (actor.role !== goal.role || actor.slot !== goal.slot) {
         routeVillager(actor, goal);
       }
+      const previous = { x: actor.x, y: actor.y, area: actor.area };
       if (actor.route.length) advanceVillager(actor, dt);
       const moving = actor.route.length > 0;
       if (!moving && assignmentNotice?.id === fighter.id) {
@@ -914,7 +917,6 @@
       }
       if (actor.area !== villageArea) continue;
       const marching = actor.role === "muster" && musterTravel?.march > 0;
-      let step = (moving || marching) ? (Math.sin(now / 95 + fighter.id) > 0 ? 1 : -1) : 0;
       if (!moving && actor.role === "home") {
         const phase = now / 1500 + fighter.id * 1.25;
         const x = home.x + Math.cos(phase) * 8;
@@ -925,17 +927,19 @@
           actor.mirror = Math.sin(phase) > 0;
           actor.direction = walkDirection(-Math.sin(phase) * 8, Math.cos(phase) * 4);
         }
-        step = Math.sin(now / 120 + fighter.id) > 0 ? 1 : -1;
       }
       const drill = !moving && actor.role === "train";
-      const striking = drill && Math.sin(now / 170 + fighter.id * .66) > .27;
+      const distance = previous.area === actor.area ? Math.hypot(actor.x - previous.x, actor.y - previous.y) : 0;
+      const walking = distance > .035 || marching;
+      actor.walkTime = walking ? (actor.walkTime ?? 0) + (marching ? dt : distance * 17) : 0;
+      const time = walking ? actor.walkTime : now + fighter.id * 120;
       visible.push({
-        x: actor.x + (striking ? 1 : 0), y: actor.y, fighter, step,
+        x: actor.x, y: actor.y, fighter, walking, time,
+        step: walking ? Math.round(Math.sin(time / 80) * 2) : 0,
         direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
-        still: !step, time: now + fighter.id * 120,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
         back: !drill && actor.role !== "care" && actor.back, resting: !moving && actor.role === "care",
-        drill: striking, pose: striking ? { lean: .16, crouch: .05 } : null
+        drill
       });
     }
     return visible;
@@ -957,7 +961,9 @@
       if (A.areaWalkable(villageArea, position.x, position.y + yMove * speed)) position.y += yMove * speed;
     }
     const room = A.rooms[villageArea];
-    ctx.drawImage(room ? scenery.rooms[villageArea] : scenery.village, 0, 0);
+    let painted = false;
+    if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
+    else painted = A.drawScenery(ctx, "village", scenery.village);
     if (room && state) A.roomFixtures(ctx, villageArea, state);
     const characters = villagers(now, dt);
     if (room) {
@@ -973,14 +979,20 @@
       const look = A.datuLooks[state.datu];
       characters.push({ ...position, fighter: { look }, datu: true,
         step: (xMove || yMove) && !reducedMotion
-          ? (Math.sin(now / 83) > 0 ? 1 : -1) : 0 });
+          ? Math.round(Math.sin(now / 83) * 2) : 0 });
     }
-    characters.sort((a, b) => a.y - b.y).forEach(character => {
+    const layers = !room && painted ? [...characters, ...A.villageProps] : characters.slice();
+    layers.sort((a, b) => a.y - b.y).forEach(character => {
+      if (character.tile !== undefined) {
+        A.drawVillageProp(ctx, character);
+        return;
+      }
       A.sprite(ctx, character.x, character.y, character.fighter.look, {
         ...character, still: character.still || character.service || reducedMotion
       });
       if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 31, 4, 2);
     });
+    if (!room && painted) A.villageLabels(ctx);
     const sites = room ? [
       { ...room.guide, action: "service", name: room.service },
       { ...A.roomDoor, action: "exit", name: "Return to village" }
@@ -1009,7 +1021,10 @@
       actor: event.actor, target: strikeTarget(event), reach: state.report.units[event.actor].reach ?? 30,
       closeness: 1 - Math.abs(event.at - elapsed) / (event.at > elapsed ? 1000 : 780)
     })).sort((a, b) => b.closeness - a.closeness);
-    if (playback.teamSize === 1) return { nearby, positions: M.arenaPositions(elapsed, engagements[0]), targets: [1, 0] };
+    if (playback.teamSize === 1) {
+      const positions = M.arenaPositions(elapsed, engagements[0]).map((spot, index) => playback.downSpots[index] ?? spot);
+      return { nearby, positions, targets: [1, 0] };
+    }
 
     const size = playback.teamSize;
     const patrol = M.teamArenaPositions(elapsed, size);
@@ -1042,7 +1057,7 @@
   function drawArena(now) {
     if (!playback.finished) stepPlayback(now);
     if (playback.finished && (playback.resultAt == null || now - playback.resultAt >= 780)) showCurrentDebrief();
-    ctx.drawImage(scenery.arena, 0, 0);
+    A.drawScenery(ctx, "arena", scenery.arena);
     const report = state.report;
     const elapsed = playback.elapsed;
     const teamSize = playback.teamSize;
@@ -1093,14 +1108,27 @@
       const dx = other.x - spot.x;
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy) || 1;
-      const advance = pose?.advance ?? 0;
-      const sidestep = pose?.sidestep ?? 0;
-      const down = playback.hp[index] === 0 && !(reaction && reaction.age >= 0 && reaction.age < 260);
+      const down = playback.hp[index] === 0;
+      const advance = down ? 0 : pose?.advance ?? 0;
+      const sidestep = down ? 0 : pose?.sidestep ?? 0;
+      const fallAge = elapsed + tail - (playback.downTimes[index] ?? -Infinity);
+      const previous = playback.footwork[index];
+      const vx = previous ? spot.x - previous.x : 0;
+      const vy = previous ? spot.y - previous.y : 0;
+      const travel = Math.hypot(vx, vy);
+      const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
+      const footTime = (previous?.footTime ?? index * 83) + Math.min(travel, 9) * 25;
+      const stillMs = travel < .09 ? (previous?.stillMs ?? 0) + Math.min(50, now - (previous?.now ?? now)) : 0;
+      const motion = playback.finished || reducedMotion || stillMs > 110 ? "battle-idle"
+        : travel < .09 ? previous?.motion ?? "battle-idle"
+          : toward > .42 ? "advance" : toward < -.42 ? "retreat" : "circle";
+      playback.footwork[index] = { ...spot, footTime, motion, stillMs, now };
       return {
         x: spot.x + (dx * advance - dy * sidestep) / distance,
         y: spot.y + (dy * advance + dx * sidestep) / distance,
         mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down,
-        frame: down ? null : action?.frame
+        frame: down ? null : action?.frame, downAge: reducedMotion ? Infinity : fallAge,
+        motion, footTime
       };
     });
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
@@ -1110,7 +1138,8 @@
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
         fighter, artScale: large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .86 : 1.12),
-        time: elapsed + index * 110, still: reducedMotion || playback.finished,
+        time: figure.motion === "battle-idle" ? elapsed + index * 110 : figure.footTime,
+        still: reducedMotion || playback.finished,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
       });
