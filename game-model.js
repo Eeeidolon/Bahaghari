@@ -491,6 +491,51 @@
     return healing.slice(0, state.infirmary);
   }
 
+  function summarizeBout(state, report = state.report) {
+    const players = (report.players ?? [report.player]).map(id => state.roster.find(fighter => fighter.id === id));
+    const opponents = report.opponents ?? [report.enemy];
+    const teamSize = players.length;
+    const fighters = [...players, ...opponents].map((fighter, index) => {
+      const maxHp = report.units[index].maxHp;
+      return {
+        name: fighter.name, type: fighter.type, maxHp, hp: maxHp, damage: 0, taken: 0,
+        dodges: 0, blocks: 0, knockouts: 0, skills: [], outcome: "standing",
+        injury: index < teamSize ? fighter.injury?.type ?? null : null
+      };
+    });
+    const knockouts = [];
+    for (const event of report.events) {
+      const actor = fighters[event.actor];
+      const targetIndex = event.target ?? 1 - event.actor;
+      const target = fighters[targetIndex];
+      if (["hit", "block", "dodge"].includes(event.effect)) {
+        const damage = Math.max(0, target.hp - event.hp[targetIndex]);
+        actor.damage += damage;
+        target.taken += damage;
+        target.hp -= damage;
+        if (event.effect === "block") target.blocks++;
+        if (event.effect === "dodge") target.dodges++;
+        if (event.attackSkill) actor.skills.push(event.attackSkill);
+        if (event.defenseSkill) target.skills.push(event.defenseSkill);
+      } else if (["fatal", "killed", "spared"].includes(event.effect)) {
+        actor.knockouts++;
+        target.outcome = event.effect;
+        knockouts.push({ actor: actor.name, target: target.name, outcome: event.effect });
+      }
+    }
+    const sides = [fighters.slice(0, teamSize), fighters.slice(teamSize)];
+    const totals = sides.map(side => ({
+      health: 100 * side.reduce((sum, fighter) => sum + fighter.hp / fighter.maxHp, 0) / side.length,
+      standing: side.filter(fighter => fighter.hp > 0).length,
+      damage: side.reduce((sum, fighter) => sum + fighter.damage, 0)
+    }));
+    return {
+      fighters, totals, knockouts, teamSize, won: report.won, goldChange: report.goldChange,
+      outcome: report.outcome, duration: report.duration ?? null, day: state.day,
+      rivalry: state.rivalry, rival: state.rival
+    };
+  }
+
   function settleDay(state, participatingIds) {
     const treatedIds = new Set(treatmentPatients(state).map(fighter => fighter.id));
     state.food = Math.max(0, state.food + production(state) - consumption(state));
@@ -516,6 +561,7 @@
 
   function advance(state, rng = Math.random) {
     if (!["bout", "forfeit"].includes(state.phase)) return false;
+    if (state.report) state.lastBout = summarizeBout(state);
     settleDay(state, state.report?.players ?? (state.report?.player ? [state.report.player] : []));
     state.totalDay++;
     for (const fighter of living(state)) {
@@ -582,7 +628,7 @@
   const api = { WEEK, MAX_TEAM_SIZE, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
     simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout,
-    treatmentPatients, advance, forfeit, nextRivalry };
+    treatmentPatients, summarizeBout, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
 })(globalThis);

@@ -65,6 +65,7 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .primary { background: var(--accent); border-color: var(--accent); color: #221b11; font-weight: 750; }
 .primary:hover:not(:disabled) { color: #221b11; background: #f3cc89; }
 #prepare { width: 100%; margin-top: .9rem; }
+#last-bout { width: 100%; margin-top: .45rem; }
 .roster-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
 #roster-count { color: var(--muted); font-size: .82rem; }
 #roster { margin-top: .65rem; display: grid; gap: .45rem; }
@@ -105,6 +106,30 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .battle-line { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
 #bout-clock { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 700; }
 .battle-log .actions { margin-top: .35rem; }
+.dialog.debrief { width: min(100%, 45rem); overscroll-behavior: contain; }
+#debrief-meta { font-size: .85rem; margin-top: .1rem; }
+#debrief-result { color: var(--accent); margin-top: .65rem; }
+#debrief-reason { color: var(--ink); }
+.debrief-totals, .debrief-roster { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.debrief-roster > :only-child { grid-column: 1 / -1; }
+.debrief-totals { margin-top: .75rem; }
+.debrief-team, .debrief-fighter { padding: .6rem .68rem; border: 1px solid var(--border); background: #222c20; }
+.debrief-team p { font-size: .85rem; }
+.debrief-health { height: 5px; margin-top: .45rem; background: #424738; }
+.debrief-health span { display: block; height: 100%; background: var(--green); }
+.debrief-team.rivals .debrief-health span { background: var(--danger); }
+.debrief-roster-heading { margin: 1rem 0 .5rem; }
+.debrief-fighter-heading { display: flex; justify-content: space-between; gap: .5rem; align-items: start; }
+.debrief-fighter h4 { margin: 0; }
+.debrief-fighter small, .debrief-fighter [data-condition] { color: var(--muted); font-size: .8rem; }
+.debrief-fighter [data-condition] { text-align: right; }
+.debrief-fighter dl { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .65rem; margin: .55rem 0 0; }
+.debrief-fighter dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; }
+.debrief-fighter dt { color: var(--muted); font-size: .8rem; }
+.debrief-fighter dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.debrief-fighter [data-fighter-skill] { color: var(--accent); font-size: .86rem; }
+.debrief-opponents { margin-top: .85rem; }
+.debrief-opponents summary { cursor: pointer; margin-bottom: .5rem; }
 .danger { color: var(--danger) !important; }
 @media (max-width: 880px) {
   .layout { grid-template-columns: minmax(0, 1fr) 235px; gap: .7rem; }
@@ -119,6 +144,7 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
   .scene-tag { font-size: .72rem; }
   .stage-footer { flex-wrap: wrap; }
   .overlay:has(.dialog) { position: relative; padding: .6rem; background: #152014; }
+  .overlay:has(.debrief) { position: fixed; inset: 0; z-index: 4; background: #11150fe8; }
 }
 @media (max-width: 430px) {
   .sidebar { grid-template-columns: 1fr; }
@@ -126,6 +152,7 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
   .resource-icon { display: none; }
   .seal { display: none; }
   .fields { grid-template-columns: 1fr; gap: 0; }
+  .debrief-roster { grid-template-columns: 1fr; }
 }
 @media (pointer: coarse) {
   .touch { display: flex; }

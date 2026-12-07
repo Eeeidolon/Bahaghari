@@ -106,6 +106,7 @@
     get("score").textContent = record(state.wins - Number(pending && state.report.won),
       state.losses - Number(pending && !state.report.won));
     get("prepare").disabled = state.phase !== "village";
+    get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
     get("reset").disabled = state.phase === "bout";
     const sceneTitle = get("scene-title");
@@ -437,13 +438,13 @@
     get("location-prompt").hidden = true;
     overlay.innerHTML = '<div class="battle-log"><div class="battle-line"><p id="bout-message" aria-live="polite"></p>' +
       '<span id="bout-clock" aria-label="Bout time">0:00</span></div><div class="actions">' +
-      '<button id="skip-bout">Skip to result</button><button class="primary" id="next-day" hidden>End the day</button></div></div>';
+      '<button id="skip-bout">Skip to result</button><button class="primary" id="review-bout" hidden>View bout summary</button></div></div>';
     get("skip-bout").addEventListener("click", () => {
       report.skipped = true;
       save();
       finishPlayback();
     });
-    get("next-day").addEventListener("click", nextDay);
+    get("review-bout").addEventListener("click", showCurrentDebrief);
     if (playback.finished || report.skipped) finishPlayback();
     else get("bout-message").textContent = team.length > 2
       ? "Your " + team.length + " Mandirigmas face " + state.rival + "’s team."
@@ -497,9 +498,94 @@
       (preceding?.effect === "down" ? preceding.text + " " : "") + finalEvent.text +
       " " + (amount >= 0 ? "+" : "−") + Math.abs(amount) + " gold.";
     get("skip-bout").hidden = true;
-    get("next-day").hidden = false;
-    get("next-day").focus({ preventScroll: true });
+    get("review-bout").hidden = false;
+    get("review-bout").focus({ preventScroll: true });
     renderHud();
+  }
+
+  function showCurrentDebrief() {
+    if (!playback?.finished || playback.debriefOpened) return;
+    playback.debriefOpened = true;
+    showDebrief(M.summarizeBout(state), true);
+  }
+
+  function percent(value) {
+    return Number(value.toFixed(1)) + "%";
+  }
+
+  function debriefReason(summary) {
+    if (summary.outcome === "decision") {
+      const [home, rival] = summary.totals.map(side => side.health);
+      const winner = summary.won ? "Your Mandirigmas" : summary.rival + "’s team";
+      if (home === rival) return "The teams tied on remaining health. The judges awarded the bout to " +
+        (summary.won ? "your Mandirigmas" : summary.rival + "’s team") + ".";
+      return winner + " won the decision on remaining health, " +
+        percent(summary.won ? home : rival) + " to " + percent(summary.won ? rival : home) + ".";
+    }
+    const last = summary.knockouts.at(-1);
+    if (!last) return summary.won ? "Your Mandirigmas won the bout." : summary.rival + " won the bout.";
+    const decisive = last.outcome === "fatal" ? last.actor + " landed the finishing blow on " + last.target
+      : last.actor + " put " + last.target + " down";
+    return decisive + (summary.teamSize > 1 ? ", the last fighter standing on that side." : ".") +
+      (last.outcome === "spared" ? " " + last.target + " was spared." : "");
+  }
+
+  function debriefFighter(fighter) {
+    const card = document.createElement("article");
+    card.className = "debrief-fighter";
+    card.innerHTML = '<div class="debrief-fighter-heading"><div><h4></h4><small></small></div><div data-condition></div></div>' +
+      '<dl><div><dt>Damage dealt</dt><dd></dd></div><div><dt>Damage taken</dt><dd></dd></div>' +
+      '<div><dt>Dodges</dt><dd></dd></div><div><dt>Blocks</dt><dd></dd></div></dl><p data-fighter-skill></p>';
+    card.querySelector("h4").textContent = fighter.name;
+    card.querySelector("small").textContent = M.classes[fighter.type].name;
+    const status = { standing: "Standing", fatal: "Fatal blow", killed: "Killed after going down", spared: "Spared" };
+    const condition = card.querySelector("[data-condition]");
+    condition.textContent = status[fighter.outcome] + " · " + fighter.hp + "/" + fighter.maxHp + " HP";
+    if (fighter.outcome === "fatal" || fighter.outcome === "killed") condition.classList.add("danger");
+    else if (fighter.injury) condition.append(" · " + fighter.injury + " injury");
+    const metrics = [fighter.damage, fighter.taken, fighter.dodges, fighter.blocks];
+    card.querySelectorAll("dd").forEach((value, index) => { value.textContent = metrics[index]; });
+    const used = fighter.skills.map(skill => M.skills[skill].name);
+    card.querySelector("[data-fighter-skill]").textContent = (used.length ? used.join(", ") : "No skill used") +
+      (fighter.knockouts ? " · " + fighter.knockouts + (fighter.knockouts === 1 ? " knockout" : " knockouts") : "");
+    return card;
+  }
+
+  function showDebrief(summary, current = false) {
+    dialog("debrief", "Bout summary",
+      '<p id="debrief-meta"></p><h3 id="debrief-result"></h3><p id="debrief-reason"></p>' +
+      '<div id="debrief-totals" class="debrief-totals"></div>' +
+      (current ? '<div class="actions"><button class="primary" id="debrief-next">End the day</button></div>' : "") +
+      '<h3 class="debrief-roster-heading">Your Mandirigmas</h3><div class="debrief-roster" id="debrief-home"></div>' +
+      '<details class="debrief-opponents"' + (summary.teamSize <= 2 ? " open" : "") +
+      '><summary>Opposing Mandirigmas</summary><div class="debrief-roster" id="debrief-away"></div></details>', !current);
+    overlay.querySelector(".dialog").classList.add("debrief");
+    const format = summary.teamSize + "v" + summary.teamSize;
+    get("debrief-meta").textContent = "Rivalry " + summary.rivalry + " · Day " + summary.day + " · " + format +
+      " against " + summary.rival + (summary.duration ? " · " + clockText(summary.duration) : "");
+    get("debrief-result").textContent = (summary.won ? "Victory" : "Defeat") + " · " +
+      (summary.goldChange >= 0 ? "+" : "−") + Math.abs(summary.goldChange) + " gold";
+    const first = summary.knockouts.length > 1 && summary.knockouts[0];
+    const winners = summary.won ? summary.fighters.slice(0, summary.teamSize) : summary.fighters.slice(summary.teamSize);
+    const topDamage = winners.reduce((leader, fighter) => fighter.damage > leader.damage ? fighter : leader);
+    get("debrief-reason").textContent = debriefReason(summary) +
+      (first ? " " + first.actor + " took " + first.target + " out first." : "") +
+      (summary.teamSize > 1 && topDamage.damage > 0
+        ? " " + topDamage.name + " led the winning side with " + topDamage.damage + " damage." : "");
+    summary.totals.forEach((side, index) => {
+      const card = document.createElement("div");
+      card.className = index ? "debrief-team rivals" : "debrief-team";
+      card.innerHTML = '<strong></strong><p></p><div class="debrief-health" aria-hidden="true"><span></span></div>';
+      card.querySelector("strong").textContent = index ? "Rivals" : "Your team";
+      card.querySelector("p").textContent = side.standing + "/" + summary.teamSize + " standing · " +
+        percent(side.health) + " health · " + side.damage + " damage dealt";
+      card.querySelector("span").style.width = percent(side.health);
+      get("debrief-totals").append(card);
+    });
+    summary.fighters.forEach((fighter, index) => {
+      get(index < summary.teamSize ? "debrief-home" : "debrief-away").append(debriefFighter(fighter));
+    });
+    get("debrief-next")?.addEventListener("click", nextDay);
   }
 
   function villagers(now) {
@@ -601,6 +687,7 @@
 
   function drawArena(now) {
     if (!playback.finished) stepPlayback(now);
+    if (playback.finished && (playback.resultAt == null || now - playback.resultAt >= 780)) showCurrentDebrief();
     ctx.drawImage(scenery.arena, 0, 0);
     const report = state.report;
     const elapsed = playback.elapsed;
@@ -785,6 +872,9 @@
   });
   get("touch-interact").addEventListener("click", interact);
   get("prepare").addEventListener("click", () => showPlace("arena"));
+  get("last-bout").addEventListener("click", () => {
+    if (state?.phase === "village" && state.lastBout) showDebrief(state.lastBout);
+  });
   get("map-toggle").addEventListener("click", () => {
     const nav = get("map-links");
     nav.hidden = !nav.hidden;
@@ -803,6 +893,7 @@
     get("resources").hidden = true;
     get("reset").hidden = true;
     get("prepare").disabled = true;
+    get("last-bout").hidden = true;
     get("settlement").textContent = "A settlement on the river";
     get("scene-title").textContent = "Riverbend";
     get("scene-detail").textContent = "Choose your Datu to enter the village.";
