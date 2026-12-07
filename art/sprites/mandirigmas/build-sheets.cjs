@@ -397,6 +397,12 @@ function gripFor(type, pose, right) {
   return right ? [14 + moveX * .75, -19 + moveY * .65] : [-15, -19 + (pose.off ?? 0) * .025];
 }
 
+function rollShape(roll, lying) {
+  if (!roll || lying) return { width: 1, height: 1, drop: 0 };
+  const fold = Math.min(1, Math.abs(Math.sin(roll / 2)) + .3);
+  return { width: 1 - .32 * fold, height: 1 - .48 * fold, drop: 11 * fold };
+}
+
 function plotFigure(image, source, pose, clip, type) {
   const [pivotX, pivotY] = PIVOT;
   const battle = clip.mode === "battle";
@@ -406,18 +412,18 @@ function plotFigure(image, source, pose, clip, type) {
   const roll = pose.roll ?? 0;
   const lean = (pose.lean ?? 0) * .7;
   const lying = clip.id === "fall" || clip.id === "rest";
-  const tuck = roll && !lying ? .84 : 1;
+  const tuck = rollShape(roll, lying);
   const centerY = pivotY - 31;
   const bodyX = pivotX + shift * DENSITY;
-  const bodyY = centerY + (pose.bob ?? 0) * DENSITY;
+  const bodyY = centerY + (pose.bob ?? 0) * DENSITY + tuck.drop;
   const cos = Math.cos(roll);
   const sin = Math.sin(roll);
   for (let y = 3; y < CELL - 3; y++) {
     for (let x = 3; x < CELL - 3; x++) {
       const dx = (x - pivotX) * mirror - (bodyX - pivotX);
       const dy = y - bodyY;
-      let sx = (dx * cos + dy * sin) / tuck;
-      let sy = (-dx * sin + dy * cos) / tuck + centerY - pivotY;
+      let sx = (dx * cos + dy * sin) / tuck.width;
+      let sy = (-dx * sin + dy * cos) / tuck.height + centerY - pivotY;
       const height = -sy / source.height;
       sy -= (pose.hips ?? 0) * Math.max(0, Math.min(1, height * 1.8));
       sx -= lean * height * DENSITY;
@@ -471,10 +477,10 @@ function sprite(type, look, clip, keyPose) {
     const roll = pose.roll ?? 0;
     const cos = Math.cos(roll);
     const sin = Math.sin(roll);
-    const tuck = roll ? .84 : 1;
+    const tuck = rollShape(roll, false);
     const held = painter((x, y, color) => {
-      const px = (x * cos - (y + 15.5) * sin) * tuck + (pose.shift ?? 0);
-      const py = (x * sin + (y + 15.5) * cos) * tuck - 15.5 + (pose.bob ?? 0);
+      const px = x * tuck.width * cos - (y + 15.5) * tuck.height * sin + (pose.shift ?? 0);
+      const py = x * tuck.width * sin + (y + 15.5) * tuck.height * cos - 15.5 + (pose.bob ?? 0) + tuck.drop / DENSITY;
       const ix = Math.round(ax + px * DENSITY);
       const iy = Math.round(ay + py * DENSITY);
       if (ix >= 3 && iy >= 3 && ix < CELL-4 && iy < CELL-4) inkAt(ix, iy, color);

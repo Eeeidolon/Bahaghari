@@ -6,7 +6,7 @@
   const atlas = root.BahaghariSpriteAtlas;
   const sheets = Object.fromEntries(Object.entries(atlas?.classes ?? {}).map(([type, definition]) => {
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=13";
+    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=14";
     return [type, image];
   }));
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
