@@ -904,6 +904,15 @@
     return walkDirection(dx, dy);
   }
 
+  function turnBearing(previous, goal, dt, untilContact, reducedMotion) {
+    const desired = compass.indexOf(goal);
+    if (previous == null || reducedMotion || untilContact <= 0) return desired;
+    const delta = (desired - previous + 12) % 8 - 4;
+    const catchUp = Math.abs(delta) * dt / (untilContact + dt);
+    const step = Math.min(Math.abs(delta), Math.max(dt / 55, catchUp || 0));
+    return (previous + Math.sign(delta) * step + 8) % 8;
+  }
+
   function strideTime(distance, scale, direction) {
     const projection = direction === "north" || direction === "south" ? .73 : direction.length > 5 ? .89 : 1;
     return distance * 26 / (scale * projection);
@@ -1088,7 +1097,10 @@
         closeness: progress * progress * (3 - 2 * progress) };
     }).sort((a, b) => b.closeness - a.closeness);
     if (playback.teamSize === 1) {
-      const positions = M.arenaPositions(elapsed, engagements[0]).map((spot, index) => playback.downSpots[index] ?? spot);
+      const weight = engagements.reduce((sum, contact) => sum + contact.closeness ** 2, 0);
+      const reach = weight && engagements.reduce((sum, contact) => sum + contact.reach * contact.closeness ** 2, 0) / weight;
+      const approach = weight ? { reach, closeness: engagements[0].closeness } : undefined;
+      const positions = M.arenaPositions(elapsed, approach).map((spot, index) => playback.downSpots[index] ?? spot);
       return { nearby, positions, targets: [1, 0] };
     }
 
@@ -1096,10 +1108,16 @@
     const patrol = M.teamArenaPositions(elapsed, size);
     const positions = patrol.map((spot, index) => {
       if (playback.downSpots[index]) return playback.downSpots[index];
-      const contacts = engagements.filter(contact => contact.actor === index || contact.target === index);
-      // Blend the two strongest approaches so target changes don't snap a fighter across the ring.
-      const weights = contacts.slice(0, 2);
-      const total = weights.reduce((sum, contact) => sum + contact.closeness, 0);
+      const weights = [];
+      const rivals = new Set();
+      for (const contact of engagements) {
+        if (contact.actor !== index && contact.target !== index) continue;
+        const other = contact.actor === index ? contact.target : contact.actor;
+        if (rivals.has(other)) continue;
+        rivals.add(other);
+        weights.push(contact);
+      }
+      const total = weights.reduce((sum, contact) => sum + contact.closeness ** 2, 0);
       const strongest = weights[0]?.closeness ?? 0;
       if (!total) return spot;
       return weights.reduce((point, contact) => {
@@ -1111,7 +1129,7 @@
         const distance = Math.hypot(dx, dy);
         const reach = size > 2 ? contact.reach * .82 : contact.reach;
         if (distance <= reach) return point;
-        const movement = (distance - reach) * strongest * (contact.closeness / total) * (attacking ? .62 : .38);
+        const movement = (distance - reach) * strongest * (contact.closeness ** 2 / total) * (attacking ? .62 : .38);
         return { x: point.x + dx / distance * movement, y: point.y + dy / distance * movement };
       }, spot);
     });
@@ -1141,18 +1159,18 @@
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const attacks = positions.map(() => null);
     const reactions = positions.map(() => null);
+    const upcoming = positions.map(() => null);
     const impacts = [];
     function facing(index, target) {
       const previous = playback.footwork[index];
-      return faceTarget(positions[index], positions[target], previous?.target === target ? previous.direction : undefined);
+      return faceTarget(positions[index], positions[target], previous?.target === target ? previous.goal : undefined);
     }
     function actionAt(index, action, clip, age, target, detail) {
       const fighter = playback.fighters[index];
       const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
-      const direction = facing(index, target);
-      const frame = A.battleFrame(fighter, clip, direction, age, reducedMotion);
+      const frame = A.battleFrame(fighter, clip, "southeast", age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
-      return { pose, frame, age, target, direction, ...detail };
+      return { pose, clip, age, target, ...detail };
     }
     function setAction(actions, index, next) {
       const current = actions[index];
@@ -1164,6 +1182,10 @@
         const actor = event.actor;
         const defender = strikeTarget(event);
         const age = elapsed + tail - event.at;
+        if (age < 0 && age >= -345) {
+          if (!upcoming[actor]) upcoming[actor] = { target: defender, wait: -age };
+          if (!upcoming[defender]) upcoming[defender] = { target: actor, wait: -age };
+        }
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
         const reactionClip = event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt" : event.effect;
         const clip = event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher" : event.comboStep === 2 ? "combo" : "attack";
@@ -1185,8 +1207,10 @@
       const reactionTakesPriority = reaction && !rollingIntoCounter &&
         (!attack || (reaction.age >= 0 && reaction.age < (reaction.effect === "dodge" ? 410 : 225)));
       const action = reactionTakesPriority ? reaction : attack;
-      const pose = action?.pose;
-      const target = action?.target ?? targets[index];
+      const next = upcoming[index];
+      const lead = next && (!action || (action.age >= 110 && next.target !== action.target));
+      const pose = lead ? null : action?.pose;
+      const target = lead ? next.target : action?.target ?? targets[index];
       const other = positions[target];
       const dx = other.x - spot.x;
       const dy = other.y - spot.y;
@@ -1196,23 +1220,41 @@
       const sidestep = down ? 0 : pose?.sidestep ?? 0;
       const fallAge = elapsed + tail - (playback.downTimes[index] ?? -Infinity);
       const previous = playback.footwork[index];
+      const dt = Math.max(0, Math.min(66, now - (previous?.now ?? now)));
       const vx = previous ? spot.x - previous.x : 0;
       const vy = previous ? spot.y - previous.y : 0;
       const travel = Math.hypot(vx, vy);
       const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
       const backpedal = toward < -.45;
-      const stillMs = travel < .09 ? (previous?.stillMs ?? 0) + Math.min(50, now - (previous?.now ?? now)) : 0;
-      const direction = (down && playback.downFacings[index]) || action?.direction || facing(index, target);
+      const goal = (down && playback.downFacings[index]) || facing(index, target);
+      const contact = down ? 0 : lead ? next.wait : action ? Math.max(0, -action.age) : Infinity;
+      const bearing = turnBearing(previous?.bearing, goal, dt, contact, reducedMotion);
+      const direction = compass[Math.round(bearing) % compass.length];
+      const turnGap = Math.abs(bearing - compass.indexOf(goal));
+      const turning = Math.min(turnGap, compass.length - turnGap) > .07;
+      const stepping = !playback.finished && !reducedMotion && !down;
+      const requestedStride = !stepping ? 0 : pose || contact < 140 ? .22 : travel > .09 ? 1 : turning ? .43 : 0;
+      const oldStride = previous?.stride ?? 0;
+      const stride = oldStride + Math.max(-dt / 125, Math.min(dt / 145, requestedStride - oldStride));
       const footTime = (previous?.footTime ?? index * 83) +
-        strideTime(Math.min(travel, 9), artScale, direction) * (backpedal ? -1 : 1);
-      const standing = playback.finished || reducedMotion || stillMs > 110 || (!previous && !travel);
-      const motion = (standing ? "battle-idle-" : "battle-walk-") + direction;
-      playback.footwork[index] = { ...spot, footTime, direction, target, stillMs, now };
+        strideTime(Math.min(travel, 9), artScale, direction) * (backpedal ? -1 : 1) +
+        (turning && travel < .09 ? dt * .46 : 0);
+      const standing = !stepping || stride < .18;
+      const motion = (standing ? "battle-idle-" : stride < .72 ? "battle-step-" : "battle-walk-") + direction;
+      const snap = !previous || down || reducedMotion;
+      const response = snap ? 1 : 1 - Math.exp(-dt / 33);
+      const shiftX = (dx * advance - dy * sidestep) / distance;
+      const shiftY = (dy * advance + dx * sidestep) / distance;
+      const offsetX = (previous?.offsetX ?? 0) * (1 - response) + shiftX * response;
+      const offsetY = (previous?.offsetY ?? 0) * (1 - response) + shiftY * response;
+      const useAction = !down && !lead && action && (action.age >= -78 || stride < .52);
+      const frame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
+      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, now, offsetX, offsetY };
       return {
-        x: spot.x + (dx * advance - dy * sidestep) / distance,
-        y: spot.y + (dy * advance + dx * sidestep) / distance,
+        x: spot.x + offsetX,
+        y: spot.y + offsetY,
         mirror: direction.endsWith("west"), aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down, direction,
-        frame: down ? null : action?.frame, downAge: reducedMotion ? Infinity : fallAge,
+        frame, downAge: reducedMotion ? Infinity : fallAge,
         motion, footTime, standing
       };
     });

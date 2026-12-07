@@ -10,7 +10,7 @@
   function loadSheet(file) {
     if (sheets.has(file)) return sheets.get(file);
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + file + "?v=17";
+    image.src = "art/sprites/mandirigmas/" + file + "?v=18";
     sheets.set(file, image);
     return image;
   }

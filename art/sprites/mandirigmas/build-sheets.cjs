@@ -97,6 +97,9 @@ const clips = [
   ...Object.keys(directions).map(direction => ({
     id: "battle-walk-" + direction, label: "Armed walk " + direction, mode: "battle", direction, times: gaitTimes, loop: true
   })),
+  ...Object.keys(directions).map(direction => ({
+    id: "battle-step-" + direction, label: "Settle into guard " + direction, mode: "battle", direction, times: gaitTimes, loop: true
+  })),
   { id: "attack", label: "Attack", mode: "battle", times: [75, 100, 80, 55, 75, 95, 105, 100], impact: 3 },
   { id: "combo", label: "Second strike", mode: "battle", times: [55, 66, 68, 55, 65, 78, 100], impact: 3 },
   { id: "finisher", label: "Third strike", mode: "battle", times: [60, 74, 70, 64, 72, 92, 115], impact: 3 },
@@ -109,6 +112,13 @@ const clips = [
 ];
 
 const idle = { gx: 8, gy: -19, angle: -53 };
+function readyPose(type) {
+  if (type === "spear") return { gx: 6, gy: -20, angle: -36 };
+  if (type === "shield") return { ...idle, gy: -17, angle: 52 };
+  if (type === "blade") return { ...idle, gy: -16, angle: 18 };
+  if (type === "skirmisher") return { ...idle, angle: 62, off: 108 };
+  return idle;
+}
 const attack = {
   shield: [
     idle, { gx: 6, gy: -25, angle: -122, shield: 1, lean: -1 },
@@ -349,7 +359,8 @@ function effect(p, action, type, phase) {
 
 function poseFor(type, clip, frame) {
   if (clip.id.startsWith("walk-")) return gait(frame);
-  if (clip.id.startsWith("battle-walk-")) return gait(frame, .84);
+  if (clip.id.startsWith("battle-walk-")) return { ...readyPose(type), ...gait(frame, .70) };
+  if (clip.id.startsWith("battle-step-")) return { ...readyPose(type), ...gait(frame, .31) };
   if (clip.id.startsWith("idle-")) return { hips: [0, .5, 1, .5][frame] };
   if (clip.id === "rest") return { roll: -Math.PI / 2, shift: 7, bob: 18, hips: [0, .5, 1, .5][frame] };
   if (clip.id === "drill") {
@@ -357,7 +368,7 @@ function poseFor(type, clip, frame) {
     return { drill: true, gx: 8 + punch, gy: -19 - Math.max(0, punch * .6),
       lean: punch * .22, bob: 1 + Math.max(0, -punch * .3), shift: punch * .2 };
   }
-  if (clip.id === "battle-idle") return { ...idle, hips: [0, .5, 1, 1.5, 1, .5][frame] };
+  if (clip.id === "battle-idle") return { ...readyPose(type), hips: [0, .5, 1, 1.5, 1, .5][frame] };
   if (clip.id === "advance" || clip.id === "retreat" || clip.id === "circle") {
     return gait(frame, clip.id === "advance" ? .9 : clip.id === "retreat" ? .6 : .7, clip.id === "retreat");
   }
@@ -393,18 +404,22 @@ function clipFrames(type, clip) {
   let impactFrame;
   const impact = clip.impacts?.[type] ?? clip.impact;
   const frames = [];
+  const settle = clip.mode === "battle" && !clip.loop && clip.id !== "fall";
+  const ready = settle ? readyPose(type) : idle;
+  const poseAt = index => settle && index !== impact && (index === 0 || index === clip.times.length - 1)
+    ? ready : poseFor(type, clip, index);
   clip.times.forEach((durationMs, index) => {
     if (index === impact) impactFrame = frames.length;
-    const pose = poseFor(type, clip, index);
-    const next = index + 1 < clip.times.length ? poseFor(type, clip, index + 1) : null;
-    if (!next || clip.loop || clip.id === "fall" || durationMs < 75) {
+    const pose = poseAt(index);
+    const next = index + 1 < clip.times.length ? poseAt(index + 1) : null;
+    if (!next || !settle || durationMs < 54) {
       frames.push({ durationMs, pose });
       return;
     }
     const middle = { ...pose };
     for (const key of ["gx", "gy", "angle", "shield", "lean", "shift", "bob", "off"]) {
-      const first = pose[key] ?? idle[key] ?? 0;
-      const last = next[key] ?? idle[key] ?? 0;
+      const first = pose[key] ?? ready[key] ?? 0;
+      const last = next[key] ?? ready[key] ?? 0;
       middle[key] = (first + last) / 2;
     }
     if (pose.roll || next.roll) {
@@ -487,6 +502,12 @@ function figurePixel(source, x, y) {
   return source.pixels[pixel + 3] ? pixel : -1;
 }
 
+function stanceInset(view, height) {
+  const weight = Math.max(0, Math.min(1, 1 - height / .49));
+  const inset = view.source === "unarmed" ? 11 : view.source === "profile" ? 1 : 6;
+  return weight * inset;
+}
+
 function gaitPixel(source, x, y, pose, view, armed) {
   const height = -y / source.height;
   if (height <= .36) {
@@ -499,8 +520,11 @@ function gaitPixel(source, x, y, pose, view, armed) {
       const shin = source.height * .35;
       const sy = y < -shin ? y : (y - upDown) / (1 + upDown / shin);
       const legWeight = Math.max(0, 1 + sy / shin);
+      const offset = x - foreAft * view.x * legWeight;
       const convergence = view.source === "unarmed" ? .42 : view.source === "profile" ? .05 : .19;
-      const sx = (x - foreAft * view.x * legWeight) / (1 - convergence * legWeight);
+      const sx = armed ? offset + (near ? 1 : -1) * stanceInset(view, -sy / source.height)
+        : offset / (1 - convergence * legWeight);
+      if (armed && (offset >= 0) !== near && Math.abs(offset) > stanceInset(view, -sy / source.height)) continue;
       if ((sx >= 0) !== near) continue;
       const sample = figurePixel(source, sx, sy);
       if (sample >= 0) return sample;
@@ -512,14 +536,16 @@ function gaitPixel(source, x, y, pose, view, armed) {
     Math.max(0, 1 - Math.abs(height - .5) * 6);
   const swing = step * arm * (armed ? .13 : .75);
   const shoulder = (pose.twist ?? 0) * Math.min(1, height);
-  return figurePixel(source, x + swing * view.x - shoulder * .35, y + swing * view.y);
+  const inset = armed ? stanceInset(view, height) : 0;
+  return figurePixel(source, x + Math.sign(x) * inset + swing * view.x - shoulder * .35, y + swing * view.y);
 }
 
 function plotFigure(image, source, pose, clip, type) {
   const [pivotX, pivotY] = PIVOT;
   const battle = clip.mode === "battle";
   const view = directions[clip.direction ?? "southeast"];
-  const facing = clip.targetFacing ? view : null;
+  const directionalWalk = pose.locomotion && battle && clip.direction && clip.direction !== "southeast";
+  const facing = clip.targetFacing || directionalWalk ? view : null;
   const shift = pose.shift ?? 0;
   const roll = pose.roll ?? 0;
   const lean = (pose.lean ?? 0) * .7;
@@ -543,14 +569,18 @@ function plotFigure(image, source, pose, clip, type) {
       sy -= lean * height * (facing?.y ?? 0);
       if (!pose.locomotion && (pose.drill || battle && !clip.loop && !lying)) {
         const right = sx > 0;
-        const leg = Math.max(0, 1 - height * 3.2);
         const arm = Math.min(1, Math.max(0, (Math.abs(sx) - 14) / 12)) *
           Math.max(0, 1 - Math.abs(height - .39) * 5);
         const [handX, handY] = gripFor(type, pose, right, facing);
         const neutralHand = gripFor(type, idle, right, facing);
         sx -= arm * (handX - neutralHand[0]) * DENSITY;
         sy -= arm * (handY + 19) * DENSITY;
-        sx -= leg * (right ? Math.max(shift, 0) : -Math.abs(shift) * .7) * (facing?.x ?? 1);
+      }
+      if (battle && !pose.locomotion && !lying && !roll) {
+        const plant = Math.max(0, Math.min(1, 1 - height / .35));
+        // Shift weight over the feet instead of moving both feet away from the hips.
+        sx += shift * plant * .65 * (facing?.x ?? 1) + Math.sign(sx) * stanceInset(view, height);
+        sy += shift * plant * .6 * (facing?.y ?? 0);
       }
       const from = pose.locomotion ? gaitPixel(source, sx, sy, pose, view, battle) : figurePixel(source, sx, sy);
       if (from >= 0) {
@@ -572,9 +602,10 @@ function sprite(type, look, clip, keyPose) {
   };
   const g = painter((x, y, color) => inkAt(ax + x * DENSITY, ay + y * DENSITY, color));
   if (clip.id !== "rest") g.oval("#251e1d55", pose.shift ?? 0, 2, 13, 2);
-  const directionalBattle = clip.id.startsWith("battle-walk-");
-  const view = clip.targetFacing ? directions[clip.direction] : null;
-  const armed = clip.mode === "battle" && (clip.loop || clip.id === "fall") && !directionalBattle && !view;
+  const directionalBattle = /^battle-(walk|step)-/.test(clip.id);
+  const view = clip.targetFacing || directionalBattle && clip.direction !== "southeast" ? directions[clip.direction] : null;
+  const armed = clip.mode === "battle" && clip.id !== "battle-idle" &&
+    (clip.loop || clip.id === "fall") && !directionalBattle && !view;
   const mode = armed ? "armed" : directions[clip.direction ?? "southeast"].source;
   const body = () => plotFigure(image, sourceArt[mode][look.name], pose, clip, type);
   const gear = () => {
@@ -593,23 +624,13 @@ function sprite(type, look, clip, keyPose) {
       const iy = Math.round(ay + py * DENSITY);
       if (ix >= 3 && iy >= 3 && ix < CELL-4 && iy < CELL-4) inkAt(ix, iy, color);
     });
-    if (directionalBattle) {
-      const rear = clip.direction.startsWith("north");
-      const side = clip.direction === "east";
-      const tilt = type === "spear" ? (rear ? -74 : -27) : (rear ? 118 : 54);
-      const nearHand = side ? [8, -22] : [15, -19];
-      const farHand = side ? [-6, -20] : [-15, -19];
-      equipment(held, type, { ...pose, angle: tilt, off: rear ? 140 : 115 },
-        type === "shield" ? farHand : nearHand, farHand, look);
-    } else {
-      const hand = gripFor(type, pose, type !== "shield", view);
-      const carried = pose.gx === undefined || (pose.gx <= 8 && pose.angle === idle.angle);
-      const contact = (pose.fx === 0 || pose.fx === 1) &&
-        (["attack", "combo", "finisher"].includes(clip.id) || clip.id === "skill" && type !== "shield");
-      const angle = view ? projectWeapon(type === "shield" && carried ? 150 : pose.angle, view, contact) : pose.angle;
-      const off = view ? projectWeapon(pose.off ?? 57, view) : pose.off;
-      equipment(held, type, { ...pose, angle, off, projected: !!view }, hand, gripFor(type, pose, false, view), look);
-    }
+    const hand = gripFor(type, pose, type !== "shield", view);
+    const carried = pose.gx === undefined || (pose.gx <= 8 && pose.angle === idle.angle);
+    const contact = (pose.fx === 0 || pose.fx === 1) &&
+      (["attack", "combo", "finisher"].includes(clip.id) || clip.id === "skill" && type !== "shield");
+    const angle = view ? projectWeapon(type === "shield" && carried ? 150 : pose.angle, view, contact) : pose.angle;
+    const off = view ? projectWeapon(pose.off ?? 57, view) : pose.off;
+    equipment(held, type, { ...pose, angle, off, projected: !!view }, hand, gripFor(type, pose, false, view), look);
   };
   const visibleGear = clip.mode === "battle" && !armed;
   const gearBehind = view?.y < 0 && clip.id !== "fall";
@@ -760,7 +781,7 @@ for (const [column, [type, definition]] of Object.entries(classes).entries()) {
       group.clips[clip.id] = { label: clip.label, mode: clip.mode, direction: clip.direction ?? "east",
         loop: !!clip.loop, impactFrame, hold: clip.id === "fall", frames: frameList };
     }
-    addMirrors(group.clips, ["walk-", "idle-", "battle-walk-"]);
+    addMirrors(group.clips, ["walk-", "idle-", "battle-walk-", "battle-step-"]);
   }
   writePng(file,sheet);
   writeDirectionalCombat(type, definition, animations);
