@@ -16,7 +16,7 @@
   const saveKey = "bahaghari.campaign.v1";
   const datuLabels = ["Olive and Rattan", "Indigo and Clay", "Rust and Sand"];
   const keys = new Set();
-  const position = { x: 171, y: 137, mirror: false, back: false };
+  const position = { x: 171, y: 137, mirror: false, back: false, direction: "south", walkTime: 0 };
   const inputs = {
     arrowup: "up", w: "up", arrowdown: "down", s: "down",
     arrowleft: "left", a: "left", arrowright: "right", d: "right"
@@ -209,13 +209,16 @@
 
   function chooseDatu() {
     const options = datuLabels.map((name, index) =>
-      '<button class="datu-choice" data-datu="' + index + '"><span class="datu-art" aria-hidden="true" style="--portrait-position:' +
-      index * 50 + '%"></span><strong>' + name + '</strong></button>').join("");
+      '<button class="datu-choice" data-datu="' + index + '"><strong>' + name + '</strong></button>').join("");
     dialog("opening", "Choose your Datu",
       "<p>Lead three Mandirigmas through seven days of bouts.</p><div class='datu-grid'>" + options + "</div>", false);
     overlay.querySelectorAll("[data-datu]").forEach(button => {
+      const choice = Number(button.dataset.datu);
+      const art = portrait({ sprite: "datu-" + choice, look: A.datuLooks[choice] });
+      art.className = "datu-art";
+      button.prepend(art);
       button.addEventListener("click", () => {
-        state = M.createCampaign(Number(button.dataset.datu));
+        state = M.createCampaign(choice);
         placeDatu("village", { x: 171, y: 137 });
         villagersById.clear();
         save();
@@ -462,7 +465,8 @@
 
   function placeDatu(area, spot) {
     villageArea = area;
-    Object.assign(position, { x: spot.x, y: spot.y, mirror: false, back: area !== "village" });
+    Object.assign(position, { x: spot.x, y: spot.y, mirror: false, back: area !== "village",
+      direction: area === "village" ? "south" : "north", walkTime: 0 });
     keys.clear();
     nearest = null;
     get("location-prompt").hidden = true;
@@ -945,12 +949,34 @@
     return visible;
   }
 
+  function villageGuide(room, index, now, reducedMotion) {
+    const phase = (now + index * 1310) % 7200;
+    const duration = 790;
+    const outbound = phase >= 1700 && phase < 1700 + duration;
+    const inbound = phase >= 4700 && phase < 4700 + duration;
+    const walking = !reducedMotion && (outbound || inbound);
+    const travelTime = outbound ? phase - 1700 : inbound ? phase - 4700 : 0;
+    const progress = reducedMotion ? 0 : outbound ? travelTime / duration : inbound ? 1 - travelTime / duration
+      : phase >= 1700 + duration && phase < 4700 ? 1 : 0;
+    const dx = index % 2 ? -16 : 16;
+    const dy = 7;
+    const direction = walking ? walkDirection(inbound ? -dx : dx, inbound ? -dy : dy) : "south";
+    const look = { hair: (index + 3) % 8, cloth: (index + 3) % 6, skin: (index + 1) % 5, face: index % 4, detail: 3 };
+    return {
+      x: room.guide.x + dx * progress, y: room.guide.y + dy * progress, service: true,
+      fighter: { look, sprite: villageArea }, direction, walking, time: walking ? travelTime * .58 : now + index * 57,
+      mirror: direction === "west", step: walking ? Math.round(Math.sin(travelTime / 125)) : 0
+    };
+  }
+
   function drawVillage(now, dt) {
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canMove = canWalkVillage();
     const xMove = canMove ? Number(keys.has("right")) - Number(keys.has("left")) : 0;
     const yMove = canMove ? Number(keys.has("down")) - Number(keys.has("up")) : 0;
     const speed = dt * .085 * (xMove && yMove ? .707 : 1);
+    const beforeX = position.x;
+    const beforeY = position.y;
     if (xMove) {
       position.mirror = xMove < 0;
       position.back = false;
@@ -960,26 +986,29 @@
       if (!xMove) position.back = yMove < 0;
       if (A.areaWalkable(villageArea, position.x, position.y + yMove * speed)) position.y += yMove * speed;
     }
+    const travel = Math.hypot(position.x - beforeX, position.y - beforeY);
+    if (travel) position.direction = walkDirection(position.x - beforeX, position.y - beforeY);
+    position.walkTime = travel ? position.walkTime + travel * 20 : 0;
     const room = A.rooms[villageArea];
     let painted = false;
     if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
     else painted = A.drawScenery(ctx, "village", scenery.village);
     if (room && state) A.roomFixtures(ctx, villageArea, state);
     const characters = villagers(now, dt);
+    let guide;
     if (room) {
       const index = Object.keys(A.rooms).indexOf(villageArea);
-      characters.push({ ...room.guide, service: true, fighter: { look: {
-        hair: (index + 3) % 8, cloth: (index + 3) % 6, skin: (index + 1) % 5, face: index % 4, detail: 3
-      } } });
+      guide = villageGuide(room, index, now, reducedMotion);
+      characters.push(guide);
       if (villageArea === "requests" && state?.offer) {
         characters.push({ x: 264, y: 92, service: true, fighter: state.offer.fighter });
       }
     }
     if (state) {
       const look = A.datuLooks[state.datu];
-      characters.push({ ...position, fighter: { look }, datu: true,
-        step: (xMove || yMove) && !reducedMotion
-          ? Math.round(Math.sin(now / 83) * 2) : 0 });
+      characters.push({ ...position, fighter: { look, sprite: "datu-" + state.datu }, datu: true,
+        walking: travel > 0, time: travel ? position.walkTime : now, artScale: .76,
+        step: travel && !reducedMotion ? Math.round(Math.sin(position.walkTime / 83) * 2) : 0 });
     }
     const layers = !room && painted ? [...characters, ...A.villageProps] : characters.slice();
     layers.sort((a, b) => a.y - b.y).forEach(character => {
@@ -988,13 +1017,13 @@
         return;
       }
       A.sprite(ctx, character.x, character.y, character.fighter.look, {
-        ...character, still: character.still || character.service || reducedMotion
+        ...character, still: character.still || reducedMotion
       });
-      if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 31, 4, 2);
+      if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 43, 4, 2);
     });
     if (!room && painted) A.villageLabels(ctx);
     const sites = room ? [
-      { ...room.guide, action: "service", name: room.service },
+      { x: guide.x, y: guide.y, action: "service", name: room.service },
       { ...A.roomDoor, action: "exit", name: "Return to village" }
     ] : Object.entries(A.places).map(([id, place]) => ({ id, ...place, action: "enter", name: "Enter " + place.name.toLowerCase() }));
     const people = characters.filter(character => !character.datu && !character.service)
@@ -1017,10 +1046,11 @@
 
   function arenaLayout(elapsed) {
     const nearby = playback.strikes.filter(event => event.at >= elapsed - 780 && event.at <= elapsed + 1000);
-    const engagements = nearby.map(event => ({
-      actor: event.actor, target: strikeTarget(event), reach: state.report.units[event.actor].reach ?? 30,
-      closeness: 1 - Math.abs(event.at - elapsed) / (event.at > elapsed ? 1000 : 780)
-    })).sort((a, b) => b.closeness - a.closeness);
+    const engagements = nearby.map(event => {
+      const progress = 1 - Math.abs(event.at - elapsed) / (event.at > elapsed ? 1000 : 780);
+      return { actor: event.actor, target: strikeTarget(event), reach: state.report.units[event.actor].reach ?? 30,
+        closeness: progress * progress * (3 - 2 * progress) };
+    }).sort((a, b) => b.closeness - a.closeness);
     if (playback.teamSize === 1) {
       const positions = M.arenaPositions(elapsed, engagements[0]).map((spot, index) => playback.downSpots[index] ?? spot);
       return { nearby, positions, targets: [1, 0] };
@@ -1030,18 +1060,24 @@
     const patrol = M.teamArenaPositions(elapsed, size);
     const positions = patrol.map((spot, index) => {
       if (playback.downSpots[index]) return playback.downSpots[index];
-      const engagement = engagements.find(contact => contact.actor === index || contact.target === index);
-      if (!engagement) return spot;
-      const attacking = engagement.actor === index;
-      const opponent = attacking ? engagement.target : engagement.actor;
-      const other = playback.downSpots[opponent] ?? patrol[opponent];
-      const dx = other.x - spot.x;
-      const dy = other.y - spot.y;
-      const distance = Math.hypot(dx, dy);
-      if (!distance) return spot;
-      const reach = size > 2 ? engagement.reach * .82 : engagement.reach;
-      const movement = (distance - reach) * engagement.closeness * (attacking ? .62 : .38);
-      return { x: spot.x + dx / distance * movement, y: spot.y + dy / distance * movement };
+      const contacts = engagements.filter(contact => contact.actor === index || contact.target === index);
+      // Blend the two strongest approaches so target changes don't snap a fighter across the ring.
+      const weights = contacts.slice(0, 2);
+      const total = weights.reduce((sum, contact) => sum + contact.closeness, 0);
+      const strongest = weights[0]?.closeness ?? 0;
+      if (!total) return spot;
+      return weights.reduce((point, contact) => {
+        const attacking = contact.actor === index;
+        const opponent = attacking ? contact.target : contact.actor;
+        const other = playback.downSpots[opponent] ?? patrol[opponent];
+        const dx = other.x - spot.x;
+        const dy = other.y - spot.y;
+        const distance = Math.hypot(dx, dy);
+        const reach = size > 2 ? contact.reach * .82 : contact.reach;
+        if (distance <= reach) return point;
+        const movement = (distance - reach) * strongest * (contact.closeness / total) * (attacking ? .62 : .38);
+        return { x: point.x + dx / distance * movement, y: point.y + dy / distance * movement };
+      }, spot);
     });
     const targets = positions.map((spot, index) => {
       const first = index < size ? size : 0;
@@ -1071,14 +1107,15 @@
     const impacts = [];
     function actionAt(index, action, clip, age, target, detail) {
       const fighter = playback.fighters[index];
-      const pose = A.combatPose(fighter.type, action, age, reducedMotion);
+      const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
       const frame = A.battleFrame(fighter, clip, age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
       return { pose, frame, age, target, ...detail };
     }
     function setAction(actions, index, next) {
       const current = actions[index];
-      if (!current || next.age >= 0 || (current.age < 0 && next.age > current.age)) actions[index] = next;
+      if (!current || next.age >= 0 || (current.age < 0 && next.age > current.age) ||
+          (next.combo && current.age > 180)) actions[index] = next;
     }
     if (animating) {
       for (const event of nearby) {
@@ -1087,8 +1124,9 @@
         const age = elapsed + tail - event.at;
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
         const reactionClip = event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt" : event.effect;
-        const attack = actionAt(actor, event.attackSkill ?? "attack", event.attackSkill ? "skill" : "attack",
-          age, defender, { skill: event.attackSkill });
+        const clip = event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher" : event.comboStep === 2 ? "combo" : "attack";
+        const attack = actionAt(actor, event.attackSkill ?? "attack", clip,
+          age, defender, { skill: event.attackSkill, combo: event.comboStep });
         const react = event.effect !== "hit" || age >= 0
           ? actionAt(defender, reaction, reactionClip, age, actor, { effect: event.effect }) : null;
         if (attack && playback.hp[actor] > 0) setAction(attacks, actor, attack);
@@ -1102,7 +1140,9 @@
       const reaction = reactions[index];
       const attack = attacks[index];
       const rollingIntoCounter = attack?.skill === "skirmisher" && reaction?.effect === "dodge" && reaction.age >= 330;
-      const action = reaction && !rollingIntoCounter && (reaction.age >= 0 || !attack) ? reaction : attack;
+      const reactionTakesPriority = reaction && !rollingIntoCounter &&
+        (!attack || (reaction.age >= 0 && reaction.age < (reaction.effect === "dodge" ? 410 : 225)));
+      const action = reactionTakesPriority ? reaction : attack;
       const pose = action?.pose;
       const other = positions[action?.target ?? targets[index]];
       const dx = other.x - spot.x;
@@ -1122,11 +1162,12 @@
       const motion = playback.finished || reducedMotion || stillMs > 110 ? "battle-idle"
         : travel < .09 ? previous?.motion ?? "battle-idle"
           : toward > .42 ? "advance" : toward < -.42 ? "retreat" : "circle";
-      playback.footwork[index] = { ...spot, footTime, motion, stillMs, now };
+      const mirror = Math.abs(dx) < 4 ? previous?.mirror ?? dx < 0 : dx < 0;
+      playback.footwork[index] = { ...spot, footTime, motion, stillMs, now, mirror };
       return {
         x: spot.x + (dx * advance - dy * sidestep) / distance,
         y: spot.y + (dy * advance + dx * sidestep) / distance,
-        mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down,
+        mirror, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down,
         frame: down ? null : action?.frame, downAge: reducedMotion ? Infinity : fallAge,
         motion, footTime
       };
@@ -1189,9 +1230,7 @@
       ctx.fillText(fighter.name, hudX + 7, 27, bar);
       ctx.fillStyle = "#e4d3ac";
       ctx.font = "8px monospace";
-      const interval = report.units[index].interval;
-      const attack = interval ? " · " + (interval * report.pace / 1000).toFixed(1) + "s" : "";
-      ctx.fillText(M.classes[fighter.type].name + attack, hudX + 7, 53, bar);
+      ctx.fillText(M.classes[fighter.type].name, hudX + 7, 53, bar);
       const cue = playback.skillCues[index];
       if (cue && elapsed + tail - cue.at < 2050) {
         A.rectangle(ctx, "#4b3820", hudX, 58, hudWidth, 13);

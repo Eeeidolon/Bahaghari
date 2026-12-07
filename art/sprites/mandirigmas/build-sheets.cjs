@@ -4,6 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const sourceArt = require("./figure-source.json");
+const citizenArt = require("./citizen-source.json");
+for (const [direction, figures] of Object.entries(citizenArt)) {
+  Object.assign(sourceArt[direction], figures);
+}
 for (const variants of Object.values(sourceArt)) {
   for (const figure of Object.values(variants)) figure.pixels = zlib.gunzipSync(Buffer.from(figure.rgba, "base64"));
 }
@@ -39,6 +43,10 @@ const classes = {
     { name: "Sand Tunic", hair: "cropped", skin: "deep", cloth: "sand", outfit: "tunic", sash: "russet" },
     { name: "Teal Bob", hair: "bob", skin: "copper", cloth: "teal", outfit: "wrap", sash: "sand" }
   ] }
+};
+const villageGroups = {
+  datu: ["datu-0", "datu-1", "datu-2"],
+  villagers: ["farm", "healer", "train", "requests", "arena"]
 };
 
 const gaitTimes = [60, 48, 48, 52, 52, 56, 60, 48, 48, 52, 52, 56];
@@ -76,6 +84,8 @@ const clips = [
     id, label: id[0].toUpperCase() + id.slice(1), mode: "battle", times: gaitTimes, loop: true
   })),
   { id: "attack", label: "Attack", mode: "battle", times: [75, 100, 80, 55, 75, 95, 105, 100], impact: 3 },
+  { id: "combo", label: "Second strike", mode: "battle", times: [55, 66, 68, 55, 65, 78, 100], impact: 3 },
+  { id: "finisher", label: "Third strike", mode: "battle", times: [60, 74, 70, 64, 72, 92, 115], impact: 3 },
   { id: "dodge", label: "Dodge", mode: "battle", times: [70, 65, 65, 65, 65, 70, 80, 90], impact: 2 },
   { id: "block", label: "Block", mode: "battle", times: [75, 80, 95, 105, 95, 110], impact: 2 },
   { id: "hurt", label: "Hurt", mode: "battle", times: [60, 75, 100, 110, 110, 95], impact: 1 },
@@ -118,6 +128,13 @@ const attack = {
     { gx: 9, gy: -16, angle: 65, shift: 3, off: 47, fx: 2 },
     { gx: 7, gy: -18, angle: -28, shift: 1, off: -28 }, idle
   ]
+};
+const comboImpact = {
+  shield: [{ gx: 12, gy: -22, angle: -22, shield: 5, brace: true },
+    { gx: 13, gy: -18, angle: 52, shield: 2 }],
+  spear: [{ gx: 10, gy: -22, angle: -15 }, { gx: 14, gy: -15, angle: 10 }],
+  blade: [{ gx: 12, gy: -17, angle: -22 }, { gx: 12, gy: -23, angle: 58 }],
+  skirmisher: [{ gx: 11, gy: -23, angle: -48, off: 17 }, { gx: 15, gy: -19, angle: 6, off: -85 }]
 };
 const defense = {
   dodge: [
@@ -334,6 +351,21 @@ function poseFor(type, clip, frame) {
       shift: [0, -1, -2, -3, -4, -6, -6][frame], bob: [0, 3, 7, 12, 17, 19, 18][frame] };
   }
   if (clip.id === "attack") return attack[type][frame];
+  if (clip.id === "combo" || clip.id === "finisher") {
+    const last = clip.id === "finisher";
+    const contact = comboImpact[type][Number(last)];
+    const pull = { ...contact, gx: 6, gy: contact.gy - (last ? 6 : 2),
+      angle: contact.angle + (last ? -84 : 58), lean: -2, bob: 2 };
+    return [
+      { ...idle, ...comboImpact[type][last ? 0 : 1], shift: 2 },
+      { ...pull, shift: -1 },
+      { ...pull, gx: 9, angle: (pull.angle + contact.angle) / 2, shift: 2 },
+      { ...contact, shift: last ? 7 : 5, lean: 3, bob: last ? 3 : 1, fx: 0 },
+      { ...contact, gx: contact.gx - 1, angle: contact.angle + 18, shift: 5, lean: 2, fx: 1 },
+      { ...contact, gx: 9, angle: contact.angle + 28, shift: 3, fx: 2 },
+      { ...idle, angle: type === "spear" ? -36 : idle.angle }
+    ][frame];
+  }
   if (clip.id === "skill") return special[type][frame];
   if (clip.id === "dodge" && type === "skirmisher") {
     return { ...defense.dodge[frame], roll: [0,.55,1.45,2.6,3.7,4.8,5.7,0][frame], angle: 46 };
@@ -530,7 +562,7 @@ function copy(from, to, x, y, scale = 1) {
 }
 
 const atlas = { cell: {width:CELL,height:CELL}, pivot: {x:PIVOT[0],y:PIVOT[1]}, pixelDensity: DENSITY,
-  columns: COLUMNS, battleFacing: "east", battleMirror: "mirror around pivot.x for west-facing combat", classes: {} };
+  columns: COLUMNS, battleFacing: "east", battleMirror: "mirror around pivot.x for west-facing combat", classes: {}, citizens: {} };
 const overview = bitmap(1280, 640);
 const overviewArt = painter(overview.pixel);
 overviewArt.rect("#20251f", 0, 0, overview.width, overview.height);
@@ -565,6 +597,27 @@ for (const [column, [type, definition]] of Object.entries(classes).entries()) {
     }
   }
   writePng(file,sheet);
+}
+const citizenClips = clips.filter(clip => /^(walk|idle)-(east|north|south)$/.test(clip.id));
+const citizenFrames = citizenClips.reduce((total, clip) => total + clip.times.length, 0);
+for (const [file, names] of Object.entries(villageGroups)) {
+  const sheet = bitmap(CELL * COLUMNS, CELL * Math.ceil(citizenFrames * names.length / COLUMNS));
+  let cell = 0;
+  for (const name of names) {
+    const character = { file: file + ".png", clips: {} };
+    atlas.citizens[name] = character;
+    for (const clip of citizenClips) {
+      const frames = clip.times.map((durationMs, frame) => {
+        const x = cell % COLUMNS * CELL;
+        const y = Math.floor(cell / COLUMNS) * CELL;
+        cell++;
+        copy(sprite(null, { name }, clip, poseFor(null, clip, frame)), sheet, x, y);
+        return { x, y, durationMs };
+      });
+      character.clips[clip.id] = { loop: true, frames };
+    }
+  }
+  writePng(file + ".png", sheet);
 }
 writePng("overview.png",overview);
 fs.writeFileSync(path.join(__dirname,"atlas.json"),JSON.stringify(atlas,null,2)+"\n");

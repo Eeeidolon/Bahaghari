@@ -4,10 +4,12 @@
   const W = 384;
   const H = 256;
   const atlas = root.BahaghariSpriteAtlas;
-  const sheets = Object.fromEntries(Object.entries(atlas?.classes ?? {}).map(([type, definition]) => {
+  const spriteFiles = new Set([...Object.values(atlas?.classes ?? {}), ...Object.values(atlas?.citizens ?? {})]
+    .map(definition => definition.file));
+  const sheets = Object.fromEntries([...spriteFiles].map(file => {
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=14";
-    return [type, image];
+    image.src = "art/sprites/mandirigmas/" + file + "?v=15";
+    return [file, image];
   }));
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
@@ -507,12 +509,18 @@
   }
 
   function spriteClip(fighter, name) {
+    const citizen = atlas?.citizens?.[fighter.sprite];
+    if (citizen) return citizen.clips[name.replace(/-west$/, "-east")];
     const looks = atlas?.classes[fighter.type]?.looks;
     return looks?.[fighter.look.gear]?.clips[name] ?? looks?.[0].clips[name];
   }
 
+  function sheetFor(fighter) {
+    return sheets[(atlas?.citizens?.[fighter.sprite] ?? atlas?.classes[fighter.type])?.file];
+  }
+
   function sheetReady(fighter) {
-    return sheets[fighter.type]?.naturalWidth > 0;
+    return sheetFor(fighter)?.naturalWidth > 0;
   }
 
   function timedFrame(clip, time, impact = false, still = false) {
@@ -535,7 +543,7 @@
     return frame;
   }
 
-  function drawMandirigma(ctx, fighter, x, y, options) {
+  function drawCharacter(ctx, fighter, x, y, options) {
     if (!sheetReady(fighter)) return false;
     const direction = options.direction ?? "south";
     const clipName = options.weapon ? options.motion ?? "battle-idle"
@@ -547,11 +555,11 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(x), Math.round(y));
-    if (options.weapon && options.mirror) ctx.scale(-1, 1);
+    if ((options.weapon && options.mirror) || (fighter.sprite && direction === "west")) ctx.scale(-1, 1);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
-    ctx.drawImage(sheets[fighter.type], frame.x, frame.y, width, height,
+    ctx.drawImage(sheetFor(fighter), frame.x, frame.y, width, height,
       -pivot.x * scale / density, -pivot.y * scale / density,
       width * scale / density, height * scale / density);
     ctx.restore();
@@ -559,7 +567,7 @@
   }
 
   function sprite(ctx, x, y, look, options = {}) {
-    if (options.fighter && drawMandirigma(ctx, options.fighter, x, y, options)) return;
+    if (options.fighter && drawCharacter(ctx, options.fighter, x, y, options)) return;
     const pose = options.pose ?? {};
     const struck = pose.impact > .55;
     const skin = struck ? ["#bc7451", "#e29b72", "#f6c59a"] : skins[look.skin];
@@ -761,7 +769,7 @@
     if (look.face === 2) box(hair, 18, 31, 13, 4);
     if (look.detail === 1) box("#dfb977", 13, 29, 2, 3);
     if (look.detail === 3) box("#dfb977", 22, 40, 7, 2);
-    const image = sheets[fighter.type];
+    const image = sheetFor(fighter);
     const frame = spriteClip(fighter, "walk-east")?.frames[0];
     if (!image || !frame) return;
     function paintPortrait() {

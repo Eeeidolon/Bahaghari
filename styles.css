@@ -88,7 +88,7 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .dialog header button { flex: none; }
 .datu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin-top: .85rem; }
 .datu-choice { padding: 0; background: #30251e; overflow: hidden; white-space: normal; font-size: .86rem; }
-.datu-art { display: block; aspect-ratio: 1 / 1.05; background: url("art/concepts/datu-appearances.png") no-repeat; background-size: 300% auto; background-position: var(--portrait-position) top; image-rendering: pixelated; }
+.datu-art { display: block; width: 100%; height: auto; background: #3a4331; image-rendering: pixelated; }
 .datu-choice strong { display: block; padding: .43rem .2rem; }
 .field { display: grid; gap: .25rem; margin: .55rem 0; }
 .field select, .field input { padding: .4rem .55rem; color: var(--ink); border: 1px solid #677054; border-radius: 3px; background: #151b13; width: 100%; }

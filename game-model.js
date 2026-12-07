@@ -5,10 +5,10 @@
   const MAX_TEAM_SIZE = 10;
   const OPPONENT_BALANCE = 2;
   const classes = {
-    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 5800, reach: 30 },
-    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 6000, reach: 46 },
-    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 5200, reach: 28 },
-    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 4400, reach: 26 }
+    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 2430, reach: 30, pressure: .04 },
+    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 2510, reach: 46, pressure: .02 },
+    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 2220, reach: 28, pressure: .09 },
+    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1950, reach: 26, pressure: .16 }
   };
   const skills = {
     shield: { name: "Hold the Line", description: "Below half HP, absorbs the next incoming attack without taking damage." },
@@ -17,9 +17,9 @@
     skirmisher: { name: "Slip and Strike", description: "Below half HP, follows the first successful dodge with a quick counter." }
   };
   const stances = {
-    aggressive: { label: "Aggressive", force: 1.16, defense: -.075, tempo: .96 },
-    balanced: { label: "Balanced", force: 1, defense: 0, tempo: 1 },
-    defensive: { label: "Defensive", force: .89, defense: .075, tempo: 1.05 }
+    aggressive: { label: "Aggressive", force: 1.16, defense: -.075, tempo: .96, pressure: .16 },
+    balanced: { label: "Balanced", force: 1, defense: 0, tempo: 1, pressure: .07 },
+    defensive: { label: "Defensive", force: .89, defense: .075, tempo: 1.05, pressure: -.05 }
   };
   const personalities = [
     { name: "Merciful", mercy: .96, dialogue: "A fallen fighter has paid enough." },
@@ -232,9 +232,9 @@
       attack: (base.attack + rank * 1.25) * injury * fatigue * stance.force,
       dodge: Math.max(.03, (base.dodge + stance.defense) * fatigue * injury),
       guard: Math.max(.05, (base.guard + stance.defense) * injury),
-      interval: Math.round(Math.max(3000, base.interval * stance.tempo /
+      interval: Math.round(Math.max(1250, base.interval * stance.tempo /
         ((fighter.speed ?? 1) * fatigue * injury * (1 + Math.min(rank, 12) * .025)))),
-      reach: base.reach
+      reach: base.reach, pressure: base.pressure + stance.pressure + fighter.personality * .025
     };
   }
 
@@ -245,7 +245,7 @@
     const size = team.length;
     const fighters = [...team, ...rivals];
     const side = index => Number(index >= size);
-    const units = fighters.map((fighter, index) => stats(fighter, stances[side(index) ? fighter.stance : choices[index]]));
+    const units = fighters.map((fighter, index) => stats(fighter, stances[side(index) ? fighter.stance : choices[index]] ?? stances.balanced));
     const hp = units.map(unit => unit.maxHp);
     const events = [];
     const usedSkill = fighters.map(() => false);
@@ -253,7 +253,8 @@
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
     const recentTargets = fighters.map(() => null);
     const followups = [];
-    const nextAttack = units.map(unit => unit.interval * (.67 + rng() * .18) - unit.reach * 16);
+    const combinations = fighters.map(() => null);
+    const nextAttack = units.map(unit => 600 + rng() * 970 + (46 - unit.reach) * 10);
     const averageLevel = fighters.reduce((sum, fighter) => sum + fighter.level, 0) / fighters.length;
     const minimum = 40000 + Math.ceil((averageLevel - 1) * 5000);
     let at = 0;
@@ -289,18 +290,19 @@
       return { events, winner, winningSide: side(winner), outcome, units, duration, pace };
     }
 
-    function strike(actor, target, attackSkill = null) {
+    function strike(actor, target, attackSkill = null, comboStep = 1) {
       lastContact[actor][target] = lastContact[target][actor] = at;
       const a = fighters[actor].name;
       const b = fighters[target].name;
-      const prefix = attackSkill ? a + " uses " + skills[attackSkill].name + ". " : "";
-      const detail = attackSkill ? { attackSkill } : undefined;
+      const prefix = attackSkill ? a + " uses " + skills[attackSkill].name + ". "
+        : comboStep > 1 ? a + " follows up with strike " + comboStep + ". " : "";
+      const detail = attackSkill ? { attackSkill } : comboStep > 1 ? { comboStep } : undefined;
       if (ready(target, "shield") && belowHalf(target)) {
         usedSkill[target] = true;
         attacksBlocked[actor]++;
         record(actor, target, "block", prefix + b + " uses Hold the Line and takes no damage.",
           { ...detail, defenseSkill: "shield" });
-        return { effect: "block" };
+        return { effect: "block", defenseSkill: "shield" };
       }
       // A counter follows the verified opening from the dodge, so it needs no second evasion roll.
       const roll = attackSkill === "skirmisher" ? 1 : rng();
@@ -310,7 +312,7 @@
       }
       const blocked = roll < units[target].dodge + units[target].guard;
       if (blocked) attacksBlocked[actor]++;
-      const force = attackSkill === "skirmisher" ? .8 : 1;
+      const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : .54) : comboStep > 1 ? .32 : .43;
       const guard = blocked ? (attackSkill === "blade" ? .78 : .35) : 1;
       const damage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force * guard));
       const remaining = hp[target] - damage;
@@ -318,6 +320,10 @@
       const effect = blocked ? "block" : "hit";
       record(actor, target, effect, prefix + (blocked ? b + " blocks. " + damage + " damage."
         : a + " hits " + b + " for " + damage + "."), detail);
+      if (!blocked && combinations[target]) {
+        combinations[target] = null;
+        nextAttack[target] = at + Math.round(units[target].interval * (.55 + rng() * .26));
+      }
       if (remaining > 0) return { effect };
       if (rng() < (remaining <= -5 ? .14 : .035)) {
         record(actor, target, "fatal", b + " dies from the finishing blow.");
@@ -332,6 +338,7 @@
 
     function queueCounter(actor, target) {
       usedSkill[actor] = true;
+      combinations[actor] = null;
       queueFollowup({ at: at + 540, actor, target, skill: "skirmisher" });
       nextAttack[actor] = Math.max(nextAttack[actor], at + 1390);
     }
@@ -341,26 +348,53 @@
       followups.sort((a, b) => a.at - b.at);
     }
 
-    for (let exchange = 0; exchange < 60 * size; exchange++) {
+    function recover(actor) {
+      nextAttack[actor] = at + Math.round(units[actor].interval * (.76 + rng() * .53));
+    }
+
+    function considerCombo(actor, target, step, outcome) {
+      if (step >= 3 || hp[target] === 0 || outcome === "dodge") return;
+      const opening = outcome === "hit" ? .35 : fighters[actor].type === "blade" ? .25 : .08;
+      const risk = belowHalf(actor) ? .12 : 0;
+      const guarded = nextAttack[target] - at < 370 ? .18 : 0;
+      const chance = opening + units[actor].pressure - risk - guarded - (step - 1) * .23;
+      if (rng() >= chance) return;
+      const beat = fighters[actor].type === "skirmisher" ? 425 : fighters[actor].type === "spear" ? 555 : 490;
+      combinations[actor] = { target, step: step + 1 };
+      nextAttack[actor] = at + beat + Math.round(rng() * 135);
+    }
+
+    for (let exchange = 0; exchange < 95 * size; exchange++) {
       const scheduled = nextAttack.reduce((first, time, index) =>
         hp[index] > 0 && (first < 0 || time < nextAttack[first]) ? index : first, -1);
       const followup = followups[0]?.at <= nextAttack[scheduled] ? followups.shift() : null;
       const actor = followup?.actor ?? scheduled;
       if (hp[actor] === 0) continue;
       at = followup?.at ?? nextAttack[actor];
-      const target = followup && hp[followup.target] > 0 ? followup.target : targetFor(actor);
+      const combo = followup ? null : combinations[actor];
+      const intended = followup?.target ?? combo?.target;
+      const target = hp[intended] > 0 ? intended : targetFor(actor);
+      const comboStep = combo && combo.target === target ? combo.step : 1;
       if (followup?.skill && target !== followup.target) continue;
       recentTargets[actor] = { target, at };
-      if (!followup) nextAttack[actor] += units[actor].interval;
+      if (!followup) {
+        combinations[actor] = null;
+        recover(actor);
+      }
+      if (followup && combinations[actor]) {
+        combinations[actor] = null;
+        recover(actor);
+      }
       // A fighter making a fresh approach enters spear reach before their own attack connects.
-      if (!followup && ready(target, "spear") && units[actor].reach <= units[target].reach &&
+      if (!followup && comboStep === 1 && ready(target, "spear") && units[actor].reach <= units[target].reach &&
         at - lastContact[actor][target] >= 1050) {
         usedSkill[target] = true;
+        combinations[target] = null;
         const thrust = strike(target, actor, "spear");
         if (!enemiesOf(target).length) return result(target, thrust.knockout);
         nextAttack[target] = Math.max(nextAttack[target], at + 1000);
         if (thrust.effect === "hit") {
-          nextAttack[actor] += 1600;
+          nextAttack[actor] += 650;
           continue;
         }
         if (thrust.effect === "dodge" && ready(actor, "skirmisher") && belowHalf(actor)) {
@@ -372,8 +406,10 @@
       }
       const breakingGuard = !followup?.skill && ready(actor, "blade") && attacksBlocked[actor] >= 2;
       if (breakingGuard) usedSkill[actor] = true;
-      const swing = strike(actor, target, followup?.skill ?? (breakingGuard ? "blade" : null));
+      const skill = followup?.skill ?? (breakingGuard ? "blade" : null);
+      const swing = strike(actor, target, skill, comboStep);
       if (!enemiesOf(actor).length) return result(actor, swing.knockout);
+      if (!followup && !skill && !swing.defenseSkill) considerCombo(actor, target, comboStep, swing.effect);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
         queueCounter(target, actor);
       }
