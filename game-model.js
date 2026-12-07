@@ -1,0 +1,373 @@
+(function (root) {
+  "use strict";
+
+  const WEEK = 7;
+  const classes = {
+    shield: { name: "Shield Fighter", hp: 38, attack: 7, guard: .32, dodge: .09 },
+    spear: { name: "Spearfighter", hp: 33, attack: 9, guard: .18, dodge: .16 },
+    blade: { name: "Blade Fighter", hp: 35, attack: 10, guard: .16, dodge: .12 },
+    skirmisher: { name: "Skirmisher", hp: 30, attack: 8, guard: .13, dodge: .29 }
+  };
+  const stances = {
+    aggressive: { label: "Aggressive", force: 1.23, defense: -.06 },
+    balanced: { label: "Balanced", force: 1, defense: 0 },
+    defensive: { label: "Defensive", force: .82, defense: .10 }
+  };
+  const personalities = [
+    { name: "Merciful", mercy: .96, dialogue: "A fallen fighter has paid enough." },
+    { name: "Pragmatic", mercy: .82, dialogue: "I take the win I came for." },
+    { name: "Proud", mercy: .67, dialogue: "I remember how someone fights when they start to lose." },
+    { name: "Fierce", mercy: .49, dialogue: "When the bout starts, I see it through." }
+  ];
+  const healers = [
+    { name: "Laya", specialty: "Steady hands", bonus: "minor", description: "Treats minor injuries one day faster." },
+    { name: "Ilang", specialty: "Wound care", bonus: "serious", description: "Treats serious injuries one day faster." }
+  ];
+  const names = ["Amihan", "Alon", "Bayani", "Bituin", "Dalisay", "Dayo", "Habagat", "Hiraya", "Kidlat", "Lakan", "Liway", "Mayumi", "Sinta", "Silak", "Tala", "Ulan", "Sinag", "Ligaya", "Diwa", "Lakambini"];
+  const rivals = ["Datu Agos", "Datu Habagat", "Datu Talim", "Datu Sinag"];
+  const grievances = ["A disputed river crossing", "A quarrel over trading rights", "A challenge for prestige", "An old debt between settlements"];
+  const settlements = ["Riverbend", "Reedbank", "Red Clay Ford", "Upper Crossing"];
+  const requests = [
+    { title: "Guide a trader along the river", days: 1, pay: 12 },
+    { title: "Deliver a basket to the next settlement", days: 1, pay: 10 },
+    { title: "Help bring in the river harvest", days: 1, pay: 14 },
+    { title: "Escort a trade party upstream", days: 3, pay: 32 },
+    { title: "Carry supplies to a distant village", days: 2, pay: 24 }
+  ];
+  const pick = (items, rng) => items[Math.floor(rng() * items.length)];
+  const entry = (day, text) => ({ day, text });
+
+  function createFighter(state, rng, appearance = {}) {
+    const available = names.filter(candidate => !state.usedNames.includes(candidate));
+    const compound = names.map((name, index) => name + " " + names[(index + state.rivalry) % names.length])
+      .filter(candidate => !state.usedNames.includes(candidate));
+    const name = pick(available, rng) ?? pick(compound, rng) ?? pick(names, rng) + " " + state.nextId;
+    state.usedNames.push(name);
+    return {
+      id: state.nextId++, name, type: appearance.type ?? pick(Object.keys(classes), rng),
+      personality: pick(personalities.map((_, i) => i), rng),
+      look: {
+        hair: appearance.hair ?? Math.floor(rng() * 8),
+        cloth: appearance.cloth ?? Math.floor(rng() * 6),
+        skin: Math.floor(rng() * 5), face: Math.floor(rng() * 4),
+        detail: Math.floor(rng() * 5), gear: Math.floor(rng() * 2)
+      },
+      xp: 0, level: 1, fatigue: 0, injury: null, assignment: null,
+      trained: false, dead: false, wins: 0, losses: 0, history: []
+    };
+  }
+
+  function startRivalry(state, rng) {
+    const possibleRivals = rivals.filter(name => name !== state.rival);
+    state.rival = pick(possibleRivals, rng);
+    state.grievance = pick(grievances, rng);
+    state.day = 1;
+    state.wins = 0;
+    state.losses = 0;
+    state.phase = "village";
+
+    startDay(state, rng);
+  }
+
+  function startDay(state, rng) {
+    const enemy = createFighter(state, rng);
+    enemy.level = Math.min(4, state.rivalry + Math.floor(rng() * 2));
+    enemy.stance = pick(Object.keys(stances), rng);
+    state.opponent = enemy;
+    state.scouted = false;
+    state.requests = [requests[(state.day - 1) % 3]];
+    if (state.day >= 2) state.requests.push(requests[state.day % 2 ? 3 : 4]);
+    state.offer = null;
+    if (state.day % 2 === 0 || !state.roster.some(f => !f.dead)) {
+      const hired = state.day % 4 === 0 && state.roster.some(f => !f.dead);
+      const fighter = createFighter(state, rng);
+      if (hired) fighter.level = 2;
+      state.offer = { fighter, cost: hired ? 24 : 0 };
+    }
+  }
+
+  function createCampaign(datu, rng = Math.random) {
+    const state = {
+      version: 1, datu, nextId: 1, usedNames: [], totalDay: 1, rivalry: 1,
+      settlement: settlements[0], gold: 40, food: 18, farm: 1, infirmary: 1,
+      healer: pick(healers, rng), roster: [], report: null
+    };
+    const hairOffset = Math.floor(rng() * 8);
+    const clothOffset = Math.floor(rng() * 6);
+    const firstClass = pick(Object.keys(classes), rng);
+    const secondClass = pick(Object.keys(classes).filter(type => type !== firstClass), rng);
+    for (let i = 0; i < 3; i++) {
+      const fighter = createFighter(state, rng, {
+        hair: (hairOffset + i * 3) % 8, cloth: (clothOffset + i * 2) % 6,
+        type: [firstClass, secondClass][i]
+      });
+      fighter.history.push(entry(1, "Joined the Datu's starting roster."));
+      state.roster.push(fighter);
+    }
+    startRivalry(state, rng);
+    return state;
+  }
+
+  const living = state => state.roster.filter(fighter => !fighter.dead && !fighter.departed);
+  const production = state => 5 + (state.farm - 1) * 3;
+  const consumption = state => 3 + living(state).length;
+  const farmPrice = state => state.farm * 22;
+  const healerPrice = state => state.infirmary * 20;
+  const xpNeeded = level => 20 + 15 * (level - 1);
+  const foe = state => state.opponent;
+
+  function gainXp(fighter, amount, day) {
+    fighter.xp += amount;
+    while (fighter.xp >= xpNeeded(fighter.level)) {
+      fighter.xp -= xpNeeded(fighter.level);
+      fighter.level++;
+      fighter.history.push(entry(day, "Reached level " + fighter.level + "."));
+    }
+  }
+
+  function availability(fighter) {
+    if (fighter.dead) return "Fallen";
+    if (fighter.departed) return "Departed";
+    if (fighter.assignment) return "Returns day " + fighter.assignment.returnDay;
+    if (fighter.injury?.type === "serious") return "In treatment";
+    if (fighter.trained) return "Training today";
+    return "";
+  }
+
+  function train(state, fighter) {
+    if (state.phase !== "village" || !fighter || availability(fighter) || fighter.injury) return false;
+    fighter.trained = true;
+    fighter.history.push(entry(state.totalDay, "Trained in the village yard."));
+    gainXp(fighter, 3, state.totalDay);
+    return true;
+  }
+
+  function assign(state, fighter, index) {
+    const request = state.requests[index];
+    if (state.phase !== "village" || !fighter || availability(fighter) || !request) return false;
+    fighter.assignment = { ...request, returnDay: state.totalDay + request.days };
+    fighter.history.push(entry(state.totalDay, "Left to " + request.title.toLowerCase() + "."));
+    state.requests.splice(index, 1);
+    return true;
+  }
+
+  function recruit(state) {
+    const offer = state.offer;
+    if (state.phase !== "village" || !offer || state.gold < offer.cost) return false;
+    state.gold -= offer.cost;
+    offer.fighter.hiredThrough = offer.cost ? state.rivalry : null;
+    offer.fighter.history.push(entry(state.totalDay, offer.cost ? "Hired for " + offer.cost + " gold." : "Volunteered to join the settlement."));
+    state.roster.push(offer.fighter);
+    state.offer = null;
+    return true;
+  }
+
+  function upgrade(state, building) {
+    if (state.phase !== "village" || !["farm", "infirmary"].includes(building)) return false;
+    const price = building === "farm" ? farmPrice(state) : healerPrice(state);
+    if (state.gold < price) return false;
+    state.gold -= price;
+    state[building]++;
+    return true;
+  }
+
+  function stats(fighter, stance) {
+    const base = classes[fighter.type];
+    const injury = fighter.injury ? .86 : 1;
+    const fatigue = 1 - fighter.fatigue * .06;
+    return {
+      maxHp: Math.round((base.hp + (fighter.level - 1) * 4) * injury),
+      attack: (base.attack + (fighter.level - 1) * 1.5) * injury * fatigue * stance.force,
+      dodge: Math.max(.03, (base.dodge + stance.defense) * fatigue * injury),
+      guard: Math.max(.05, (base.guard + stance.defense) * injury)
+    };
+  }
+
+  function simulate(player, enemy, choice, rng = Math.random) {
+    const fighters = [player, enemy];
+    const units = [stats(player, stances[choice]), stats(enemy, stances[enemy.stance])];
+    const hp = units.map(unit => unit.maxHp);
+    const events = [];
+    const record = (actor, effect, text) => events.push({ actor, effect, text, hp: hp.slice() });
+    const spears = fighters.map(fighter => fighter.type === "spear");
+    let actor = spears[0] === spears[1] ? Math.floor(rng() * 2) : Number(spears[1]);
+    for (let turn = 0; turn < 32; turn++) {
+      const target = 1 - actor;
+      const a = fighters[actor].name;
+      const b = fighters[target].name;
+      const roll = rng();
+      if (roll < units[target].dodge) {
+        record(actor, "dodge", b + " dodges " + a + "'s attack.");
+      } else {
+        const blocked = roll < units[target].dodge + units[target].guard;
+        const damage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * (blocked ? .35 : 1)));
+        const remaining = hp[target] - damage;
+        hp[target] = Math.max(0, remaining);
+        record(actor, blocked ? "block" : "hit", blocked
+          ? b + " blocks. " + damage + " damage."
+          : a + " hits " + b + " for " + damage + ".");
+        if (hp[target] === 0) {
+          const finishingChance = remaining <= -5 ? .14 : .035;
+          if (rng() < finishingChance) {
+            record(actor, "fatal", b + " dies from the finishing blow.");
+            return { events, winner: actor, outcome: "fatal", units };
+          }
+          const surrendered = rng() < .72;
+          record(actor, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
+          const spared = rng() < personalities[fighters[actor].personality].mercy;
+          record(actor, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
+          return { events, winner: actor, outcome: spared ? "spared" : "killed", units };
+        }
+      }
+      actor = target;
+    }
+    const healthShares = hp.map((health, index) => health / units[index].maxHp);
+    const winner = healthShares[0] === healthShares[1] ? Math.floor(rng() * 2) : Number(healthShares[1] > healthShares[0]);
+    record(winner, "decision", fighters[winner].name + " wins by decision.");
+    return { events, winner, outcome: "decision", units };
+  }
+
+  function startBout(state, fighter, stance, wager, rng = Math.random) {
+    const maxWager = Math.min(state.gold, 30);
+    if (state.phase !== "village" || !state.roster.includes(fighter) || availability(fighter)
+      || !Object.hasOwn(stances, stance) || !Number.isInteger(wager) || wager < 0 || wager > maxWager) return false;
+    const enemy = foe(state);
+    const result = simulate(fighter, enemy, stance, rng);
+    const won = result.winner === 0;
+    const purse = won ? 16 : 6;
+    const goldChange = purse + (won ? wager : -wager);
+    const day = state.totalDay;
+    const historyText = {
+      fatal: "Died from the finishing blow against " + enemy.name + ".",
+      killed: "Went down and was killed by " + enemy.name + ".",
+      spared: "Went down and was spared by " + enemy.name + ".",
+      decision: "Lost by decision against " + enemy.name + "."
+    };
+    fighter.history.push(entry(day, won ? "Won against " + enemy.name + "."
+      : historyText[result.outcome]));
+    if (won && result.outcome !== "decision") {
+      const text = { spared: "Spared ", killed: "Killed ", fatal: "Landed a fatal hit on " };
+      fighter.history.push(entry(day, text[result.outcome] + enemy.name + "."));
+    }
+    if (won) {
+      state.wins++;
+      fighter.wins++;
+      if (!fighter.injury && rng() < .22) fighter.injury = { type: "minor", days: 2, fresh: true };
+    } else {
+      state.losses++;
+      fighter.losses++;
+      fighter.dead = ["fatal", "killed"].includes(result.outcome);
+      if (!fighter.dead) {
+        const serious = result.outcome === "spared" && rng() < .55;
+        fighter.injury = { type: serious ? "serious" : "minor", days: serious ? 3 : 2, fresh: true };
+      }
+    }
+    if (!fighter.dead) gainXp(fighter, won ? 25 : 18, day);
+    fighter.fatigue = Math.min(4, fighter.fatigue + 1);
+    state.gold += goldChange;
+    state.report = { ...result, player: fighter.id, enemy, won, goldChange };
+    state.phase = "bout";
+    return true;
+  }
+
+  function treatmentPatients(state) {
+    const healing = living(state).filter(fighter => fighter.injury && !fighter.injury.fresh && !fighter.assignment);
+    healing.sort((a, b) => Number(b.priority ?? 0) - Number(a.priority ?? 0) ||
+      Number(b.injury.type === "serious") - Number(a.injury.type === "serious"));
+    return healing.slice(0, state.infirmary);
+  }
+
+  function settleDay(state, participatingId) {
+    const treatedIds = new Set(treatmentPatients(state).map(fighter => fighter.id));
+    state.food = Math.max(0, state.food + production(state) - consumption(state));
+    for (const fighter of living(state)) {
+      if (fighter.id !== participatingId && !fighter.trained && !fighter.assignment) {
+        gainXp(fighter, 1, state.totalDay);
+      }
+      if (fighter.id !== participatingId) fighter.fatigue = Math.max(0, fighter.fatigue - 1);
+      if (state.food === 0) fighter.fatigue = Math.min(4, fighter.fatigue + 1);
+      if (fighter.injury?.fresh) {
+        delete fighter.injury.fresh;
+      } else if (treatedIds.has(fighter.id)) {
+        fighter.injury.days -= state.healer.bonus === fighter.injury.type ? 2 : 1;
+        if (fighter.injury.days <= 0) {
+          fighter.injury = null;
+          fighter.priority = false;
+          fighter.history.push(entry(state.totalDay, "Recovered from injury."));
+        }
+      }
+      fighter.trained = false;
+    }
+  }
+
+  function advance(state, rng = Math.random) {
+    if (!["bout", "forfeit"].includes(state.phase)) return false;
+    settleDay(state, state.report?.player);
+    state.totalDay++;
+    for (const fighter of living(state)) {
+      const job = fighter.assignment;
+      if (!job || job.returnDay > state.totalDay) continue;
+      state.gold += job.pay;
+      gainXp(fighter, 2, state.totalDay);
+      fighter.history.push(entry(state.totalDay, "Completed request and earned " + job.pay + " gold."));
+      fighter.assignment = null;
+    }
+    if (state.day === WEEK) {
+      state.phase = "summary";
+      return true;
+    }
+    state.day++;
+    state.phase = "village";
+    state.report = null;
+    startDay(state, rng);
+    return true;
+  }
+
+  function forfeit(state) {
+    if (state.phase !== "village" || living(state).some(fighter => !availability(fighter))) return false;
+    state.losses++;
+    state.report = null;
+    state.phase = "forfeit";
+    return true;
+  }
+
+  function nextRivalry(state, rng = Math.random) {
+    if (state.phase !== "summary") return false;
+    const lost = state.losses > state.wins;
+    if (lost) {
+      const locationIndex = settlements.indexOf(state.settlement);
+      state.settlement = settlements[(locationIndex + 1) % settlements.length];
+      state.gold = Math.floor(state.gold * .65);
+      state.food = Math.max(6, Math.floor(state.food * .5));
+      state.farm = 1;
+      state.infirmary = 1;
+      state.healer = pick(healers, rng);
+    }
+    state.rivalry++;
+    for (const fighter of living(state).filter(f => f.hiredThrough && f.hiredThrough < state.rivalry)) {
+      fighter.hiredThrough = null;
+      if (rng() < .5) {
+        fighter.history.push(entry(state.totalDay, "Stayed after the hiring contract ended."));
+      } else {
+        fighter.departed = true;
+        fighter.history.push(entry(state.totalDay, "Departed after the hiring contract ended."));
+      }
+    }
+    if (!living(state).some(fighter => !fighter.departed)) {
+      for (let i = 0; i < 3; i++) {
+        const fighter = createFighter(state, rng);
+        fighter.history.push(entry(state.totalDay, "Volunteered as the roster rebuilt."));
+        state.roster.push(fighter);
+      }
+    }
+    state.report = null;
+    startRivalry(state, rng);
+    return true;
+  }
+
+  const api = { WEEK, classes, stances, personalities, createCampaign, living, production, consumption,
+    farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
+    simulate, startBout, treatmentPatients, advance, forfeit, nextRivalry };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.Bahaghari = api;
+})(globalThis);

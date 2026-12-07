@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151a14">
+  <title>Bahaghari</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="game-model.js" defer></script>
+  <script src="pixel-art.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div class="branding">
+        <div class="seal" aria-hidden="true"><span></span></div>
+        <div><h1>Bahaghari</h1><p id="settlement">A settlement on the river</p></div>
+      </div>
+      <div class="resources" id="resources" hidden>
+        <div class="resource"><span class="resource-icon gold-icon" aria-hidden="true"></span><div><small>Gold</small><strong id="gold"></strong></div></div>
+        <div class="resource"><span class="resource-icon food-icon" aria-hidden="true"></span><div><small>Food</small><strong id="food"></strong></div></div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="stage panel" aria-labelledby="scene-title">
+        <div class="section-top">
+          <div><h2 id="scene-title">Riverbend</h2><p id="scene-detail">Choose your Datu to enter the village.</p></div>
+          <span class="scene-tag" id="scene-tag">Village</span>
+        </div>
+        <div class="viewport" id="viewport">
+          <canvas id="scene" width="384" height="256" tabindex="0" aria-label="Village map. Move with WASD or arrow keys and interact with E."></canvas>
+          <div id="location-prompt" class="location-prompt" hidden></div>
+          <div class="overlay" id="overlay" hidden></div>
+        </div>
+        <div class="stage-footer">
+          <div class="keyboard"><span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</span><span><kbd>E</kbd> Interact</span></div>
+          <div class="touch" aria-label="Movement controls">
+            <button data-move="up" aria-label="Move up">↑</button><button data-move="left" aria-label="Move left">←</button>
+            <button data-move="down" aria-label="Move down">↓</button><button data-move="right" aria-label="Move right">→</button>
+            <button id="touch-interact">Interact</button>
+          </div>
+          <button class="quiet" id="map-toggle" aria-expanded="false" aria-controls="map-links">Village places</button>
+        </div>
+        <nav class="map-links" id="map-links" aria-label="Village places" hidden>
+          <button data-place="farm">Farm</button><button data-place="healer">Healing house</button>
+          <button data-place="train">Training yard</button><button data-place="requests">Gathering place</button>
+          <button data-place="arena">Arena gate</button>
+        </nav>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel rival" aria-labelledby="rival-label">
+          <div class="overline">Rivalry</div>
+          <h2 id="rival-label">The first challenge</h2>
+          <p id="grievance">Seven days of one-on-one bouts.</p>
+          <div class="days" id="days" aria-label="Rivalry days"></div>
+          <div class="score"><span id="day-label">Day 1 of 7</span><strong id="score">0 wins · 0 losses</strong></div>
+          <button id="prepare" class="primary" disabled>Prepare for the bout</button>
+        </section>
+
+        <section class="panel roster-panel" aria-labelledby="roster-label">
+          <div class="roster-heading"><h2 id="roster-label">Mandirigmas</h2><span id="roster-count"></span></div>
+          <div id="roster"><p class="empty">Your three starting fighters will appear here.</p></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="footnote"><span id="save-status" role="status"></span><button id="reset" class="quiet" hidden>New campaign</button></div>
+  </main>
+</body>
+</html>
