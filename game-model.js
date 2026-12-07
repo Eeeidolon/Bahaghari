@@ -621,6 +621,29 @@
     return true;
   }
 
+  function endDay(state, rng = Math.random) {
+    const report = state.phase === "bout" ? state.report : null;
+    const lineup = report?.players ?? (report?.player ? [report.player] : []);
+    if (!advance(state, rng)) return false;
+    const active = living(state);
+    const survivors = lineup.map(id => active.find(fighter => fighter.id === id)).filter(Boolean);
+    if (survivors.length) {
+      for (const fighter of survivors) {
+        if (fighter.injury) fighter.injury.referredToHealer = true;
+      }
+      state.homecoming = { players: survivors.map(fighter => fighter.id), nextPhase: state.phase };
+      state.phase = "returning";
+    }
+    return true;
+  }
+
+  function finishHomecoming(state) {
+    if (state.phase !== "returning") return false;
+    state.phase = state.homecoming?.nextPhase === "summary" ? "summary" : "village";
+    state.homecoming = null;
+    return true;
+  }
+
   function forfeit(state) {
     if (state.phase !== "village" || living(state).some(fighter => !availability(fighter))) return false;
     state.losses++;
@@ -666,7 +689,7 @@
   const api = { WEEK, MAX_TEAM_SIZE, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
     simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
-    treatmentPatients, setCarePriority, summarizeBout, advance, forfeit, nextRivalry };
+    treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
 })(globalThis);

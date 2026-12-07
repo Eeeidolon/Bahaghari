@@ -30,6 +30,7 @@
   let villageArea = "village";
   let assignmentNotice = null;
   let musterTravel = null;
+  let homecomingTravel = null;
   const villagersById = new Map();
 
   function load() {
@@ -65,7 +66,9 @@
     if (fighter.dead || fighter.departed || fighter.assignment || !fighter.injury) return availability || "Available";
     const minor = fighter.injury.type === "minor";
     if (inTreatment) return minor ? "In treatment · can fight" : "In treatment";
-    if (fighter.priority || !minor) return minor ? "Waiting for a bed · can fight" : "Waiting for a bed";
+    if (fighter.priority || fighter.injury.referredToHealer || !minor) {
+      return minor ? "Waiting for a bed · can fight" : "Waiting for a bed";
+    }
     return "Minor injury · can fight";
   }
 
@@ -122,12 +125,13 @@
     get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
     const mustering = state.phase === "muster";
-    get("reset").disabled = state.phase === "bout" || mustering;
-    const inRoom = (state.phase === "village" || mustering) && villageArea !== "village";
-    get("map-toggle").hidden = inRoom;
-    get("room-controls").hidden = !inRoom || mustering;
+    const returning = state.phase === "returning";
+    get("reset").disabled = state.phase === "bout" || mustering || returning;
+    const inRoom = (state.phase === "village" || mustering || returning) && villageArea !== "village";
+    get("map-toggle").hidden = inRoom || returning;
+    get("room-controls").hidden = !inRoom || mustering || returning;
     if (inRoom) get("room-service").textContent = A.rooms[villageArea].service;
-    get("village-notice").hidden = !inRoom || !get("village-notice").textContent;
+    get("village-notice").hidden = !(inRoom || returning) || !get("village-notice").textContent;
     const sceneTitle = get("scene-title");
     const detail = get("scene-detail");
     if (state.phase === "bout") {
@@ -141,6 +145,11 @@
       detail.textContent = "Watch your lineup gather and enter the arena.";
       canvas.setAttribute("aria-label", "Arena gate. The selected fighters walk to the entrance before the bout.");
       get("scene-tag").textContent = "Lineup";
+    } else if (returning) {
+      sceneTitle.textContent = inRoom ? "Arena gate" : state.settlement;
+      detail.textContent = inRoom ? "The survivors are coming back through the gate." : "The survivors are returning to the settlement.";
+      canvas.setAttribute("aria-label", "Surviving fighters return from the arena and walk to their destinations.");
+      get("scene-tag").textContent = "Returning";
     } else if (inRoom) {
       const name = A.places[villageArea].name;
       sceneTitle.textContent = name;
@@ -189,7 +198,7 @@
   }
 
   function closeDialog() {
-    if (!state || (state.phase !== "village" && state.phase !== "muster")) return;
+    if (!state || !["village", "muster", "returning"].includes(state.phase)) return;
     screen = "";
     overlay.hidden = true;
     overlay.replaceChildren();
@@ -447,7 +456,7 @@
   function setVillageNotice(text) {
     const notice = get("village-notice");
     notice.textContent = text;
-    notice.hidden = !text || villageArea === "village";
+    notice.hidden = !text || villageArea === "village" && state?.phase !== "returning";
   }
 
   function placeDatu(area, spot) {
@@ -543,14 +552,58 @@
   }
 
   function nextDay() {
+    if (!M.endDay(state)) return;
     playback = null;
-    if (!M.advance(state)) return;
-    placeDatu("village", { x: 171, y: 137 });
     assignmentNotice = null;
+    if (state.phase === "returning") {
+      startHomecoming();
+      return;
+    }
+    placeDatu("village", { x: 171, y: 137 });
     save();
     renderHud();
     if (state.phase === "summary") showSummary();
     else closeDialog();
+  }
+
+  function startHomecoming() {
+    placeDatu("arena", { x: A.roomDoor.x, y: A.roomDoor.y - 25 });
+    const ids = Array.isArray(state.homecoming?.players) ? state.homecoming.players : [];
+    ids.forEach((id, index) => villagersById.set(id, {
+      ...A.musterSpot(index, ids.length, true), area: "arena", role: "return", route: []
+    }));
+    homecomingTravel = { ids, followed: false, wait: 0 };
+    setVillageNotice("The survivors are walking back through the Arena Gate.");
+    closeDialog();
+    save();
+    renderHud();
+    canvas.focus({ preventScroll: true });
+  }
+
+  function stepHomecoming(dt) {
+    const { ids } = homecomingTravel;
+    const walkers = ids.map(id => villagersById.get(id));
+    const ready = walkers.every(actor => !actor || actor.area !== "arena");
+    if (!homecomingTravel.followed && ready) {
+      homecomingTravel.followed = true;
+      const gate = A.places.arena;
+      placeDatu("village", { x: gate.x, y: gate.y + 7 });
+      const injured = ids.filter(id => findFighter(id)?.injury).length;
+      const message = injured ? (injured === ids.length ? "The survivors are heading to the Healing House."
+        : "Injured fighters are heading to the Healing House. The others are returning home.") :
+        "The survivors are returning home.";
+      setVillageNotice(message);
+      renderHud();
+    }
+    if (walkers.some(actor => actor?.route.length)) return;
+    homecomingTravel.wait += dt;
+    if (homecomingTravel.wait < 340) return;
+    M.finishHomecoming(state);
+    homecomingTravel = null;
+    setVillageNotice("");
+    save();
+    renderHud();
+    if (state.phase === "summary") showSummary();
   }
 
   function showForfeit() {
@@ -830,7 +883,7 @@
       } else if (beds.has(fighter.id)) {
         const slot = beds.get(fighter.id);
         goal = { ...A.taskSpot("care", slot), role: "care", area: "healer", slot };
-      } else if (fighter.injury?.type === "serious" || fighter.priority && fighter.injury) {
+      } else if (fighter.injury && (fighter.injury.type === "serious" || fighter.priority || fighter.injury.referredToHealer)) {
         goal = { ...A.taskSpot("waiting", waiting), role: "waiting", area: "healer", slot: waiting++ };
       }
       let actor = villagersById.get(fighter.id);
@@ -1122,6 +1175,7 @@
     else {
       drawVillage(now, dt);
       if (state?.phase === "muster") stepMuster(dt);
+      if (state?.phase === "returning") stepHomecoming(dt);
     }
     requestAnimationFrame(frame);
   }
@@ -1135,7 +1189,7 @@
   }
 
   function canWalkVillage() {
-    return !screen && (state?.phase === "village" || state?.phase === "muster");
+    return !screen && ["village", "muster", "returning"].includes(state?.phase);
   }
 
   window.addEventListener("keydown", event => {
@@ -1192,6 +1246,7 @@
     }
     state = null;
     musterTravel = null;
+    homecomingTravel = null;
     placeDatu("village", { x: 171, y: 137 });
     villagersById.clear();
     assignmentNotice = null;
@@ -1222,6 +1277,7 @@
     save();
     if (state.phase === "bout") startPlayback();
     else if (state.phase === "muster") startMuster();
+    else if (state.phase === "returning") startHomecoming();
     else renderHud();
     if (state.phase === "forfeit") showForfeit();
     if (state.phase === "summary") showSummary();
