@@ -182,6 +182,7 @@
 
   function showFighter(fighter) {
     if (state.phase !== "village") return;
+    const skill = M.skills[fighter.type];
     const history = fighter.history.slice().reverse().map(item =>
       "<li>Day " + item.day + " · " + item.text + "</li>").join("");
     const injury = fighter.injury ? "<p>" + (fighter.injury.type === "serious" ? "Serious injury" : "Minor injury") +
@@ -194,6 +195,8 @@
       "<p>" + fighter.xp + " / " + M.xpNeeded(fighter.level) + " XP · " + record(fighter.wins, fighter.losses) +
       "</p><p>Attack interval " + (M.stats(fighter, M.stances.balanced).interval / 1000).toFixed(1) +
       " s · Fatigue " + fighter.fatigue + " / 4</p>" + injury + assignment +
+      '<div class="fighter-skill"><h3>' + skill.name + '</h3><p>' + skill.description +
+      ' Once per bout.</p></div>' +
       "</div></div><ol class='history'>" + history + "</ol>");
     get("profile-art").append(portrait(fighter));
   }
@@ -383,6 +386,7 @@
     const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
     playback = {
       index: 0, strikeIndex: 0, hp: report.units.map(unit => unit.maxHp),
+      skillCues: [null, null],
       strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
       origin: performance.now() - offset, elapsed: 0, fighters: [fighter, report.enemy],
       finished: !report.duration
@@ -416,6 +420,8 @@
     while (report.events[playback.index]?.at <= playback.elapsed) {
       const event = report.events[playback.index++];
       playback.hp = event.hp;
+      if (event.attackSkill) playback.skillCues[event.actor] = { type: event.attackSkill, at: event.at };
+      if (event.defenseSkill) playback.skillCues[1 - event.actor] = { type: event.defenseSkill, at: event.at };
       get("bout-message").textContent = event.text;
     }
     const time = clockText(playback.elapsed);
@@ -511,7 +517,7 @@
     const report = state.report;
     const elapsed = playback.elapsed;
     const tail = playback.resultAt === null || playback.resultAt === undefined ? 0 : now - playback.resultAt;
-    const animating = !playback.finished || (playback.resultAt != null && tail < 620);
+    const animating = !playback.finished || (playback.resultAt != null && tail < 760);
     while (playback.strikes[playback.strikeIndex]?.at <= elapsed) playback.strikeIndex++;
     const lastStrike = playback.strikes[playback.strikeIndex - 1];
     const nextStrike = playback.strikes[playback.strikeIndex];
@@ -532,11 +538,12 @@
         const actor = event.actor;
         const defender = 1 - actor;
         const age = elapsed + tail - event.at;
-        const attack = A.combatPose(playback.fighters[actor].type, "attack", age, reducedMotion);
-        const react = A.combatPose(playback.fighters[defender].type, event.effect, age, reducedMotion);
-        if (attack) attacks[actor] = attack;
+        const attack = A.combatPose(playback.fighters[actor].type, event.attackSkill ?? "attack", age, reducedMotion);
+        const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
+        const react = A.combatPose(playback.fighters[defender].type, reaction, age, reducedMotion);
+        if (attack) attacks[actor] = { pose: attack, skill: event.attackSkill };
         if (react) reactions[defender] = { pose: react, age, effect: event.effect };
-        if (age >= 0 && age < 340) impacts.push({ ...event, age });
+        if (age >= 0 && age < (event.attackSkill || event.defenseSkill ? 720 : 340)) impacts.push({ ...event, age });
       }
     }
     const figures = positions.map((spot, index) => {
@@ -545,7 +552,9 @@
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy) || 1;
       const reaction = reactions[index];
-      const pose = reaction && (reaction.age >= 0 || !attacks[index]) ? reaction.pose : attacks[index];
+      const attack = attacks[index];
+      const rollingIntoCounter = attack?.skill === "skirmisher" && reaction?.effect === "dodge" && reaction.age >= 330;
+      const pose = reaction && !rollingIntoCounter && (reaction.age >= 0 || !attack) ? reaction.pose : attack?.pose;
       const advance = pose?.advance ?? 0;
       const sidestep = pose?.sidestep ?? 0;
       const down = playback.hp[index] === 0 && !(reaction?.effect === "hit" && reaction.age < 260);
@@ -566,8 +575,13 @@
       });
     }
     for (const event of impacts) {
-      A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect,
-        figures[event.actor], figures[1 - event.actor], event.age, reducedMotion);
+      const attacker = figures[event.actor];
+      const defender = figures[1 - event.actor];
+      if (!event.attackSkill && !event.defenseSkill) {
+        A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect, attacker, defender, event.age, reducedMotion);
+      }
+      if (event.attackSkill) A.skillEffect(ctx, event.attackSkill, attacker, defender, event.age, reducedMotion);
+      if (event.defenseSkill) A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
     }
     playback.fighters.forEach((fighter, index) => {
       const hudX = index === 0 ? 25 : 247;
@@ -585,6 +599,12 @@
       const interval = report.units[index].interval;
       const attack = interval ? " · " + (interval * report.pace / 1000).toFixed(1) + "s" : "";
       ctx.fillText(M.classes[fighter.type].name + attack, hudX + 7, 53, 98);
+      const cue = playback.skillCues[index];
+      if (cue && elapsed + tail - cue.at < 2050) {
+        A.rectangle(ctx, "#4b3820", hudX, 58, 112, 13);
+        ctx.fillStyle = "#ffe2a0";
+        ctx.fillText(M.skills[cue.type].name, hudX + 7, 67, 98);
+      }
     });
   }
 

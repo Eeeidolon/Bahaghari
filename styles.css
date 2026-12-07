@@ -97,6 +97,8 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .history li { margin: .22rem 0; }
 .fighter-profile { display: flex; gap: .75rem; align-items: flex-start; }
 .fighter-profile canvas { width: 76px; height: 76px; background: #323629; image-rendering: pixelated; }
+.fighter-skill { margin-top: .7rem; border-top: 1px solid var(--border); padding-top: .55rem; }
+.fighter-skill h3 { color: var(--accent); font-size: 1rem; }
 .battle-log { position: absolute; left: .55rem; right: .55rem; bottom: .45rem; padding: .5rem .65rem; background: #141b14e8; border: 1px solid #7a704d; }
 .battle-log p { margin: 0; color: var(--ink); min-height: 1.3em; }
 .battle-line { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }

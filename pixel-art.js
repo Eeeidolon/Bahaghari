@@ -66,10 +66,36 @@
       [120, { lean: -.32, crouch: .15, angle: -.65, advance: -11, impact: .2 }], [470, {}]
     ]
   };
+  const skillFrames = {
+    shield: [
+      [-460, {}], [-220, { crouch: .22, lean: -.12, guard: 1.25, angle: -.35 }],
+      [0, { crouch: .26, lean: .14, guard: 1.4, angle: -.45 }],
+      [400, { crouch: .23, guard: 1.3, angle: -.38 }], [760, {}]
+    ],
+    spear: [
+      [-650, {}], [-285, { crouch: .23, angle: 1.48, extend: -9 }],
+      [0, { crouch: .15, advance: 5, lean: .14, angle: 1.62, extend: 15 }],
+      [290, { crouch: .19, angle: 1.59, extend: 11 }], [660, {}]
+    ],
+    blade: [
+      [-730, {}], [-330, { lean: -.27, angle: -.77, extend: -3 }],
+      [-95, { angle: .26, advance: 4 }], [0, { crouch: .22, lean: .34, advance: 17, angle: 2.58, extend: 8 }],
+      [340, { crouch: .18, advance: 10, angle: 2.8, extend: 4 }], [710, {}]
+    ],
+    skirmisher: [
+      [-310, { crouch: .15, sidestep: 14 }], [-125, { crouch: .16, sidestep: 8, lean: -.15, offhand: -.85 }],
+      [0, { crouch: .1, advance: 18, lean: .28, angle: 1.65, extend: 7, offhand: 1.25 }],
+      [200, { sidestep: 10, advance: 7, angle: 2.05, offhand: 1.7 }], [570, {}]
+    ],
+    driveBack: [
+      [0, { impact: .8, lean: -.19 }], [210, { advance: -25, lean: -.24, crouch: .25 }],
+      [450, { advance: -15, crouch: .12 }], [730, {}]
+    ]
+  };
 
   function combatPose(type, action, time, reducedMotion = false) {
     const reaction = action === "dodge" && type === "skirmisher" && !reducedMotion ? "roll" : action;
-    const frames = action === "attack" ? attackFrames[type] : reactionFrames[reaction];
+    const frames = action === "attack" ? attackFrames[type] : reactionFrames[reaction] ?? skillFrames[action];
     const nextIndex = frames?.findIndex(([at]) => at > time) ?? -1;
     if (nextIndex < 1) return null;
     const [start, from] = frames[nextIndex - 1];
@@ -373,6 +399,42 @@
     ctx.restore();
   }
 
+  function skillEffect(ctx, type, source, opponent, elapsed, reducedMotion) {
+    if (elapsed < 0 || elapsed >= 720) return;
+    const progress = elapsed / 720;
+    const dx = opponent.x - source.x;
+    const center = type === "shield" || type === "skirmisher" ? source : {
+      x: (source.x + opponent.x) / 2, y: (source.y + opponent.y) / 2
+    };
+    ctx.save();
+    ctx.translate(Math.round(center.x), Math.round(center.y));
+    if (dx < 0) ctx.scale(-1, 1);
+    ctx.globalAlpha = 1 - progress * .9;
+    const spread = reducedMotion ? 3 : Math.floor(progress * 15);
+    const pixel = (color, parts) => parts.forEach(part => rectangle(ctx, color, ...part));
+    switch (type) {
+      case "shield":
+        pixel("#ffd681", [[9, -40, 13, 3], [19, -37, 8, 4], [24, -33, 4, 19], [19, -14, 7, 4], [8, -10, 13, 3]]);
+        pixel("#fff2b9", [[24 + spread, -25, 6, 3], [21 + spread, -34, 3, 4], [21 + spread, -15, 3, 4]]);
+        break;
+      case "spear":
+        pixel("#9de7d2", [[-28, -27, 60, 2], [-16, -23, 53, 3], [0, -18, 25, 2]]);
+        pixel("#e8fff4", [[29 + spread, -27, 4, 4], [35 + spread, -23, 5, 3], [29 + spread, -18, 4, 3]]);
+        break;
+      case "blade":
+        pixel("#f6a96d", [[-24, -48, 16, 4], [-12, -44, 18, 5], [0, -39, 18, 5], [11, -34, 15, 6],
+          [19, -28, 10, 9], [13, -19, 15, 5], [3, -14, 16, 4]]);
+        pixel("#fff0b7", [[-20, -47, 14, 2], [-9, -42, 18, 2], [5, -36, 17, 3],
+          [18, -30, 8, 8], [21 + spread, -14, 4, 3], [24 + spread, -21, 3, 3]]);
+        break;
+      case "skirmisher":
+        pixel("#aab9eb", [[-26 - spread, -23, 13, 3], [-21 - spread, -17, 14, 2], [-14, -12, 10, 2]]);
+        pixel("#f0efff", [[11, -35, 15, 3], [23, -32, 8, 3], [16, -19, 16, 3], [25 + spread, -24, 5, 3]]);
+        break;
+    }
+    ctx.restore();
+  }
+
   function portrait(canvas, look) {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -431,5 +493,5 @@
   }
 
   root.BahaghariArt = { W, H, places, walkable, datuLooks, makeVillage, makeArena, sprite, portrait,
-    rectangle, combatPose, combatEffect };
+    rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

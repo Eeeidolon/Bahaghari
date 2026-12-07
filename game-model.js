@@ -8,6 +8,12 @@
     blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 5200, reach: 28 },
     skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 4400, reach: 26 }
   };
+  const skills = {
+    shield: { name: "Hold the Line", description: "Below half HP, absorbs the next incoming attack without taking damage." },
+    spear: { name: "Keep at Bay", description: "Meets an opponent as they enter spear range. A clean hit interrupts their attack and delays the next one." },
+    blade: { name: "Guard Break", description: "After having two attacks blocked, makes an overhead strike that deals more damage through a block." },
+    skirmisher: { name: "Slip and Strike", description: "Below half HP, follows the first successful dodge with a quick counter." }
+  };
   const stances = {
     aggressive: { label: "Aggressive", force: 1.23, defense: -.06, tempo: .92 },
     balanced: { label: "Balanced", force: 1, defense: 0, tempo: 1 },
@@ -193,10 +199,16 @@
     const units = [stats(player, stances[choice]), stats(enemy, stances[enemy.stance])];
     const hp = units.map(unit => unit.maxHp);
     const events = [];
+    const usedSkill = [false, false];
+    const attacksBlocked = [0, 0];
     const nextAttack = units.map(unit => unit.interval * (.67 + rng() * .18) - unit.reach * 16);
     const minimum = 40000 + (player.level + enemy.level - 2) * 2500;
     let at = 0;
-    const record = (actor, effect, text) => events.push({ at, actor, effect, text, hp: hp.slice() });
+    let lastExchange = -Infinity;
+    const ready = (index, type) => fighters[index].type === type && !usedSkill[index];
+    const belowHalf = index => hp[index] * 2 < units[index].maxHp;
+    const record = (actor, effect, text, detail) =>
+      events.push({ at, actor, effect, text, hp: hp.slice(), ...detail });
     function result(winner, outcome) {
       // Stretch the exchanges together when the simulated finish would arrive too early.
       const pace = Math.max(1, minimum / at);
@@ -205,37 +217,87 @@
       return { events, winner, outcome, units, duration, pace };
     }
 
-    for (let exchange = 0; exchange < 48; exchange++) {
-      const actor = Number(nextAttack[1] < nextAttack[0]);
-      at = nextAttack[actor];
-      nextAttack[actor] += units[actor].interval;
+    function strike(actor, attackSkill = null) {
       const target = 1 - actor;
       const a = fighters[actor].name;
       const b = fighters[target].name;
-      const roll = rng();
-      if (roll < units[target].dodge) {
-        record(actor, "dodge", b + " dodges " + a + "'s attack.");
-      } else {
-        const blocked = roll < units[target].dodge + units[target].guard;
-        const damage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * (blocked ? .35 : 1)));
-        const remaining = hp[target] - damage;
-        hp[target] = Math.max(0, remaining);
-        record(actor, blocked ? "block" : "hit", blocked
-          ? b + " blocks. " + damage + " damage."
-          : a + " hits " + b + " for " + damage + ".");
-        if (hp[target] === 0) {
-          const finishingChance = remaining <= -5 ? .14 : .035;
-          if (rng() < finishingChance) {
-            record(actor, "fatal", b + " dies from the finishing blow.");
-            return result(actor, "fatal");
-          }
-          const surrendered = rng() < .72;
-          record(actor, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
-          const spared = rng() < personalities[fighters[actor].personality].mercy;
-          record(actor, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
-          return result(actor, spared ? "spared" : "killed");
-        }
+      const prefix = attackSkill ? a + " uses " + skills[attackSkill].name + ". " : "";
+      const detail = attackSkill ? { attackSkill } : undefined;
+      if (ready(target, "shield") && belowHalf(target)) {
+        usedSkill[target] = true;
+        attacksBlocked[actor]++;
+        record(actor, "block", prefix + b + " uses Hold the Line and takes no damage.",
+          { ...detail, defenseSkill: "shield" });
+        return { effect: "block" };
       }
+      // A counter follows the verified opening from the dodge, so it needs no second evasion roll.
+      const roll = attackSkill === "skirmisher" ? 1 : rng();
+      if (roll < units[target].dodge) {
+        record(actor, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
+        return { effect: "dodge" };
+      }
+      const blocked = roll < units[target].dodge + units[target].guard;
+      if (blocked) attacksBlocked[actor]++;
+      const force = attackSkill === "skirmisher" ? .8 : 1;
+      const guard = blocked ? (attackSkill === "blade" ? .78 : .35) : 1;
+      const damage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force * guard));
+      const remaining = hp[target] - damage;
+      hp[target] = Math.max(0, remaining);
+      const effect = blocked ? "block" : "hit";
+      record(actor, effect, prefix + (blocked ? b + " blocks. " + damage + " damage."
+        : a + " hits " + b + " for " + damage + "."), detail);
+      if (remaining > 0) return { effect };
+      if (rng() < (remaining <= -5 ? .14 : .035)) {
+        record(actor, "fatal", b + " dies from the finishing blow.");
+        return { effect, end: result(actor, "fatal") };
+      }
+      const surrendered = rng() < .72;
+      record(actor, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
+      const spared = rng() < personalities[fighters[actor].personality].mercy;
+      record(actor, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
+      return { effect, end: result(actor, spared ? "spared" : "killed") };
+    }
+
+    function rollCounter(actor) {
+      usedSkill[actor] = true;
+      at += 540;
+      nextAttack[actor] = Math.max(nextAttack[actor], at + 850);
+      return strike(actor, "skirmisher");
+    }
+
+    for (let exchange = 0; exchange < 48; exchange++) {
+      const actor = Number(nextAttack[1] < nextAttack[0]);
+      const target = 1 - actor;
+      at = nextAttack[actor];
+      nextAttack[actor] += units[actor].interval;
+      // A fighter making a fresh approach enters spear reach before their own attack connects.
+      if (ready(target, "spear") && units[actor].reach <= units[target].reach && at - lastExchange >= 1050) {
+        usedSkill[target] = true;
+        const thrust = strike(target, "spear");
+        if (thrust.end) return thrust.end;
+        nextAttack[target] = Math.max(nextAttack[target], at + 1000);
+        if (thrust.effect === "hit") {
+          nextAttack[actor] += 1600;
+          lastExchange = at;
+          continue;
+        }
+        if (thrust.effect === "dodge" && ready(actor, "skirmisher") && belowHalf(actor)) {
+          const counter = rollCounter(actor);
+          if (counter.end) return counter.end;
+          lastExchange = at;
+          continue;
+        }
+        at += 520;
+      }
+      const breakingGuard = ready(actor, "blade") && attacksBlocked[actor] >= 2;
+      if (breakingGuard) usedSkill[actor] = true;
+      const swing = strike(actor, breakingGuard ? "blade" : null);
+      if (swing.end) return swing.end;
+      if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
+        const counter = rollCounter(target);
+        if (counter.end) return counter.end;
+      }
+      lastExchange = at;
     }
     const healthShares = hp.map((health, index) => health / units[index].maxHp);
     const winner = healthShares[0] === healthShares[1] ? Math.floor(rng() * 2) : Number(healthShares[1] > healthShares[0]);
@@ -276,6 +338,10 @@
     };
     fighter.history.push(entry(day, won ? "Won against " + enemy.name + "."
       : historyText[result.outcome]));
+    const used = result.events.find(event =>
+      (event.actor === 0 && event.attackSkill) || (event.actor === 1 && event.defenseSkill));
+    if (used) fighter.history.push(entry(day, "Used " + skills[used.actor === 0 ? used.attackSkill : used.defenseSkill].name +
+      " against " + enemy.name + "."));
     if (won && result.outcome !== "decision") {
       const text = { spared: "Spared ", killed: "Killed ", fatal: "Landed a fatal hit on " };
       fighter.history.push(entry(day, text[result.outcome] + enemy.name + "."));
@@ -396,7 +462,7 @@
     return true;
   }
 
-  const api = { WEEK, classes, stances, personalities, createCampaign, living, production, consumption,
+  const api = { WEEK, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
     simulate, arenaPositions, startBout, treatmentPatients, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
