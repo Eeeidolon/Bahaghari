@@ -6,11 +6,15 @@
   const atlas = root.BahaghariSpriteAtlas;
   const spriteFiles = new Set([...Object.values(atlas?.classes ?? {}), ...Object.values(atlas?.citizens ?? {})]
     .map(definition => definition.file));
-  const sheets = Object.fromEntries([...spriteFiles].map(file => {
+  const sheets = new Map();
+  function loadSheet(file) {
+    if (sheets.has(file)) return sheets.get(file);
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + file + "?v=16";
-    return [file, image];
-  }));
+    image.src = "art/sprites/mandirigmas/" + file + "?v=17";
+    sheets.set(file, image);
+    return image;
+  }
+  for (const file of spriteFiles) loadSheet(file);
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
     image.src = "art/scenery/" + name + ".png?v=13";
@@ -516,7 +520,7 @@
   }
 
   function sheetFor(fighter) {
-    return sheets[(atlas?.citizens?.[fighter.sprite] ?? atlas?.classes[fighter.type])?.file];
+    return sheets.get((atlas?.citizens?.[fighter.sprite] ?? atlas?.classes[fighter.type])?.file);
   }
 
   function sheetReady(fighter) {
@@ -536,31 +540,47 @@
     return clip.frames.find(frame => (time -= frame.durationMs) < 0);
   }
 
-  function battleFrame(fighter, action, age, reducedMotion) {
-    const clip = spriteClip(fighter, action);
+  function preloadCombat(fighters) {
+    for (const type of new Set(fighters.map(fighter => fighter.type))) {
+      const clips = atlas?.classes[type]?.looks[0].clips ?? {};
+      for (const clip of Object.values(clips)) if (clip.file) loadSheet(clip.file);
+    }
+  }
+
+  function withSheet(clip, frame) {
+    return frame && { ...frame, file: clip.file, mirror: clip.mirror, size: clip.size };
+  }
+
+  function battleFrame(fighter, action, direction, age, reducedMotion) {
+    const clip = spriteClip(fighter, action + "-" + direction);
     const frame = timedFrame(clip, age, true);
-    if (reducedMotion && frame) return timedFrame(clip, age, true, true);
-    return frame;
+    return withSheet(clip, reducedMotion && frame ? timedFrame(clip, age, true, true) : frame);
   }
 
   function drawCharacter(ctx, fighter, x, y, options) {
     if (!sheetReady(fighter)) return false;
     const direction = options.direction ?? "south";
-    const clipName = options.weapon ? options.motion ?? "battle-idle"
+    const clipName = options.weapon ? options.down ? "fall-" + direction : options.motion ?? "battle-idle-" + direction
       : options.resting ? "rest" : options.drill ? "drill" : (options.walking && !options.still ? "walk-" : "idle-") + direction;
-    const clip = spriteClip(fighter, options.down ? "fall" : clipName);
-    const frame = options.frame ?? timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
-      false, options.still && !options.down);
+    const clip = spriteClip(fighter, clipName);
+    let frame = options.frame ?? withSheet(clip, timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
+      false, options.still && !options.down));
+    let image = frame?.file ? loadSheet(frame.file) : sheetFor(fighter);
+    if (!image?.naturalWidth && options.weapon) {
+      const stance = spriteClip(fighter, "battle-walk-" + direction);
+      frame = withSheet(stance, stance?.frames[0]);
+      image = sheetFor(fighter);
+    }
+    if (!frame || !image?.naturalWidth) return false;
     const scale = options.artScale ?? .65;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(x), Math.round(y));
-    const facingTarget = options.weapon && (options.frame || options.down || clipName === "battle-idle");
-    if (facingTarget ? options.mirror : clip.mirror) ctx.scale(-1, 1);
+    if (frame.mirror) ctx.scale(-1, 1);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
-    ctx.drawImage(sheetFor(fighter), frame.x, frame.y, width, height,
+    ctx.drawImage(image, frame.x, frame.y, frame.size ?? width, frame.size ?? height,
       -pivot.x * scale / density, -pivot.y * scale / density,
       width * scale / density, height * scale / density);
     ctx.restore();
@@ -812,6 +832,6 @@
 
   root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
     taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
-    battleFrame, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
+    battleFrame, preloadCombat, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
     rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

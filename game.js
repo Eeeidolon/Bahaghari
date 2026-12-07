@@ -658,11 +658,12 @@
     const team = (report.players ?? [report.player]).map(findFighter);
     const opponents = report.opponents ?? [report.enemy];
     const fighters = [...team, ...opponents];
+    A.preloadCombat(fighters);
     const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
     playback = {
       index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
       skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
-      downTimes: fighters.map(() => null), footwork: fighters.map(() => null),
+      downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), footwork: fighters.map(() => null),
       strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
       origin: performance.now() - offset, elapsed: 0, fighters,
       finished: !report.duration
@@ -705,8 +706,10 @@
       if (["hit", "block"].includes(event.effect)) {
         const target = strikeTarget(event);
         if (playback.hp[target] > 0 && event.hp[target] === 0) {
-          playback.downSpots[target] = arenaLayout(event.at).positions[target];
+          const spots = arenaLayout(event.at).positions;
+          playback.downSpots[target] = spots[target];
           playback.downTimes[target] = event.at;
+          playback.downFacings[target] = faceTarget(spots[target], spots[event.actor]);
         }
       }
       playback.hp = event.hp;
@@ -886,6 +889,19 @@
 
   function walkDirection(dx, dy) {
     return compass[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + compass.length) % compass.length];
+  }
+
+  function faceTarget(spot, target, previous) {
+    const dx = target.x - spot.x;
+    const dy = target.y - spot.y;
+    if (Math.hypot(dx, dy) < 1) return previous ?? "southeast";
+    if (previous) {
+      // Keep the current view through small bearing changes at the sector boundary.
+      const center = compass.indexOf(previous) * Math.PI / 4;
+      const delta = Math.atan2(dy, dx) - center;
+      if (Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) < Math.PI * .15) return previous;
+    }
+    return walkDirection(dx, dy);
   }
 
   function strideTime(distance, scale, direction) {
@@ -1126,12 +1142,17 @@
     const attacks = positions.map(() => null);
     const reactions = positions.map(() => null);
     const impacts = [];
+    function facing(index, target) {
+      const previous = playback.footwork[index];
+      return faceTarget(positions[index], positions[target], previous?.target === target ? previous.direction : undefined);
+    }
     function actionAt(index, action, clip, age, target, detail) {
       const fighter = playback.fighters[index];
       const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
-      const frame = A.battleFrame(fighter, clip, age, reducedMotion);
+      const direction = facing(index, target);
+      const frame = A.battleFrame(fighter, clip, direction, age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
-      return { pose, frame, age, target, ...detail };
+      return { pose, frame, age, target, direction, ...detail };
     }
     function setAction(actions, index, next) {
       const current = actions[index];
@@ -1165,7 +1186,8 @@
         (!attack || (reaction.age >= 0 && reaction.age < (reaction.effect === "dodge" ? 410 : 225)));
       const action = reactionTakesPriority ? reaction : attack;
       const pose = action?.pose;
-      const other = positions[action?.target ?? targets[index]];
+      const target = action?.target ?? targets[index];
+      const other = positions[target];
       const dx = other.x - spot.x;
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy) || 1;
@@ -1178,24 +1200,20 @@
       const vy = previous ? spot.y - previous.y : 0;
       const travel = Math.hypot(vx, vy);
       const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
-      const backpedal = toward < -.55 && distance < (report.units[index].reach ?? 30) + 9;
-      const headingX = travel > .09 ? (previous?.headingX ?? vx) * .72 + vx * .28 : previous?.headingX ?? 0;
-      const headingY = travel > .09 ? (previous?.headingY ?? vy) * .72 + vy * .28 : previous?.headingY ?? 0;
+      const backpedal = toward < -.45;
       const stillMs = travel < .09 ? (previous?.stillMs ?? 0) + Math.min(50, now - (previous?.now ?? now)) : 0;
-      const direction = backpedal ? walkDirection(dx, dy)
-        : travel > .09 ? walkDirection(headingX, headingY) : previous?.direction ?? walkDirection(dx, dy);
+      const direction = (down && playback.downFacings[index]) || action?.direction || facing(index, target);
       const footTime = (previous?.footTime ?? index * 83) +
         strideTime(Math.min(travel, 9), artScale, direction) * (backpedal ? -1 : 1);
-      const motion = playback.finished || reducedMotion || stillMs > 110 || (!previous && !travel)
-        ? "battle-idle" : "battle-walk-" + direction;
-      const mirror = Math.abs(dx) < 4 ? previous?.mirror ?? dx < 0 : dx < 0;
-      playback.footwork[index] = { ...spot, footTime, direction, headingX, headingY, stillMs, now, mirror };
+      const standing = playback.finished || reducedMotion || stillMs > 110 || (!previous && !travel);
+      const motion = (standing ? "battle-idle-" : "battle-walk-") + direction;
+      playback.footwork[index] = { ...spot, footTime, direction, target, stillMs, now };
       return {
         x: spot.x + (dx * advance - dy * sidestep) / distance,
         y: spot.y + (dy * advance + dx * sidestep) / distance,
-        mirror, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down,
+        mirror: direction.endsWith("west"), aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down, direction,
         frame: down ? null : action?.frame, downAge: reducedMotion ? Infinity : fallAge,
-        motion, footTime
+        motion, footTime, standing
       };
     });
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
@@ -1205,7 +1223,7 @@
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
         fighter, artScale,
-        time: figure.motion === "battle-idle" ? elapsed + index * 110 : figure.footTime,
+        time: figure.standing ? elapsed + index * 110 : figure.footTime,
         still: reducedMotion || playback.finished,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
