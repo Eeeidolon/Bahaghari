@@ -93,6 +93,7 @@ kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px s
 .actions { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .7rem; }
 .request, .opponent, .infirmary-row { border: 1px solid #4a533f; padding: .46rem .6rem; margin-top: .44rem; }
 .request p, .opponent p, .infirmary-row p { margin: .18rem 0; }
+.scouting-lineup { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .45rem .7rem; }
 .history { padding-left: 1.1rem; color: var(--muted); margin: .6rem 0 0; }
 .history li { margin: .22rem 0; }
 .fighter-profile { display: flex; gap: .75rem; align-items: flex-start; }

@@ -89,6 +89,7 @@
     get("gold").textContent = state.gold - (pending ? state.report.goldChange : 0);
     get("food").textContent = state.food;
     get("settlement").textContent = state.settlement;
+    get("rivalry-number").textContent = "Rivalry " + state.rivalry;
     get("rival-label").textContent = state.rival;
     get("grievance").textContent = state.grievance;
     get("days").replaceChildren(...Array.from({ length: M.WEEK }, (_, index) => {
@@ -204,8 +205,9 @@
     get("profile-art").append(portrait(fighter));
   }
 
-  function fighterOptions(fighters) {
+  function fighterOptions(fighters, showReadiness = false) {
     return fighters.map(fighter => '<option value="' + fighter.id + '">' + label(fighter) +
+      (showReadiness ? " · Lv. " + fighter.level + (fighter.fatigue ? " · Fatigue " + fighter.fatigue + "/4" : "") : "") +
       (fighter.injury ? " · minor injury" : "") + "</option>").join("");
   }
 
@@ -297,11 +299,13 @@
   }
 
   function showArena(choices = {}) {
-    const { teamSize, eligible, opponents } = M.boutLineup(state);
-    const teams = teamSize === 2;
+    const { teamSize, unlocked, eligible, opponents } = M.boutLineup(state);
+    const available = eligible.sort((a, b) => Number(Boolean(a.injury)) - Number(Boolean(b.injury)) ||
+      b.level - a.level || a.fatigue - b.fatigue);
+    const teams = teamSize > 1;
     const format = teamSize + "v" + teamSize;
-    const intel = state.scouted ? opponents.map(enemy => "<div><strong>" + label(enemy) +
-      "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p></div>").join("") :
+    const intel = state.scouted ? '<div class="scouting-lineup">' + opponents.map(enemy => "<div><strong>" + label(enemy) +
+      "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p></div>").join("") + "</div>" :
       "<strong>" + (teams ? "Opponents unknown" : "Opponent unknown") + "</strong><p>Scout for 4 gold to reveal today’s lineup.</p>";
     const maxWager = Math.min(state.gold, 30);
     const wager = Math.min(Number(choices.wager) || 0, maxWager);
@@ -310,14 +314,16 @@
         (id === (choices.stances?.[index] ?? "balanced") ? " selected" : "") + ">" + stance.label + "</option>").join("");
       const number = teams ? " " + (index + 1) : "";
       return '<div class="fields"><label class="field">Mandirigma' + number + '<select name="fighter">' +
-        fighterOptions(eligible) + '</select></label><label class="field">Stance' + number +
+        fighterOptions(available, true) + '</select></label><label class="field">Stance' + number +
         '<select name="stance">' + options + "</select></label></div>";
     }).join("");
-    const explanation = state.rivalry === 1 ? "Team bouts unlock after the first rivalry."
-      : teams ? "Choose two healthy Mandirigmas." : "Two healthy, available Mandirigmas are needed for 2v2.";
+    let explanation = "Choose " + teamSize + " healthy Mandirigma" + (teams ? "s." : ".");
+    if (state.rivalry === 1) explanation = "Team bouts unlock after the first rivalry.";
+    else if (teamSize < unlocked) explanation = "Today’s lineup is " + format +
+      ". This rivalry allows up to " + unlocked + "v" + unlocked + " when enough healthy fighters are available.";
     dialog("arena", "Prepare for " + format, "<p>" + explanation + '</p><div class="opponent">' + intel +
       (state.scouted ? "" : '<button data-scout ' + (state.gold < 4 ? "disabled" : "") + '>Send a scout</button>') +
-      "</div>" + (eligible.length ? "<form id='bout-form'>" + fields +
+      "</div>" + (available.length ? "<form id='bout-form'>" + fields +
       '<label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
       maxWager + '" value="' + wager + '" step="1" required></label><p>Win and gain your stake in profit. Lose and pay your stake.</p>' +
       "<div class='actions'><button type='submit' class='primary'>Enter the arena</button></div></form>"
@@ -325,8 +331,8 @@
     const selectors = [...overlay.querySelectorAll("[name=fighter]")];
     const selected = new Set();
     selectors.forEach((selector, index) => {
-      const preferred = eligible.find(fighter => fighter.id === choices.fighters?.[index] && !selected.has(fighter.id));
-      const fighter = preferred ?? eligible.find(candidate => !selected.has(candidate.id));
+      const preferred = available.find(fighter => fighter.id === choices.fighters?.[index] && !selected.has(fighter.id));
+      const fighter = preferred ?? available.find(candidate => !selected.has(candidate.id));
       selector.value = fighter.id;
       selected.add(fighter.id);
     });
@@ -392,10 +398,13 @@
 
   function showSummary() {
     const won = state.wins > state.losses;
+    const nextSize = state.rivalry + 1;
     dialog("summary", won ? "Rivalry won" : "Time to relocate",
       "<p>" + record(state.wins, state.losses) + " against " + state.rival + ".</p>" +
       (won ? "<p>Your surviving Mandirigmas stay with you as another rival arrives.</p>"
       : "<p>Your survivors travel with you. You’ll keep some gold and food, and the new settlement starts with a level 1 farm and healing house.</p>") +
+      (nextSize <= M.MAX_TEAM_SIZE ? "<p>The next rivalry allows up to " + nextSize + "v" + nextSize +
+        " if enough healthy Mandirigmas are available.</p>" : "") +
       "<div class='actions'><button class='primary' data-continue>" + (won ? "Face another rival" : "Relocate") + "</button></div>", false);
     overlay.querySelector("[data-continue]").addEventListener("click", () => {
       if (!M.nextRivalry(state)) return;
@@ -436,8 +445,10 @@
     });
     get("next-day").addEventListener("click", nextDay);
     if (playback.finished || report.skipped) finishPlayback();
-    else get("bout-message").textContent = team.map(fighter => fighter.name).join(" and ") +
-      (team.length === 1 ? " faces " : " face ") + opponents.map(fighter => fighter.name).join(" and ") + ".";
+    else get("bout-message").textContent = team.length > 2
+      ? "Your " + team.length + " Mandirigmas face " + state.rival + "’s team."
+      : team.map(fighter => fighter.name).join(" and ") +
+        (team.length === 1 ? " faces " : " face ") + opponents.map(fighter => fighter.name).join(" and ") + ".";
   }
 
   function clockText(milliseconds) {
@@ -454,7 +465,7 @@
     playback.elapsed = Math.min(report.duration, Math.max(0, now - playback.origin));
     while (report.events[playback.index]?.at <= playback.elapsed) {
       const event = report.events[playback.index++];
-      if (playback.teamSize === 2 && ["hit", "block"].includes(event.effect)) {
+      if (playback.teamSize > 1 && ["hit", "block"].includes(event.effect)) {
         const target = strikeTarget(event);
         if (playback.hp[target] > 0 && event.hp[target] === 0) {
           playback.downSpots[target] = arenaLayout(event.at).positions[target];
@@ -560,7 +571,8 @@
     })).sort((a, b) => b.closeness - a.closeness);
     if (playback.teamSize === 1) return { nearby, positions: M.arenaPositions(elapsed, engagements[0]), targets: [1, 0] };
 
-    const patrol = M.teamArenaPositions(elapsed);
+    const size = playback.teamSize;
+    const patrol = M.teamArenaPositions(elapsed, size);
     const positions = patrol.map((spot, index) => {
       if (playback.downSpots[index]) return playback.downSpots[index];
       const engagement = engagements.find(contact => contact.actor === index || contact.target === index);
@@ -572,11 +584,13 @@
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy);
       if (!distance) return spot;
-      const movement = (distance - engagement.reach) * engagement.closeness * (attacking ? .62 : .38);
+      const reach = size > 2 ? engagement.reach * .82 : engagement.reach;
+      const movement = (distance - reach) * engagement.closeness * (attacking ? .62 : .38);
       return { x: spot.x + dx / distance * movement, y: spot.y + dy / distance * movement };
     });
     const targets = positions.map((spot, index) => {
-      const opposing = Math.floor(index / 2) === 0 ? [2, 3] : [0, 1];
+      const first = index < size ? size : 0;
+      const opposing = Array.from({ length: size }, (_, offset) => first + offset);
       const active = opposing.filter(other => playback.hp[other] > 0);
       return (active.length ? active : opposing).sort((a, b) =>
         Math.hypot(positions[a].x - spot.x, positions[a].y - spot.y) -
@@ -591,6 +605,7 @@
     const report = state.report;
     const elapsed = playback.elapsed;
     const teamSize = playback.teamSize;
+    const large = teamSize > 2;
     const tail = playback.resultAt == null ? 0 : now - playback.resultAt;
     const animating = !playback.finished || (playback.resultAt != null && tail < 760);
     const { nearby, positions, targets } = arenaLayout(elapsed);
@@ -636,13 +651,23 @@
     for (const index of order) {
       const fighter = playback.fighters[index];
       const figure = figures[index];
-      if (teamSize === 2 && !figure.down) {
-        A.rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c", figure.x - 5, figure.y + 3, 10, 2);
-      }
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
-        ...figure, scale: teamSize === 2 ? 1.65 : 2, weapon: fighter.type,
+        ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
+      });
+    }
+    if (teamSize > 1) {
+      figures.forEach((figure, index) => {
+        if (figure.down) return;
+        const color = index < teamSize ? "#c4d48c" : "#e4aa8c";
+        if (large) {
+          A.rectangle(ctx, "#3e442f", figure.x - 8, figure.y + 4, 16, 3);
+          const fraction = playback.hp[index] / report.units[index].maxHp;
+          A.rectangle(ctx, color, figure.x - 8, figure.y + 4, Math.round(16 * fraction), 3);
+        } else {
+          A.rectangle(ctx, color, figure.x - 5, figure.y + 3, 10, 2);
+        }
       });
     }
     for (const event of impacts) {
@@ -653,6 +678,10 @@
       }
       if (event.attackSkill) A.skillEffect(ctx, event.attackSkill, attacker, defender, event.age, reducedMotion);
       if (event.defenseSkill) A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
+    }
+    if (large) {
+      drawTeamHud(figures, report, elapsed + tail);
+      return;
     }
     playback.fighters.forEach((fighter, index) => {
       const hudX = teamSize === 1 ? (index === 0 ? 25 : 247) : [16, 104, 200, 288][index];
@@ -678,6 +707,37 @@
         ctx.fillStyle = "#ffe2a0";
         ctx.fillText(M.skills[cue.type].name, hudX + 7, 67, bar);
       }
+    });
+  }
+
+  function drawTeamHud(figures, report, time) {
+    const size = playback.teamSize;
+    for (const [side, x] of [[0, 20], [1, 239]]) {
+      const start = side * size;
+      const hp = playback.hp.slice(start, start + size);
+      const max = report.units.slice(start, start + size).reduce((sum, unit) => sum + unit.maxHp, 0);
+      const fraction = hp.reduce((sum, health) => sum + health, 0) / max;
+      A.rectangle(ctx, "#242c21", x, 15, 125, 31);
+      A.rectangle(ctx, "#444735", x + 7, 33, 111, 5);
+      A.rectangle(ctx, side ? "#d28b6d" : "#bec478", x + 7, 33, Math.round(111 * fraction), 5);
+      ctx.textAlign = "left";
+      ctx.font = "9px monospace";
+      ctx.fillStyle = "#f4e9cb";
+      ctx.fillText((side ? "Rivals" : "Mandirigmas") + "  " + hp.filter(health => health > 0).length + "/" + size,
+        x + 7, 27, 111);
+    }
+    playback.skillCues.forEach((cue, index) => {
+      if (!cue || time - cue.at >= 1250) return;
+      const figure = figures[index];
+      const x = Math.min(324, Math.max(10, figure.x));
+      const y = Math.max(54, figure.y - 34);
+      const name = M.skills[cue.type].name;
+      ctx.font = "7px monospace";
+      const width = Math.ceil(ctx.measureText(name).width) + 6;
+      A.rectangle(ctx, "#4b3820", x - width / 2, y - 8, width, 11);
+      ctx.fillStyle = "#ffe2a0";
+      ctx.textAlign = "center";
+      ctx.fillText(name, x, y);
     });
   }
 
@@ -747,6 +807,7 @@
     get("scene-title").textContent = "Riverbend";
     get("scene-detail").textContent = "Choose your Datu to enter the village.";
     get("rival-label").textContent = "The first challenge";
+    get("rivalry-number").textContent = "Rivalry";
     get("grievance").textContent = "Seven days of one-on-one bouts.";
     get("days").replaceChildren();
     get("day-label").textContent = "Day 1 of 7";

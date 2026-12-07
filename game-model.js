@@ -2,8 +2,10 @@
   "use strict";
 
   const WEEK = 7;
+  const MAX_TEAM_SIZE = 10;
+  const OPPONENT_BALANCE = 2;
   const classes = {
-    shield: { name: "Shield Fighter", hp: 50, attack: 8, guard: .32, dodge: .09, interval: 6600, reach: 30 },
+    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 5800, reach: 30 },
     spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 6000, reach: 46 },
     blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 5200, reach: 28 },
     skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 4400, reach: 26 }
@@ -15,9 +17,9 @@
     skirmisher: { name: "Slip and Strike", description: "Below half HP, follows the first successful dodge with a quick counter." }
   };
   const stances = {
-    aggressive: { label: "Aggressive", force: 1.23, defense: -.06, tempo: .92 },
+    aggressive: { label: "Aggressive", force: 1.16, defense: -.075, tempo: .96 },
     balanced: { label: "Balanced", force: 1, defense: 0, tempo: 1 },
-    defensive: { label: "Defensive", force: .82, defense: .10, tempo: 1.09 }
+    defensive: { label: "Defensive", force: .89, defense: .075, tempo: 1.05 }
   };
   const personalities = [
     { name: "Merciful", mercy: .96, dialogue: "A fallen fighter has paid enough." },
@@ -76,20 +78,39 @@
     startDay(state, rng);
   }
 
+  function unlockedTeamSize(state) {
+    return Math.min(MAX_TEAM_SIZE, state.rivalry);
+  }
+
   function createOpponent(state, rng) {
     const enemy = createFighter(state, rng);
-    enemy.level = Math.min(4, state.rivalry + Math.floor(rng() * 2));
     enemy.stance = pick(Object.keys(stances), rng);
     return enemy;
   }
 
   function ensureRivalLineup(state, rng = Math.random) {
-    if (state.rivalry > 1 && !state.opponentReserve) state.opponentReserve = createOpponent(state, rng);
+    const unlocked = unlockedTeamSize(state);
+    if (state.opponentBalance === OPPONENT_BALANCE && state.opponentReserves?.length === unlocked - 1) return;
+    const reserves = state.opponentReserves ?? (state.opponentReserve ? [state.opponentReserve] : []);
+    while (reserves.length < unlocked - 1) reserves.push(createOpponent(state, rng));
+    state.opponentReserves = reserves;
+    delete state.opponentReserve;
+    const available = living(state).filter(fighter => !availability(fighter));
+    const healthy = available.filter(fighter => !fighter.injury);
+    const levels = (healthy.length ? healthy : available).map(fighter => fighter.level)
+      .sort((a, b) => b - a).slice(0, unlocked);
+    const level = state.rivalry === 1 ? 1 : levels[Math.floor(levels.length / 2)] ?? 1;
+    for (const enemy of [state.opponent, ...reserves]) {
+      enemy.level = level;
+      if (state.rivalry === 1 && state.day <= 2) enemy.stance = "balanced";
+    }
+    state.opponentBalance = OPPONENT_BALANCE;
   }
 
   function startDay(state, rng) {
     state.opponent = createOpponent(state, rng);
-    state.opponentReserve = null;
+    state.opponentReserves = [];
+    state.opponentBalance = null;
     ensureRivalLineup(state, rng);
     state.scouted = false;
     state.requests = [requests[(state.day - 1) % 3]];
@@ -154,11 +175,13 @@
   function boutLineup(state) {
     const available = living(state).filter(fighter => !availability(fighter));
     const healthy = available.filter(fighter => !fighter.injury);
-    const teamSize = state.rivalry > 1 && healthy.length >= 2 ? 2 : 1;
+    const unlocked = unlockedTeamSize(state);
+    const teamSize = Math.max(1, Math.min(unlocked, healthy.length));
+    const reserves = state.opponentReserves ?? (state.opponentReserve ? [state.opponentReserve] : []);
     return {
-      teamSize,
-      eligible: teamSize === 2 ? healthy : available,
-      opponents: teamSize === 2 ? [state.opponent, state.opponentReserve] : [state.opponent]
+      teamSize, unlocked,
+      eligible: teamSize > 1 ? healthy : available,
+      opponents: [state.opponent, ...reserves].slice(0, teamSize)
     };
   }
 
@@ -228,10 +251,11 @@
     const usedSkill = fighters.map(() => false);
     const attacksBlocked = fighters.map(() => 0);
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
+    const recentTargets = fighters.map(() => null);
     const followups = [];
     const nextAttack = units.map(unit => unit.interval * (.67 + rng() * .18) - unit.reach * 16);
     const averageLevel = fighters.reduce((sum, fighter) => sum + fighter.level, 0) / fighters.length;
-    const minimum = 40000 + (averageLevel - 1) * 5000;
+    const minimum = 40000 + Math.ceil((averageLevel - 1) * 5000);
     let at = 0;
     const ready = (index, type) => fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
@@ -241,12 +265,20 @@
     function targetFor(actor) {
       const candidates = enemiesOf(actor);
       if (candidates.length < 2) return candidates[0];
-      const positions = teamArenaPositions(at);
+      const positions = teamArenaPositions(at, size);
       const from = positions[actor];
-      // Prefer the closer target, with a small preference for a wounded opponent.
-      const score = index => Math.hypot(from.x - positions[index].x, from.y - positions[index].y) +
-        18 * hp[index] / units[index].maxHp;
-      return score(candidates[0]) <= score(candidates[1]) ? candidates[0] : candidates[1];
+      let chosen = candidates[0];
+      let best = Infinity;
+      for (const index of candidates) {
+        const nearbyAllies = recentTargets.filter((focus, ally) =>
+          actor !== ally && hp[ally] > 0 && focus?.target === index && at - focus.at < 1900).length;
+        const score = Math.hypot(from.x - positions[index].x, from.y - positions[index].y) +
+          18 * hp[index] / units[index].maxHp + nearbyAllies * 20;
+        if (score >= best) continue;
+        chosen = index;
+        best = score;
+      }
+      return chosen;
     }
 
     function result(winner, outcome) {
@@ -315,9 +347,10 @@
       const followup = followups[0]?.at <= nextAttack[scheduled] ? followups.shift() : null;
       const actor = followup?.actor ?? scheduled;
       if (hp[actor] === 0) continue;
+      at = followup?.at ?? nextAttack[actor];
       const target = followup && hp[followup.target] > 0 ? followup.target : targetFor(actor);
       if (followup?.skill && target !== followup.target) continue;
-      at = followup?.at ?? nextAttack[actor];
+      recentTargets[actor] = { target, at };
       if (!followup) nextAttack[actor] += units[actor].interval;
       // A fighter making a fresh approach enters spear reach before their own attack connects.
       if (!followup && ready(target, "spear") && units[actor].reach <= units[target].reach &&
@@ -369,14 +402,22 @@
     }));
   }
 
-  function teamArenaPositions(elapsed) {
+  function teamArenaPositions(elapsed, size = 2) {
     const seconds = elapsed / 1000;
     const centerX = 192 + Math.sin(seconds / 5) * 18;
     const centerY = 133 + Math.sin(seconds / 6) * 9;
-    return [-2.65, 2.58, -.45, .56].map((heading, index) => {
-      const angle = heading + seconds * .17 + Math.sin(seconds / 2.5 + index * 2.4) * .55;
-      const radius = 76 + Math.sin(seconds / 2.7 + index * 1.4) * 17;
-      return { x: centerX + Math.cos(angle) * radius, y: centerY + Math.sin(angle) * radius * .65 };
+    const perRank = Math.ceil(size / Math.ceil(size / 5));
+    return Array.from({ length: size * 2 }, (_, index) => {
+      const side = index < size ? -1 : 1;
+      const slot = index % size;
+      const rank = Math.floor(slot / perRank);
+      const row = slot % perRank;
+      const rows = Math.min(perRank, size - rank * perRank);
+      const spacing = (row + 1) / (rows + 1) - .5;
+      const heading = (side < 0 ? Math.PI : 0) + side * spacing * 1.9;
+      const angle = heading + seconds * .17 + Math.sin(seconds / 3.3 + index * 1.4) * .38;
+      const radius = 71 + rank * 35 + Math.sin(seconds / 2.7 + index * 1.4) * 13;
+      return { x: centerX + Math.cos(angle) * radius, y: centerY + Math.sin(angle) * radius * .55 };
     });
   }
 
@@ -538,7 +579,7 @@
     return true;
   }
 
-  const api = { WEEK, classes, skills, stances, personalities, createCampaign, living, production, consumption,
+  const api = { WEEK, MAX_TEAM_SIZE, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
     simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout,
     treatmentPatients, advance, forfeit, nextRivalry };
