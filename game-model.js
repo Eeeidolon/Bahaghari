@@ -491,6 +491,13 @@
     return healing.slice(0, state.infirmary);
   }
 
+  function setCarePriority(state, fighter, preferred) {
+    if (state.phase !== "village" || !fighter?.injury || fighter.assignment || !living(state).includes(fighter)) return false;
+    const highest = living(state).reduce((max, patient) => Math.max(max, Number(patient.priority ?? 0)), 0);
+    fighter.priority = preferred ? highest + 1 : false;
+    return true;
+  }
+
   function summarizeBout(state, report = state.report) {
     const players = (report.players ?? [report.player]).map(id => state.roster.find(fighter => fighter.id === id));
     const opponents = report.opponents ?? [report.enemy];
@@ -628,7 +635,7 @@
   const api = { WEEK, MAX_TEAM_SIZE, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
     simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout,
-    treatmentPatients, summarizeBout, advance, forfeit, nextRivalry };
+    treatmentPatients, setCarePriority, summarizeBout, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
 })(globalThis);

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151a14">
   <title>Bahaghari</title>
-  <link rel="stylesheet" href="styles.css?v=7">
-  <script src="game-model.js?v=7" defer></script>
-  <script src="pixel-art.js?v=4" defer></script>
-  <script src="game.js?v=7" defer></script>
+  <link rel="stylesheet" href="styles.css?v=8">
+  <script src="game-model.js?v=8" defer></script>
+  <script src="pixel-art.js?v=8" defer></script>
+  <script src="game.js?v=8" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -42,7 +42,12 @@
             <button id="touch-interact">Interact</button>
           </div>
           <button class="quiet" id="map-toggle" aria-expanded="false" aria-controls="map-links">Village places</button>
+          <div class="room-controls" id="room-controls" hidden>
+            <button id="room-service" class="quiet"></button>
+            <button id="leave-room" class="quiet">Return to village</button>
+          </div>
         </div>
+        <p class="village-notice" id="village-notice" role="status" hidden></p>
         <nav class="map-links" id="map-links" aria-label="Village places" hidden>
           <button data-place="farm">Farm</button><button data-place="healer">Healing house</button>
           <button data-place="train">Training yard</button><button data-place="requests">Gathering place</button>

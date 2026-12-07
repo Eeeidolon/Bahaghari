@@ -10,6 +10,16 @@
     requests: { name: "Gathering place", x: 239, y: 184, sign: [242, 146] },
     arena: { name: "Arena gate", x: 325, y: 126, sign: [325, 100] }
   };
+  const rooms = {
+    farm: { service: "Talk to the farming leader", guide: { x: 192, y: 80 }, colors: ["#45543a", "#6b6947", "#a38c5d"] },
+    healer: { service: "Talk to the healer", guide: { x: 192, y: 78 }, colors: ["#403c2c", "#6d543b", "#a78255"] },
+    train: { service: "Talk to the instructor", guide: { x: 192, y: 83 }, colors: ["#494734", "#7b6345", "#aa8e60"] },
+    requests: { service: "Talk to the steward", guide: { x: 192, y: 85 }, colors: ["#44382c", "#74553b", "#aa8050"] },
+    arena: { service: "Talk to the arena steward", guide: { x: 192, y: 86 }, colors: ["#463c30", "#6d5941", "#9c8058"] }
+  };
+  const roomDoor = { x: 192, y: 222 };
+  const dispatchDesk = { x: 225, y: 114 };
+  const dispatchExit = { x: 335, y: 131 };
   const walls = [[63, 43, 110, 77], [191, 48, 251, 77], [286, 109, 305, 134], [346, 109, 371, 134],
     [83, 135, 116, 151], [207, 152, 230, 167], [253, 152, 282, 169]];
   const skins = [["#97614a", "#be8661", "#dfaa7e"], ["#744631", "#a76945", "#cd9265"],
@@ -143,6 +153,66 @@
       !walls.some(([left, top, right, bottom]) => x > left && x < right && y > top && y < bottom);
   }
 
+  function areaWalkable(area, x, y) {
+    if (area === "village") return walkable(x, y);
+    if (!rooms[area] || x <= 34 || x >= 350 || y <= 51 || y >= 236) return false;
+    return area !== "farm" || y < 93 || y > 178 || (x > 152 && x < 232);
+  }
+
+  function walkRoute(area, start, end) {
+    const step = 4;
+    const columns = W / step;
+    const rows = H / step;
+    const encode = (x, y) => y * columns + x;
+    const valid = (x, y) => x >= 0 && x < columns && y >= 0 && y < rows &&
+      areaWalkable(area, x * step, y * step);
+    function gridPoint(point) {
+      const gx = Math.round(point.x / step);
+      const gy = Math.round(point.y / step);
+      for (let range = 0; range <= 2; range++) {
+        for (let dy = -range; dy <= range; dy++) {
+          for (let dx = -range; dx <= range; dx++) {
+            if (valid(gx + dx, gy + dy)) return encode(gx + dx, gy + dy);
+          }
+        }
+      }
+      return -1;
+    }
+    const first = gridPoint(start);
+    const goal = gridPoint(end);
+    if (first < 0 || goal < 0) return [];
+    const parents = new Int16Array(columns * rows).fill(-1);
+    parents[first] = first;
+    const queue = [first];
+    for (let index = 0; index < queue.length && parents[goal] < 0; index++) {
+      const point = queue[index];
+      const x = point % columns;
+      const y = Math.floor(point / columns);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = encode(x + dx, y + dy);
+        if (!valid(x + dx, y + dy) || parents[next] >= 0) continue;
+        parents[next] = point;
+        queue.push(next);
+      }
+    }
+    if (parents[goal] < 0) return [];
+    const path = [];
+    let previousDirection = null;
+    for (let point = goal; point !== first; point = parents[point]) {
+      const direction = point - parents[point];
+      if (direction !== previousDirection) path.push({ x: point % columns * step, y: Math.floor(point / columns) * step });
+      previousDirection = direction;
+    }
+    path.push({ x: first % columns * step, y: Math.floor(first / columns) * step });
+    return [...path.reverse(), { x: end.x, y: end.y }];
+  }
+
+  function taskSpot(mode, index) {
+    if (mode === "train") return { x: 76 + index % 5 * 51, y: 110 + Math.floor(index / 5) % 4 * 27 };
+    if (mode === "care") return { x: 87 + index % 5 * 53, y: 104 + Math.floor(index / 5) % 4 * 27 };
+    return { x: 68 + index % 11 * 23, y: 205 - Math.floor(index / 11) % 2 * 12 };
+  }
+
   function tree(ctx, x, y, size) {
     ellipse(ctx, "#2b4130", x + 3, y + 4, size + 2, 5);
     rectangle(ctx, "#654b32", x - 2, y - 12, 4, 14);
@@ -263,8 +333,101 @@
     }
     rectangle(ctx, "#78593d", 302, 107, 49, 4);
     rectangle(ctx, "#b6975b", 302, 107, 49, 1);
-    for (const place of Object.values(places)) label(ctx, place.name, ...place.sign);
+    for (const place of Object.values(places)) {
+      rectangle(ctx, "#d7b77d", place.x - 2, place.y - 1, 5, 3);
+      label(ctx, place.name, ...place.sign);
+    }
     return layer;
+  }
+
+  function table(ctx, x, y, width) {
+    rectangle(ctx, "#423026", x, y + 5, width, 9);
+    rectangle(ctx, "#bc925c", x, y, width, 8);
+    rectangle(ctx, "#896543", x + 1, y + 5, width - 2, 2);
+    rectangle(ctx, "#d2aa70", x + 1, y, width - 2, 1);
+  }
+
+  function makeRoom(area) {
+    const layer = document.createElement("canvas");
+    layer.width = W;
+    layer.height = H;
+    const ctx = layer.getContext("2d");
+    const [outside, floor, trim] = rooms[area].colors;
+    rectangle(ctx, outside, 0, 0, W, H);
+    rectangle(ctx, "#2e2b21", 24, 30, 336, 213);
+    rectangle(ctx, trim, 27, 33, 330, 205);
+    rectangle(ctx, floor, 33, 45, 318, 187);
+    for (let y = 51; y <= 229; y += 7) {
+      for (let x = 39; x <= 346; x += 7) {
+        if ((x * 21 + y * 19 + x * y) % 23 < 6) rectangle(ctx, trim, x, y, 3, 1);
+      }
+    }
+    for (const x of [33, 350]) {
+      for (let y = 45; y < 235; y += 23) rectangle(ctx, "#5f4b34", x - 2, y, 4, 14);
+    }
+    rectangle(ctx, "#28251d", 175, 228, 34, 12);
+    rectangle(ctx, trim, 172, 225, 5, 14);
+    rectangle(ctx, trim, 208, 225, 5, 14);
+    rectangle(ctx, "#bba16c", 178, 227, 29, 2);
+    label(ctx, "Village", 192, 249);
+    label(ctx, rooms[area].service.replace("Talk to the ", ""), 192, 48);
+
+    if (area === "train") {
+      for (let slot = 0; slot < 20; slot++) {
+        const spot = taskSpot("train", slot);
+        ellipse(ctx, "#8b7250", spot.x + 5, spot.y + 3, 17, 5);
+        rectangle(ctx, "#523c2a", spot.x + 13, spot.y - 16, 3, 17);
+        rectangle(ctx, "#b08a55", spot.x + 11, spot.y - 15, 7, 8);
+        rectangle(ctx, "#e0bb7a", spot.x + 11, spot.y - 12, 7, 2);
+      }
+    } else if (area === "healer") {
+      table(ctx, 52, 59, 36);
+      for (let x = 54; x < 85; x += 9) rectangle(ctx, "#a9af78", x, 55, 4, 7);
+      table(ctx, 298, 59, 37);
+      rectangle(ctx, "#ceb685", 304, 58, 22, 4);
+      for (const y of [197, 211]) table(ctx, 52, y, 108);
+    } else if (area === "requests") {
+      table(ctx, 173, 54, 37);
+      rectangle(ctx, "#dbc391", 179, 54, 21, 6);
+      table(ctx, 80, 126, 58);
+      table(ctx, 87, 163, 44);
+      table(ctx, 249, 149, 52);
+      rectangle(ctx, "#332b20", 345, 116, 13, 33);
+      label(ctx, "Trail", 325, 111);
+    } else if (area === "arena") {
+      rectangle(ctx, "#58432e", 156, 52, 72, 9);
+      for (let x = 161; x < 225; x += 11) rectangle(ctx, "#af925f", x, 52, 3, 8);
+      for (const x of [69, 266]) table(ctx, x, 127, 47);
+      ellipse(ctx, "#82694a", 192, 157, 54, 26);
+      ellipse(ctx, "#a88b61", 192, 157, 50, 22);
+    }
+    return layer;
+  }
+
+  function roomFixtures(ctx, area, state) {
+    if (area === "farm") {
+      const rows = Math.min(8, 3 + state.farm);
+      for (const x of [50, 240]) {
+        rectangle(ctx, "#57492f", x, 92, 94, 83);
+        for (let row = 0; row < rows; row++) {
+          const y = 100 + row * 9;
+          rectangle(ctx, "#95724b", x + 3, y, 88, 2);
+          for (let dx = 7; dx < 90; dx += 8) {
+            rectangle(ctx, "#455c32", x + dx, y - 4, 2, 5);
+            rectangle(ctx, "#9daa63", x + dx - 2, y - 4, 6, 2);
+          }
+        }
+      }
+    }
+    if (area === "healer") {
+      for (let index = 0; index < Math.min(state.infirmary, 20); index++) {
+        const bed = taskSpot("care", index);
+        rectangle(ctx, "#493b2b", bed.x - 19, bed.y - 7, 30, 13);
+        rectangle(ctx, "#ba9764", bed.x - 18, bed.y - 6, 28, 11);
+        rectangle(ctx, "#e1ca99", bed.x - 17, bed.y - 5, 7, 9);
+        rectangle(ctx, "#75816b", bed.x - 8, bed.y - 5, 17, 9);
+      }
+    }
   }
 
   function sprite(ctx, x, y, look, options = {}) {
@@ -278,9 +441,9 @@
     ctx.translate(Math.round(x), Math.round(y));
     if (options.mirror) ctx.scale(-1, 1);
     if (options.scale) ctx.scale(options.scale, options.scale);
-    ellipse(ctx, "#303c2c", 0, 0, 8, 2);
-    if (options.down) {
-      ctx.translate(0, -4);
+    if (!options.resting) ellipse(ctx, "#303c2c", 0, 0, 8, 2);
+    if (options.down || options.resting) {
+      ctx.translate(options.resting ? 7 : 0, options.resting ? 0 : -4);
       ctx.rotate(-Math.PI / 2);
     } else {
       if (pose.roll) {
@@ -302,7 +465,10 @@
     fill(cloth[1], -5, -14, 10, 7);
     fill(cloth[2], -5, -7, 10, 2);
     fill(skin[0], -7, -12, 3, 6);
-    fill(skin[1], 5, -12, 3, 6);
+    if (options.drill) {
+      fill(skin[1], 4, -12, 8, 3);
+      fill(skin[2], 11, -13, 4, 4);
+    } else fill(skin[1], 5, -12, 3, 6);
     if (look.detail === 3) fill("#d6b77e", 6, -8, 2, 2);
     fill(skin[0], -5, -22, 10, 9);
     fill(skin[1], -4, -22, 9, 8);
@@ -492,6 +658,7 @@
     return layer;
   }
 
-  root.BahaghariArt = { W, H, places, walkable, datuLooks, makeVillage, makeArena, sprite, portrait,
+  root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
+    taskSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
     rectangle, combatPose, combatEffect, skillEffect };
 })(globalThis);

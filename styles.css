@@ -47,6 +47,8 @@ small { font-size: .84rem; }
 #scene { width: 100%; height: auto; display: block; image-rendering: pixelated; outline-offset: -3px; }
 .location-prompt { position: absolute; left: 50%; bottom: .6rem; transform: translateX(-50%); color: var(--ink); background: #171e17ed; border: 1px solid #ae925d; border-radius: 3px; padding: .33rem .66rem; white-space: nowrap; font-size: .86rem; pointer-events: none; }
 .stage-footer { min-height: 3.55rem; display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .45rem .85rem; }
+.room-controls { display: flex; flex-wrap: wrap; gap: .35rem; }
+.village-notice { margin: 0; padding: .42rem .85rem; border-top: 1px solid var(--border); color: var(--accent); font-size: .9rem; }
 .keyboard { display: flex; gap: .85rem; flex-wrap: wrap; font-size: .86rem; color: var(--muted); }
 kbd { font: .82rem ui-monospace, monospace; padding: .15rem .3rem; border: 1px solid #555d48; color: var(--ink); }
 .touch { display: none; gap: .25rem; flex-wrap: wrap; }

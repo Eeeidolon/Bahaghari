@@ -8,7 +8,10 @@
   const canvas = get("scene");
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  const scenery = { village: A.makeVillage(), arena: A.makeArena() };
+  const scenery = {
+    village: A.makeVillage(), arena: A.makeArena(),
+    rooms: Object.fromEntries(Object.keys(A.rooms).map(id => [id, A.makeRoom(id)]))
+  };
   const saveKey = "bahaghari.campaign.v1";
   const datuLabels = ["Olive and Rattan", "Indigo and Clay", "Rust and Sand"];
   const keys = new Set();
@@ -24,6 +27,9 @@
   let playback = null;
   let previousTime = 0;
   let lastFocus = null;
+  let villageArea = "village";
+  let assignmentNotice = null;
+  const villagersById = new Map();
 
   function load() {
     try {
@@ -52,8 +58,13 @@
       (losses === 1 ? " loss" : " losses");
   }
 
-  function rosterStatus(fighter) {
-    return M.availability(fighter) || (fighter.injury ? "Minor injury · can fight" : "Available");
+  function rosterStatus(fighter, inTreatment) {
+    const availability = M.availability(fighter);
+    if (fighter.dead || fighter.departed || fighter.assignment || !fighter.injury) return availability || "Available";
+    const minor = fighter.injury.type === "minor";
+    if (inTreatment) return minor ? "In treatment · can fight" : "In treatment";
+    if (fighter.priority || !minor) return minor ? "Waiting for a bed · can fight" : "Waiting for a bed";
+    return "Minor injury · can fight";
   }
 
   function portrait(fighter) {
@@ -65,7 +76,7 @@
     return image;
   }
 
-  function rosterCard(fighter) {
+  function rosterCard(fighter, inTreatment = false) {
     const button = document.createElement("button");
     button.className = "fighter-card" + (fighter.dead ? " fallen" : "");
     const info = document.createElement("span");
@@ -75,7 +86,7 @@
     description.textContent = M.classes[fighter.type].name + " · Level " + fighter.level;
     const status = document.createElement("small");
     status.className = "fighter-state";
-    status.textContent = rosterStatus(fighter);
+    status.textContent = rosterStatus(fighter, inTreatment);
     info.append(name, description, status);
     button.append(portrait(fighter), info);
     button.addEventListener("click", () => showFighter(fighter));
@@ -109,6 +120,11 @@
     get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
     get("reset").disabled = state.phase === "bout";
+    const inRoom = state.phase === "village" && villageArea !== "village";
+    get("map-toggle").hidden = inRoom;
+    get("room-controls").hidden = !inRoom;
+    if (inRoom) get("room-service").textContent = A.rooms[villageArea].service;
+    get("village-notice").hidden = !inRoom || !get("village-notice").textContent;
     const sceneTitle = get("scene-title");
     const detail = get("scene-detail");
     if (state.phase === "bout") {
@@ -117,9 +133,15 @@
       detail.textContent = "Day " + state.day + " · Automatic " + size + "v" + size;
       canvas.setAttribute("aria-label", "Arena. Fighters move and fight automatically.");
       get("scene-tag").textContent = "Bout";
+    } else if (inRoom) {
+      const name = A.places[villageArea].name;
+      sceneTitle.textContent = name;
+      detail.textContent = A.rooms[villageArea].service + " or follow the marked exit back to the village.";
+      canvas.setAttribute("aria-label", name + ". Move with WASD or arrow keys. Press E to talk or leave.");
+      get("scene-tag").textContent = "Settlement";
     } else {
       sceneTitle.textContent = state.settlement;
-      detail.textContent = state.phase === "village" ? "Walk the village or visit a place below." : "The day’s bout is finished.";
+      detail.textContent = state.phase === "village" ? "Approach a marked entrance and press E to go inside." : "The day’s bout is finished.";
       canvas.setAttribute("aria-label", "Village map. Move with WASD or arrow keys and interact with E.");
       get("scene-tag").textContent = "Village";
     }
@@ -129,16 +151,17 @@
       return;
     }
     const active = M.living(state);
+    const beds = new Set(M.treatmentPatients(state).map(fighter => fighter.id));
     get("roster-count").textContent = active.length + " active";
     const roster = get("roster");
-    roster.replaceChildren(...active.map(rosterCard));
+    roster.replaceChildren(...active.map(fighter => rosterCard(fighter, beds.has(fighter.id))));
     for (const [title, select] of [["Fallen", f => f.dead], ["Departed", f => f.departed]]) {
       const fighters = state.roster.filter(select);
       if (!fighters.length) continue;
       const heading = document.createElement("p");
       heading.className = "roster-group";
       heading.textContent = title;
-      roster.append(heading, ...fighters.map(rosterCard));
+      roster.append(heading, ...fighters.map(fighter => rosterCard(fighter)));
     }
   }
 
@@ -175,8 +198,8 @@
     overlay.querySelectorAll("[data-datu]").forEach(button => {
       button.addEventListener("click", () => {
         state = M.createCampaign(Number(button.dataset.datu));
-        position.x = 171;
-        position.y = 137;
+        placeDatu("village", { x: 171, y: 137 });
+        villagersById.clear();
         save();
         renderHud();
         closeDialog();
@@ -224,7 +247,19 @@
     if (!result) return;
     save();
     renderHud();
-    showPlace(place);
+    openService(place);
+  }
+
+  function confirmAssignment(applied, fighter, message, finished) {
+    if (!applied) return;
+    if (!villagersById.has(fighter.id)) {
+      villagersById.set(fighter.id, { ...villageHome(fighter.id), area: "village", route: [], role: "home" });
+    }
+    assignmentNotice = { id: fighter.id, area: villageArea, text: finished };
+    setVillageNotice(message);
+    save();
+    renderHud();
+    closeDialog();
   }
 
   function showFarm() {
@@ -247,12 +282,13 @@
 
   function showHealer() {
     const patients = M.living(state).filter(fighter => fighter.injury);
+    const active = new Set(M.treatmentPatients(state).map(fighter => fighter.id));
     const price = M.healerPrice(state);
     const details = patients.map(fighter => '<div class="infirmary-row"><strong>' + fighter.name +
       "</strong><p>" + fighter.injury.type + " injury · Care remaining: " + fighter.injury.days +
-      (fighter.assignment ? " · away" : "") + "</p>" +
+      (fighter.assignment ? " · away" : active.has(fighter.id) ? " · assigned a bed" : " · waiting for a bed") + "</p>" +
       (fighter.assignment ? "" : '<button data-priority="' + fighter.id + '">' +
-      (fighter.priority ? "Clear priority" : "Prioritize care") + "</button>") + "</div>").join("");
+      (fighter.priority && active.has(fighter.id) ? "Clear priority" : "Assign to treatment") + "</button>") + "</div>").join("");
     dialog("healer", "Healing house", "<p>" + state.healer.name + " · " + state.healer.specialty +
       "</p><p>" + state.healer.description + "</p><p>Level " + state.infirmary + " · " +
       state.infirmary + " treatment " + (state.infirmary === 1 ? "bed" : "beds") + "</p>" +
@@ -262,18 +298,29 @@
     overlay.querySelector("[data-upgrade]").addEventListener("click", () => rerender("healer", M.upgrade(state, "infirmary")));
     overlay.querySelectorAll("[data-priority]").forEach(button => button.addEventListener("click", () => {
       const fighter = findFighter(button.dataset.priority);
-      fighter.priority = !fighter.priority;
-      rerender("healer", true);
+      if (fighter.priority && active.has(fighter.id)) {
+        rerender("healer", M.setCarePriority(state, fighter, false));
+      } else {
+        confirmAssignment(M.setCarePriority(state, fighter, true), fighter,
+          fighter.name + " has been assigned a bed.", fighter.name + " is resting in the healing house.");
+      }
     }));
   }
 
   function showTraining() {
     const ready = M.living(state).filter(fighter => !M.availability(fighter) && !fighter.injury);
+    const practicing = M.living(state).filter(fighter => fighter.trained);
     dialog("train", "Training yard", "<p>Training grants 3 XP. That Mandirigma sits out today’s bout.</p>" +
+      (practicing.length ? "<p>Training roster · " + practicing.map(fighter => fighter.name).join(", ") + ".</p>" : "") +
       (ready.length ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) +
       "</select></label><div class='actions'><button data-train class='primary'>Assign training</button></div>"
       : "<p>No Mandirigmas are free to train today.</p>"));
-    overlay.querySelector("[data-train]")?.addEventListener("click", () => rerender("train", M.train(state, formFighter())));
+    overlay.querySelector("[data-train]")?.addEventListener("click", () => {
+      const fighter = formFighter();
+      if (!fighter) return;
+      confirmAssignment(M.train(state, fighter), fighter, fighter.name + " is heading to a practice post.",
+        fighter.name + " is practicing at the post.");
+    });
   }
 
   function showRequests() {
@@ -294,9 +341,18 @@
       "<p>Mandirigmas sent on requests miss every bout until they return.</p>" +
       (ready.length && jobs ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) + "</select></label>" : "") +
       (jobs || "<p>No more requests today.</p>") + recruitment);
-    overlay.querySelectorAll("[data-job]").forEach(button => button.addEventListener("click", () =>
-      rerender("requests", M.assign(state, formFighter(), Number(button.dataset.job)))));
-    overlay.querySelector("[data-recruit]")?.addEventListener("click", () => rerender("requests", M.recruit(state)));
+    overlay.querySelectorAll("[data-job]").forEach(button => button.addEventListener("click", () => {
+      const fighter = formFighter();
+      if (!fighter) return;
+      confirmAssignment(M.assign(state, fighter, Number(button.dataset.job)), fighter,
+        fighter.name + " is picking up the request from the steward.", fighter.name + " left by the trail.");
+    }));
+    overlay.querySelector("[data-recruit]")?.addEventListener("click", () => {
+      const recruit = state.offer?.fighter;
+      if (!M.recruit(state)) return;
+      villagersById.set(recruit.id, { area: "requests", x: 264, y: 92, route: [], role: null });
+      confirmAssignment(true, recruit, recruit.name + " joined your roster.", recruit.name + " is in the village.");
+    });
   }
 
   function showArena(choices = {}) {
@@ -376,15 +432,54 @@
     });
   }
 
-  function showPlace(place) {
-    if (state?.phase !== "village") return;
+  function openService(place) {
+    if (state?.phase !== "village" || villageArea !== place) return;
     const renderers = { farm: showFarm, healer: showHealer, train: showTraining, requests: showRequests, arena: showArena };
     renderers[place]?.();
+  }
+
+  function setVillageNotice(text) {
+    const notice = get("village-notice");
+    notice.textContent = text;
+    notice.hidden = !text || villageArea === "village";
+  }
+
+  function placeDatu(area, spot) {
+    villageArea = area;
+    Object.assign(position, { x: spot.x, y: spot.y, mirror: false, back: area !== "village" });
+    keys.clear();
+    nearest = null;
+    get("location-prompt").hidden = true;
+    const nav = get("map-links");
+    nav.hidden = true;
+    get("map-toggle").setAttribute("aria-expanded", "false");
+    setVillageNotice("");
+  }
+
+  function enterPlace(place) {
+    if (screen || state?.phase !== "village" || !A.rooms[place]) return;
+    if (villageArea === place) {
+      openService(place);
+      return;
+    }
+    placeDatu(place, { x: A.roomDoor.x, y: A.roomDoor.y - 18 });
+    renderHud();
+    canvas.focus({ preventScroll: true });
+  }
+
+  function leavePlace() {
+    if (screen || state?.phase !== "village" || villageArea === "village") return;
+    const place = A.places[villageArea];
+    placeDatu("village", { x: place.x, y: place.y + 7 });
+    renderHud();
+    canvas.focus({ preventScroll: true });
   }
 
   function nextDay() {
     playback = null;
     if (!M.advance(state)) return;
+    placeDatu("village", { x: 171, y: 137 });
+    assignmentNotice = null;
     save();
     renderHud();
     if (state.phase === "summary") showSummary();
@@ -409,8 +504,8 @@
       "<div class='actions'><button class='primary' data-continue>" + (won ? "Face another rival" : "Relocate") + "</button></div>", false);
     overlay.querySelector("[data-continue]").addEventListener("click", () => {
       if (!M.nextRivalry(state)) return;
-      position.x = 171;
-      position.y = 137;
+      placeDatu("village", { x: 171, y: 137 });
+      villagersById.clear();
       save();
       renderHud();
       closeDialog();
@@ -588,20 +683,124 @@
     get("debrief-next")?.addEventListener("click", nextDay);
   }
 
-  function villagers(now) {
+  function villageHome(id) {
+    const homes = [[150, 112], [192, 145], [259, 193], [190, 101], [149, 196], [266, 126],
+      [106, 194], [88, 111], [275, 102], [287, 168], [202, 209], [173, 178]];
+    const [x, y] = homes[id % homes.length];
+    return { x, y };
+  }
+
+  function routeVillager(actor, goal) {
+    let area = actor.area ?? "village";
+    let point = actor.area ? { x: actor.x, y: actor.y } : A.places.requests;
+    const route = actor.area ? [] : [{ ...point, area }];
+    function walkTo(destination) {
+      A.walkRoute(area, point, destination).forEach(spot => route.push({ ...spot, area }));
+      point = destination;
+    }
+    function crossInto(nextArea, doorway) {
+      area = nextArea;
+      point = doorway;
+      route.push({ x: point.x, y: point.y, area });
+    }
+    if (area !== goal.area) {
+      if (area !== "village") {
+        walkTo(A.roomDoor);
+        crossInto("village", A.places[area]);
+      }
+      if (goal.area !== "village") {
+        walkTo(A.places[goal.area]);
+        crossInto(goal.area, A.roomDoor);
+      }
+    }
+    if (goal.role === "away") walkTo(A.dispatchDesk);
+    walkTo(goal);
+    actor.route = route;
+    actor.role = goal.role;
+    actor.slot = goal.slot;
+  }
+
+  function advanceVillager(actor, dt) {
+    let remaining = dt * .12;
+    while (actor.route.length) {
+      const next = actor.route[0];
+      const dx = next.x - actor.x;
+      const dy = next.y - actor.y;
+      const distance = Math.hypot(dx, dy);
+      if (next.area !== actor.area || distance <= remaining) {
+        if (next.area === actor.area) remaining -= distance;
+        Object.assign(actor, actor.route.shift());
+        continue;
+      }
+      actor.x += dx / distance * remaining;
+      actor.y += dy / distance * remaining;
+      if (Math.abs(dx) > .25) actor.mirror = dx < 0;
+      actor.back = Math.abs(dy) > Math.abs(dx) && dy < 0;
+      break;
+    }
+    if (!actor.route.length && actor.role === "away") actor.area = null;
+  }
+
+  function villagers(now, dt) {
     if (!state) return [];
-    const inCare = new Set(M.treatmentPatients(state).map(fighter => fighter.id));
-    return M.living(state).filter(fighter => !fighter.assignment && fighter.injury?.type !== "serious" &&
-      !inCare.has(fighter.id)).map(fighter => {
-      const trainer = fighter.trained;
-      const phase = now / 1400 + fighter.id * 1.25;
-      const home = [[150, 112], [192, 145], [259, 193], [190, 101], [149, 196], [266, 126]][fighter.id % 6];
-      return {
-        fighter, x: trainer ? 143 + Math.sin(phase) * 4 : home[0] + Math.cos(phase * .85) * 10,
-        y: trainer ? 153 : home[1] + Math.sin(phase) * 4, mirror: Math.sin(phase * .85) > 0,
-        step: Math.sin(now / 110 + fighter.id) > 0 ? 1 : -1
-      };
-    });
+    const living = M.living(state);
+    const activeIds = new Set(living.map(fighter => fighter.id));
+    for (const id of villagersById.keys()) {
+      if (!activeIds.has(id)) villagersById.delete(id);
+    }
+    const beds = new Map(M.treatmentPatients(state).map((fighter, index) => [fighter.id, index]));
+    let trainer = 0;
+    let waiting = 0;
+    const visible = [];
+    for (const fighter of living) {
+      const home = villageHome(fighter.id);
+      let goal = { ...home, role: "home", area: "village" };
+      if (fighter.assignment) {
+        goal = { ...A.dispatchExit, role: "away", area: "requests" };
+      } else if (fighter.trained) {
+        goal = { ...A.taskSpot("train", trainer), role: "train", area: "train", slot: trainer++ };
+      } else if (beds.has(fighter.id)) {
+        const slot = beds.get(fighter.id);
+        goal = { ...A.taskSpot("care", slot), role: "care", area: "healer", slot };
+      } else if (fighter.injury?.type === "serious" || fighter.priority && fighter.injury) {
+        goal = { ...A.taskSpot("waiting", waiting), role: "waiting", area: "healer", slot: waiting++ };
+      }
+      let actor = villagersById.get(fighter.id);
+      if (!actor) {
+        actor = { ...goal, area: goal.role === "away" ? null : goal.area, route: [] };
+        villagersById.set(fighter.id, actor);
+      } else if (actor.role !== goal.role || actor.slot !== goal.slot) {
+        routeVillager(actor, goal);
+      }
+      if (actor.route.length) advanceVillager(actor, dt);
+      const moving = actor.route.length > 0;
+      if (!moving && assignmentNotice?.id === fighter.id) {
+        if (assignmentNotice.area === villageArea) setVillageNotice(assignmentNotice.text);
+        assignmentNotice = null;
+      }
+      if (actor.area !== villageArea) continue;
+      let step = moving ? (Math.sin(now / 95 + fighter.id) > 0 ? 1 : -1) : 0;
+      if (!moving && actor.role === "home") {
+        const phase = now / 1500 + fighter.id * 1.25;
+        const x = home.x + Math.cos(phase) * 8;
+        const y = home.y + Math.sin(phase) * 4;
+        if (A.areaWalkable("village", x, y)) {
+          actor.x = x;
+          actor.y = y;
+          actor.mirror = Math.sin(phase) > 0;
+        }
+        step = Math.sin(now / 120 + fighter.id) > 0 ? 1 : -1;
+      }
+      const drill = !moving && actor.role === "train";
+      const striking = drill && Math.sin(now / 170 + fighter.id * .66) > .27;
+      visible.push({
+        x: actor.x + (striking ? 1 : 0), y: actor.y, fighter, step,
+        mirror: drill || actor.role === "care" ? false : actor.mirror,
+        back: !drill && actor.role !== "care" && actor.back, resting: !moving && actor.role === "care",
+        drill: striking, pose: striking ? { lean: .16, crouch: .05 } : null
+      });
+    }
+    return visible;
   }
 
   function drawVillage(now, dt) {
@@ -612,14 +811,25 @@
     if (xMove) {
       position.mirror = xMove < 0;
       position.back = false;
-      if (A.walkable(position.x + xMove * speed, position.y)) position.x += xMove * speed;
+      if (A.areaWalkable(villageArea, position.x + xMove * speed, position.y)) position.x += xMove * speed;
     }
     if (yMove) {
       if (!xMove) position.back = yMove < 0;
-      if (A.walkable(position.x, position.y + yMove * speed)) position.y += yMove * speed;
+      if (A.areaWalkable(villageArea, position.x, position.y + yMove * speed)) position.y += yMove * speed;
     }
-    ctx.drawImage(scenery.village, 0, 0);
-    const characters = villagers(now);
+    const room = A.rooms[villageArea];
+    ctx.drawImage(room ? scenery.rooms[villageArea] : scenery.village, 0, 0);
+    if (room && state) A.roomFixtures(ctx, villageArea, state);
+    const characters = villagers(now, dt);
+    if (room) {
+      const index = Object.keys(A.rooms).indexOf(villageArea);
+      characters.push({ ...room.guide, service: true, fighter: { look: {
+        hair: (index + 3) % 8, cloth: (index + 3) % 6, skin: (index + 1) % 5, face: index % 4, detail: 3
+      } } });
+      if (villageArea === "requests" && state?.offer) {
+        characters.push({ x: 264, y: 92, service: true, fighter: state.offer.fighter });
+      }
+    }
     if (state) {
       const look = A.datuLooks[state.datu];
       characters.push({ ...position, fighter: { look }, datu: true,
@@ -630,14 +840,17 @@
       A.sprite(ctx, character.x, character.y, character.fighter.look, character);
       if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 31, 4, 2);
     });
-    const sites = Object.entries(A.places).map(([id, place]) => ({ id, ...place }));
-    const people = characters.filter(character => !character.datu)
+    const sites = room ? [
+      { ...room.guide, action: "service", name: room.service },
+      { ...A.roomDoor, action: "exit", name: "Return to village" }
+    ] : Object.entries(A.places).map(([id, place]) => ({ id, ...place, action: "enter", name: "Enter " + place.name.toLowerCase() }));
+    const people = characters.filter(character => !character.datu && !character.service)
       .map(character => ({ ...character, name: character.fighter.name }));
     let distance = 20;
     nearest = null;
     if (canMove) for (const candidate of [...sites, ...people]) {
       const gap = Math.hypot(position.x - candidate.x, position.y - candidate.y);
-      if (gap >= distance) continue;
+      if (gap >= distance || (!candidate.action && nearest?.action)) continue;
       nearest = candidate;
       distance = gap;
     }
@@ -838,13 +1051,16 @@
 
   function interact() {
     if (!nearest || screen) return;
-    if (nearest.fighter) showFighter(nearest.fighter);
-    else showPlace(nearest.id);
+    if (nearest.action === "enter") enterPlace(nearest.id);
+    else if (nearest.action === "exit") leavePlace();
+    else if (nearest.action === "service") openService(villageArea);
+    else if (nearest.fighter) showFighter(nearest.fighter);
   }
 
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && screen && state?.phase === "village") {
-      closeDialog();
+    if (event.key === "Escape" && state?.phase === "village") {
+      if (screen) closeDialog();
+      else leavePlace();
       return;
     }
     if (screen || !state || state.phase !== "village" || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -871,7 +1087,11 @@
     }
   });
   get("touch-interact").addEventListener("click", interact);
-  get("prepare").addEventListener("click", () => showPlace("arena"));
+  get("prepare").addEventListener("click", () => enterPlace("arena"));
+  get("room-service").addEventListener("click", () => {
+    if (!screen) openService(villageArea);
+  });
+  get("leave-room").addEventListener("click", leavePlace);
   get("last-bout").addEventListener("click", () => {
     if (state?.phase === "village" && state.lastBout) showDebrief(state.lastBout);
   });
@@ -880,7 +1100,7 @@
     nav.hidden = !nav.hidden;
     get("map-toggle").setAttribute("aria-expanded", String(!nav.hidden));
   });
-  document.querySelectorAll("[data-place]").forEach(button => button.addEventListener("click", () => showPlace(button.dataset.place)));
+  document.querySelectorAll("[data-place]").forEach(button => button.addEventListener("click", () => enterPlace(button.dataset.place)));
   get("reset").addEventListener("click", () => {
     if (!window.confirm("Start a new campaign and replace this browser’s save?")) return;
     playback = null;
@@ -890,7 +1110,12 @@
       // A blocked save cannot be removed from this page.
     }
     state = null;
+    placeDatu("village", { x: 171, y: 137 });
+    villagersById.clear();
+    assignmentNotice = null;
     get("resources").hidden = true;
+    get("map-toggle").hidden = false;
+    get("room-controls").hidden = true;
     get("reset").hidden = true;
     get("prepare").disabled = true;
     get("last-bout").hidden = true;
