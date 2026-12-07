@@ -3,30 +3,24 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
+const sourceArt = require("./figure-source.json");
+for (const variants of Object.values(sourceArt)) {
+  for (const figure of Object.values(variants)) figure.pixels = zlib.gunzipSync(Buffer.from(figure.rgba, "base64"));
+}
 
-const CELL = 80;
+const DENSITY = 2;
+const CELL = 80 * DENSITY;
 const COLUMNS = 8;
-const PIVOT = [30, 59];
+const PIVOT = [60, 118];
 const ink = "#201b1b";
 const steel = ["#555d5b", "#a9b3a8", "#eee2bc"];
 const wood = ["#543724", "#89603e", "#bd8c53"];
 const trim = ["#927044", "#c89d60", "#efce8b"];
-const hair = ["#201b1b", "#342a27", "#4d3932", "#684b3c"];
 const skins = {
   copper: ["#71412f", "#a55e3d", "#cc8857", "#eab37d"],
   deep: ["#532d22", "#81462d", "#a76342", "#cb8b5e"],
   warm: ["#81513b", "#b2714b", "#d69967", "#efbc87"],
   brown: ["#663925", "#945337", "#be7950", "#e6a774"]
-};
-const palettes = {
-  olive: ["#303524", "#4c552e", "#697344", "#a0a266"],
-  clay: ["#492924", "#71382f", "#9c5140", "#c17a5a"],
-  indigo: ["#2e3044", "#434b65", "#616d89", "#8a97aa"],
-  moss: ["#313929", "#48573a", "#65784b", "#93a368"],
-  russet: ["#4b2e23", "#743927", "#a35239", "#c57651"],
-  slate: ["#303a48", "#485768", "#64758a", "#94a2ad"],
-  sand: ["#634d37", "#9b784b", "#c9a572", "#ead09a"],
-  teal: ["#253a39", "#365653", "#50776e", "#78a394"]
 };
 const classes = {
   shield: { label: "Shield Fighter", skill: "Hold the Line", looks: [
@@ -216,133 +210,6 @@ function painter(pixel) {
   return { pixel, rect, poly, line, oval };
 }
 
-function drawHead(p, look, skin, side, back) {
-  const { rect, poly, oval, line } = p;
-  if (look.hair === "tie") {
-    oval(ink, -7, -40, 5, 6);
-    oval(hair[2], -8, -40, 3, 5);
-    rect(trim[2], -6, -43, 2, 3);
-  }
-  if (["braid", "double", "bob"].includes(look.hair)) {
-    poly(ink, [[-9,-38],[-5,-40],[6,-39],[8,-30],[6,-24],[-8,-24],[-10,-31]]);
-    poly(hair[1], [[-8,-36],[6,-37],[7,-30],[5,-25],[-7,-25]]);
-  }
-  poly(ink, [[-8,-39],[-4,-43],[5,-43],[9,-39],[8,-32],[6,-29],[-4,-29],[-8,-32]]);
-  poly(skin[0], [[-7,-38],[-3,-41],[5,-41],[8,-38],[7,-33],[5,-30],[-3,-30],[-7,-33]]);
-  if (!back) {
-    poly(skin[2], [[-5,-38],[-2,-40],[5,-40],[8,-37],[7,-34],[5,-31],[-3,-32]]);
-    rect(skin[3], 3, -38, 3, 2);
-    rect(skin[1], side ? 5 : 1, -34, 2, 1);
-    rect(skin[0], side ? 4 : 0, -32, 2, 1);
-    rect("#f2ddae", side ? 4 : -3, -36, 3, 2);
-    rect(ink, side ? 5 : -2, -36, 2, 2);
-    if (!side) {
-      rect("#f2ddae", 3, -36, 3, 2);
-      rect(ink, 4, -36, 2, 2);
-    }
-    rect(skin[1], -8, -36, 2, 3);
-    if (["braid", "double", "bob"].includes(look.hair)) rect(trim[2], -7, -33, 1, 2);
-  } else {
-    poly(hair[2], [[-7,-38],[-4,-42],[5,-42],[8,-38],[7,-33],[4,-31],[-5,-32]]);
-    rect(skin[0], -3, -31, 6, 2);
-  }
-  const cap = [[-9,-38],[-8,-42],[-4,-45],[3,-45],[8,-43],[9,-39],[7,-37],[3,-39],[-3,-38],[-7,-35]];
-  poly(ink, cap);
-  poly(hair[2], [[-8,-39],[-6,-42],[-3,-44],[3,-44],[7,-42],[8,-40],[4,-40],[-1,-39],[-7,-37]]);
-  line(hair[3], -5, -42, 2, -44);
-  if (["twists", "cropped", "curls"].includes(look.hair)) {
-    const height = look.hair === "cropped" ? 1 : 2;
-    for (const [x, y] of [[-7,-43],[-5,-45],[-2,-45],[1,-46],[4,-44],[6,-43]]) {
-      rect(ink, x, y, 3, height + 1);
-      rect(hair[2], x + 1, y, 2, height);
-    }
-    if (look.hair === "twists") {
-      rect(hair[2], -8, -41, 2, 5);
-      rect(hair[3], -3, -44, 2, 2);
-    }
-  }
-  if (["swept", "bob"].includes(look.hair)) {
-    poly(hair[2], [[-8,-42],[-1,-44],[7,-42],[8,-39],[6,-37],[4,-38],[-4,-36],[-8,-34]]);
-    line(hair[3], -6, -40, 3, -43);
-    if (look.hair === "bob") poly(hair[2], [[-8,-41],[-4,-42],[-4,-36],[-6,-31],[-9,-30]]);
-  }
-  if (["braid", "double"].includes(look.hair)) {
-    const trails = look.hair === "double" ? [-6, 6] : [-8];
-    for (const x of trails) {
-      line(ink, x, -34, x - 1, -22, 4);
-      line(hair[2], x, -33, x - 1, -24, 2);
-      for (let y = -33; y <= -25; y += 3) rect(hair[3], x - 1, y, 2, 1);
-      rect(trim[1], x - 2, -24, 3, 1);
-      rect(hair[1], x - 2, -23, 2, 2);
-    }
-  }
-}
-
-function drawBody(p, look, pose, side, back) {
-  const { rect, poly, line } = p;
-  const baseCloth = palettes[look.cloth];
-  const cloth = pose.flash ? [baseCloth[1],baseCloth[2],baseCloth[3],trim[2]] : baseCloth;
-  const sash = palettes[look.sash];
-  const skin = skins[look.skin];
-  const front = pose.front ?? 2;
-  const rear = pose.rear ?? -2;
-  const forward = side ? 1 : .33;
-  const leg = (x, strideX, rise, near) => {
-    const foot = Math.round(x + strideX * forward);
-    const ground = 1 - rise;
-    line(ink, x, -16, foot, ground - 3, 7);
-    line(near ? "#534030" : "#49382d", x, -15, foot, ground - 7, 5);
-    line(near ? skin[2] : skin[1], foot, ground - 7, foot, ground - 3, 4);
-    rect(ink, foot - 3, ground - 4, 7, 4);
-    rect(near ? skin[2] : skin[1], foot - 2, ground - 3, 5, 2);
-    rect("#684a32", foot - 1, ground - 4, 2, 3);
-    rect(trim[0], foot + 1, ground - 2, 2, 1);
-  };
-  leg(-4, rear, pose.rearRise ?? 0, false);
-  leg(4, front, pose.frontRise ?? 0, true);
-  const shoulder = pose.lean ?? 0;
-  const arm = (x, startY, handX, handY, near) => {
-    const bendX = (x + handX) / 2 + (near ? 1 : -1);
-    const bendY = Math.max(startY + 3, (startY + handY) / 2);
-    line(ink, x, startY, bendX, bendY, 6);
-    line(ink, bendX, bendY, handX, handY, 5);
-    line(near ? skin[2] : skin[1], x, startY, bendX, bendY, 4);
-    line(near ? skin[2] : skin[1], bendX, bendY, handX, handY, 3);
-    rect(trim[1], handX - 1, handY - 2, 2, 2);
-    rect(near ? skin[3] : skin[2], handX, handY, 2, 2);
-  };
-  const far = pose.off === undefined ? [-9 - rear * .4, -17 + (pose.rearRise ?? 0)] : [-10, -19];
-  arm(-6 + shoulder, -27, ...far, false);
-  poly(ink, [[-8+shoulder,-30],[5+shoulder,-30],[9+shoulder,-26],[8,-19],[10,-13],[3,-11],[-8,-12],[-10,-18]]);
-  poly(cloth[0], [[-7+shoulder,-29],[5+shoulder,-29],[8+shoulder,-26],[7,-19],[9,-14],[2,-12],[-7,-13],[-9,-18]]);
-  poly(cloth[1], [[-6+shoulder,-29],[4+shoulder,-29],[7+shoulder,-25],[6,-19],[7,-15],[0,-13],[-6,-15]]);
-  if (look.outfit === "vest" || look.outfit === "tunic") {
-    if (!back) poly(look.outfit === "vest" ? skin[2] : cloth[0], [[-4+shoulder,-29],[5+shoulder,-29],[3,-20],[1,-18]]);
-    line(trim[1], -4+shoulder, -28, 1, -19);
-    line(trim[2], 5+shoulder, -27, 2, -19);
-    if (look.outfit === "tunic") {
-      line(cloth[2], -8+shoulder, -27, -6, -23, 3);
-      line(cloth[2], 7+shoulder, -27, 8, -24, 3);
-    }
-  } else {
-    const broad = look.outfit === "mantle";
-    poly(cloth[2], [[-8+shoulder,-28],[4+shoulder,-30],[8+shoulder,-26],[broad ? 6 : 0,-22],[-6,-19],[-9,-22]]);
-    line(cloth[3], -7+shoulder, -27, 5+shoulder, -29);
-    line(trim[2], -7, -21, 6+shoulder, -26);
-    for (let i = 0; i < 4; i++) rect(trim[1], -6 + i * 3, -22 - i, 1, 2);
-  }
-  line(trim[0], -7, -18, 7, -18, 3);
-  rect(trim[2], 1, -20, 3, 3);
-  poly(sash[0], [[1,-17],[5,-17],[6,-10],[3,-7],[1,-9]]);
-  line(sash[2], 3, -16, 4, -9);
-  rect(sash[3], 3, -10, 3, 1);
-  const hand = [pose.gx ?? 7 + front * .45, pose.gy ?? -17 + (pose.frontRise ?? 0)];
-  arm(6 + shoulder, -26, ...hand, true);
-  const face = painter((x, y, color) => p.pixel(x + shoulder, y, color));
-  drawHead(face, look, skin, side, back);
-  return { hand, far };
-}
-
 function weapon(p, grip, degrees, kind) {
   const angle = degrees * Math.PI / 180;
   const point = (forward, across) => [grip[0] + forward * Math.cos(angle) - across * Math.sin(angle),
@@ -356,8 +223,15 @@ function weapon(p, grip, degrees, kind) {
     shape(ink, [[17,-2],[22,-4],[29,0],[23,4],[18,3]]);
     shape(steel[1], [[18,-1],[22,-3],[28,0],[22,3],[19,2]]);
     shape(steel[2], [[19,-1],[22,-3],[28,0],[21,1]]);
+  } else if (kind === "short") {
+    shape(ink, [[-5,-2],[2,-2],[4,-3],[9,-3],[15,-7],[14,-2],[12,2],[8,4],[3,3],[-5,2]]);
+    line(wood[1], -4, 2, 2);
+    shape(steel[0], [[3,-2],[8,-2],[14,-5],[13,-2],[11,1],[8,3],[3,2]]);
+    shape(steel[1], [[4,-1],[8,0],[13,-4],[12,0],[9,2],[4,2]]);
+    shape(steel[2], [[4,1],[8,1],[12,-1],[10,2],[7,3],[4,2]]);
+    shape(trim[1], [[1,-2],[3,-2],[3,3],[1,3]]);
   } else {
-    const length = kind === "blade" ? 18 : kind === "short" ? 12 : 9;
+    const length = kind === "blade" ? 18 : 9;
     const breadth = kind === "blade" ? 4 : 2.5;
     shape(ink, [[-5,-2],[3,-2],[5,-breadth],[length-3,-breadth],[length,0],
       [length-4,breadth+1],[5,breadth+1],[3,3],[-4,2]]);
@@ -370,18 +244,8 @@ function weapon(p, grip, degrees, kind) {
 
 function equipment(p, type, pose, hand, far, look) {
   if (type === "shield") {
-    const defense = pose.shield ?? 0;
-    const sx = 12 + defense * .65;
-    const sy = -17 - defense * 1.05;
-    p.oval(ink, sx, sy, 8, 10);
-    p.oval(wood[0], sx, sy, 7, 9);
-    p.oval(look.outfit === "wrap" ? trim[0] : wood[1], sx, sy, 6, 8);
-    for (let y = -6; y <= 6; y++) for (let x = -4; x <= 4; x++) {
-      if ((x / 5) ** 2 + (y / 7) ** 2 < 1 && (x - y + 18) % 4 < 2) p.pixel(sx + x, sy + y, trim[1]);
-    }
-    p.oval(trim[2], sx + 1, sy - 1, 2, 2);
-    p.pixel(sx + 1, sy - 2, "#fff0b5");
-    weapon(p, hand, pose.angle, "short");
+    const carried = pose.gx === undefined || (pose.gx <= 8 && pose.angle === idle.angle);
+    weapon(p, hand, carried ? 150 : pose.angle, "short");
   } else {
     if (type === "skirmisher") weapon(p, far, pose.off ?? 57, "knife");
     weapon(p, hand, pose.angle, type === "skirmisher" ? "knife" : type);
@@ -443,43 +307,114 @@ function poseFor(type, clip, frame) {
   return { angle: type === "spear" ? -36 : idle.angle, ...pose };
 }
 
+function plotShield(image, look, pose) {
+  const source = sourceArt.armed[look.name];
+  const [pivotX, pivotY] = PIVOT;
+  const guard = pose.shield ?? 0;
+  const centerX = source.width - 17;
+  const centerY = look.hair === "twists" ? 52 : 51;
+  for (let y = -23; y <= 23; y++) {
+    for (let x = -17; x <= 17; x++) {
+      if (centerX + x >= source.width || (x / 17) ** 2 + (y / 23) ** 2 > 1) continue;
+      const from = ((centerY + y) * source.width + centerX + x) * 4;
+      if (!source.pixels[from + 3]) continue;
+      const targetX = pivotX + centerX - source.anchor + x + (pose.shift ?? 0) * DENSITY + guard;
+      const targetY = pivotY - source.height + centerY + y - guard * 2 + (pose.bob ?? 0) * DENSITY;
+      source.pixels.copy(image.rgba, (Math.round(targetY) * CELL + Math.round(targetX)) * 4, from, from + 4);
+    }
+  }
+}
+
+function gripFor(type, pose, right) {
+  const moveX = (pose.gx ?? 8) - 8;
+  const moveY = (pose.gy ?? -19) + 19;
+  if (type === "shield") return right ? [15, -19] : [-15 + moveX * .65, -19 + moveY * .5];
+  return right ? [14 + moveX * .75, -19 + moveY * .65] : [-15, -19 + (pose.off ?? 0) * .025];
+}
+
+function plotFigure(image, source, pose, clip, type) {
+  const [pivotX, pivotY] = PIVOT;
+  const battle = clip.mode === "battle";
+  const idlePose = clip.id === "battle-idle";
+  const side = battle || clip.direction === "east" || clip.direction === "west";
+  const mirror = clip.direction === "west" ? -1 : 1;
+  const shift = pose.shift ?? 0;
+  const roll = pose.roll ?? 0;
+  const lean = (pose.lean ?? 0) * .7;
+  const tuck = roll ? .84 : 1;
+  const centerY = pivotY - 31;
+  const bodyX = pivotX + shift * DENSITY;
+  const bodyY = centerY + (pose.bob ?? 0) * DENSITY;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  for (let y = 3; y < CELL - 3; y++) {
+    for (let x = 3; x < CELL - 3; x++) {
+      const dx = (x - pivotX) * mirror - (bodyX - pivotX);
+      const dy = y - bodyY;
+      let sx = (dx * cos + dy * sin) / tuck;
+      let sy = (-dx * sin + dy * cos) / tuck + centerY - pivotY;
+      const height = -sy / source.height;
+      sx -= lean * height * DENSITY;
+      if (!idlePose) {
+        const right = sx > 0;
+        const leg = Math.max(0, 1 - height * 3.2);
+        const arm = Math.min(1, Math.max(0, (Math.abs(sx) - 14) / 12)) *
+          Math.max(0, 1 - Math.abs(height - .39) * 5);
+        if (battle) {
+          const [handX, handY] = gripFor(type, pose, right);
+          sx -= arm * (handX - (right ? type === "shield" ? 15 : 14 : -15)) * DENSITY;
+          sy -= arm * (handY + 19) * DENSITY;
+          sx -= leg * (right ? Math.max(shift, 0) : -Math.abs(shift) * .7);
+        } else {
+          const step = right ? pose.front : pose.rear;
+          const lift = right ? pose.frontRise : pose.rearRise;
+          sx -= (leg * (side ? 1.55 : .6) - arm * .8) * step;
+          sy += leg * (lift * 1.5 + (side ? 0 : step * .6));
+          if (!side) sx *= clip.direction === "south" ? 1.09 : 1.04;
+        }
+      }
+      const sampleX = Math.round(sx + source.anchor);
+      const sampleY = Math.round(sy + source.height - 1);
+      if (sampleX < 0 || sampleX >= source.width || sampleY < 0 || sampleY >= source.height) continue;
+      const from = (sampleY * source.width + sampleX) * 4;
+      if (source.pixels[from + 3]) {
+        source.pixels.copy(image.rgba, (y * CELL + x) * 4, from, from + 4);
+      }
+    }
+  }
+}
+
 function sprite(type, look, clip, frame) {
   const pose = { angle: idle.angle, ...poseFor(type, clip, frame) };
   const image = bitmap(CELL, CELL);
   const [ax,ay] = PIVOT;
-  const shift = pose.roll ? Math.max(-3, pose.shift ?? 0) : pose.shift ?? 0;
-  const west = clip.direction === "west";
-  const side = west || clip.direction === "east" || clip.mode === "battle";
-  const back = clip.direction === "north";
-  if (clip.mode === "battle") {
-    pose.front = pose.brace ? 5 : 2 + Math.max(0, shift) * .55;
-    pose.rear = pose.brace ? -5 : -2 - Math.abs(shift) * .3;
-  }
-  const p = painter((x,y,color) => image.pixel(ax + (west ? -x : x), ay + y, color));
-  p.oval("#251e1d55", shift, 2, 11, 2);
-  const body = bitmap(CELL, CELL);
-  const bodyArt = painter((x,y,color) => body.pixel(ax+x, ay+y, color));
-  const grips = drawBody(bodyArt, look, pose, side, back);
-  if (clip.mode === "battle") equipment(bodyArt, type, pose, grips.hand, grips.far, look);
-  const roll = pose.roll ?? 0;
-  const centerY = ay - 17;
-  const cosine = Math.cos(roll), sine = Math.sin(roll);
-  const tuck = roll ? .84 : 1;
-  for (let y = 0; y < CELL; y++) {
-    for (let x = 0; x < CELL; x++) {
-      const dx = x - ax - shift;
-      const dy = y - centerY - (pose.bob ?? 0);
-      const sx = Math.round(ax + (dx * cosine + dy * sine) / tuck);
-      const sy = Math.round(centerY + (-dx * sine + dy * cosine) / tuck);
-      if (sx < 0 || sx >= CELL || sy < 0 || sy >= CELL) continue;
-      const from = (sy * CELL + sx) * 4;
-      if (!body.rgba[from+3]) continue;
-      const tx = west ? 2 * ax - x : x;
-      if (tx < 0 || tx >= CELL) throw Error("Mirrored body exceeds its cell");
-      body.rgba.copy(image.rgba, (y * CELL + tx) * 4, from, from + 4);
+  if (pose.roll) pose.shift = Math.max(-3, pose.shift ?? 0);
+  const inkAt = (x, y, color) => {
+    for (let dy = 0; dy < DENSITY; dy++) for (let dx = 0; dx < DENSITY; dx++) {
+      image.pixel(x + dx, y + dy, color);
     }
+  };
+  const g = painter((x, y, color) => inkAt(ax + x * DENSITY, ay + y * DENSITY, color));
+  g.oval("#251e1d55", pose.shift ?? 0, 2, 13, 2);
+  const mode = clip.id === "battle-idle" ? "armed" : clip.direction === "north" ? "rear" : "unarmed";
+  plotFigure(image, sourceArt[mode][look.name], pose, clip, type);
+  if (clip.mode === "battle" && mode !== "armed") {
+    if (type === "shield") plotShield(image, look, pose);
+    const roll = pose.roll ?? 0;
+    const cos = Math.cos(roll);
+    const sin = Math.sin(roll);
+    const tuck = roll ? .84 : 1;
+    const held = painter((x, y, color) => {
+      const px = (x * cos - (y + 15.5) * sin) * tuck + (pose.shift ?? 0);
+      const py = (x * sin + (y + 15.5) * cos) * tuck - 15.5 + (pose.bob ?? 0);
+      const ix = Math.round(ax + px * DENSITY);
+      const iy = Math.round(ay + py * DENSITY);
+      if (ix >= 3 && iy >= 3 && ix < CELL-4 && iy < CELL-4) inkAt(ix, iy, color);
+    });
+    const hand = gripFor(type, pose, type !== "shield");
+    equipment(held, type, pose, hand, gripFor(type, pose, false), look);
+    effect(g, clip.id, type, pose.fx);
   }
-  if (clip.mode === "battle") effect(p, clip.id, type, pose.fx);
   return image;
 }
 
@@ -520,12 +455,12 @@ function copy(from, to, x, y, scale = 1) {
   }
 }
 
-const atlas = { cell: {width:CELL,height:CELL}, pivot: {x:PIVOT[0],y:PIVOT[1]},
+const atlas = { cell: {width:CELL,height:CELL}, pivot: {x:PIVOT[0],y:PIVOT[1]}, pixelDensity: DENSITY,
   columns: COLUMNS, battleFacing: "east", battleMirror: "mirror around pivot.x for west-facing combat",
   rowsPerLook: clips.length, classes: {} };
-const overview = bitmap(1024, 512);
+const overview = bitmap(1280, 640);
 const overviewArt = painter(overview.pixel);
-overviewArt.rect("#20251f", 0, 0, 1024, 512);
+overviewArt.rect("#20251f", 0, 0, overview.width, overview.height);
 for (const [column, [type, definition]] of Object.entries(classes).entries()) {
   const sheet = bitmap(CELL * COLUMNS, CELL * clips.length * definition.looks.length);
   const file = type + ".png";
@@ -543,10 +478,10 @@ for (const [column, [type, definition]] of Object.entries(classes).entries()) {
         const x = frame * CELL, y = row * CELL;
         copy(image,sheet,x,y);
         frameList.push({ x,y,durationMs });
-        if (clip.id === "skill" && frame === clip.impacts[type]) {
-          const left=column*256, top=lookIndex*256;
-          overviewArt.rect(lookIndex ? "#33342b" : "#30372c",left+8,top+8,240,240);
-          copy(image,overview,left+8,top+8,3);
+        if (clip.id === "battle-idle" && frame === 0) {
+          const left=column*320, top=lookIndex*320;
+          overviewArt.rect(lookIndex ? "#33342b" : "#30372c",left+4,top+4,312,312);
+          copy(image,overview,left,top,2);
         }
       }
       group.clips[clip.id] = { label: clip.label, mode: clip.mode, direction: clip.direction ?? "east",

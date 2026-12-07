@@ -7,6 +7,7 @@
   const overlay = get("overlay");
   const canvas = get("scene");
   const ctx = canvas.getContext("2d");
+  ctx.scale(canvas.width / 384, canvas.height / 256);
   ctx.imageSmoothingEnabled = false;
   const scenery = {
     village: A.makeVillage(), arena: A.makeArena(),
@@ -1108,7 +1109,7 @@
       const figure = figures[index];
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
-        fighter, artScale: large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .82 : 1),
+        fighter, artScale: large ? (teamSize > 6 ? .46 : .58) : (teamSize === 2 ? .86 : 1.12),
         time: elapsed + index * 110, still: reducedMotion || playback.finished,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0

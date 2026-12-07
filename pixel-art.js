@@ -6,7 +6,7 @@
   const atlas = root.BahaghariSpriteAtlas;
   const sheets = Object.fromEntries(Object.entries(atlas?.classes ?? {}).map(([type, definition]) => {
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=11";
+    image.src = "art/sprites/mandirigmas/" + definition.file + "?v=12";
     return [type, image];
   }));
   const places = {
@@ -493,9 +493,10 @@
     }
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
+    const density = atlas.pixelDensity ?? 1;
     ctx.drawImage(sheets[fighter.type], frame.x, frame.y, width, height,
-      -Math.round(pivot.x * scale), -Math.round(pivot.y * scale),
-      Math.round(width * scale), Math.round(height * scale));
+      -pivot.x * scale / density, -pivot.y * scale / density,
+      width * scale / density, height * scale / density);
     ctx.restore();
     return true;
   }
@@ -704,13 +705,15 @@
     if (look.detail === 1) box("#dfb977", 13, 29, 2, 3);
     if (look.detail === 3) box("#dfb977", 22, 40, 7, 2);
     const image = sheets[fighter.type];
-    const frame = spriteClip(fighter, "walk-south")?.frames[0];
+    const frame = spriteClip(fighter, "walk-east")?.frames[0];
     if (!image || !frame) return;
     function paintPortrait() {
       ctx.clearRect(0, 0, 48, 48);
       ellipse(ctx, "#3d4734", 24, 25, 21, 22);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, frame.x + 12, frame.y + 9, 36, 36, 0, 0, 48, 48);
+      const density = atlas.pixelDensity ?? 1;
+      ctx.drawImage(image, frame.x + 12 * density, frame.y + 9 * density,
+        36 * density, 36 * density, 0, 0, 48, 48);
     }
     if (sheetReady(fighter)) paintPortrait();
     else if (!image.complete) image.addEventListener("load", paintPortrait, { once: true });
