@@ -76,11 +76,21 @@
     startDay(state, rng);
   }
 
-  function startDay(state, rng) {
+  function createOpponent(state, rng) {
     const enemy = createFighter(state, rng);
     enemy.level = Math.min(4, state.rivalry + Math.floor(rng() * 2));
     enemy.stance = pick(Object.keys(stances), rng);
-    state.opponent = enemy;
+    return enemy;
+  }
+
+  function ensureRivalLineup(state, rng = Math.random) {
+    if (state.rivalry > 1 && !state.opponentReserve) state.opponentReserve = createOpponent(state, rng);
+  }
+
+  function startDay(state, rng) {
+    state.opponent = createOpponent(state, rng);
+    state.opponentReserve = null;
+    ensureRivalLineup(state, rng);
     state.scouted = false;
     state.requests = [requests[(state.day - 1) % 3]];
     if (state.day >= 2) state.requests.push(requests[state.day % 2 ? 3 : 4]);
@@ -141,6 +151,17 @@
     return "";
   }
 
+  function boutLineup(state) {
+    const available = living(state).filter(fighter => !availability(fighter));
+    const healthy = available.filter(fighter => !fighter.injury);
+    const teamSize = state.rivalry > 1 && healthy.length >= 2 ? 2 : 1;
+    return {
+      teamSize,
+      eligible: teamSize === 2 ? healthy : available,
+      opponents: teamSize === 2 ? [state.opponent, state.opponentReserve] : [state.opponent]
+    };
+  }
+
   function train(state, fighter) {
     if (state.phase !== "village" || !fighter || availability(fighter) || fighter.injury) return false;
     fighter.trained = true;
@@ -195,30 +216,49 @@
   }
 
   function simulate(player, enemy, choice, rng = Math.random) {
-    const fighters = [player, enemy];
-    const units = [stats(player, stances[choice]), stats(enemy, stances[enemy.stance])];
+    const team = Array.isArray(player) ? player : [player];
+    const rivals = Array.isArray(enemy) ? enemy : [enemy];
+    const choices = Array.isArray(choice) ? choice : [choice];
+    const size = team.length;
+    const fighters = [...team, ...rivals];
+    const side = index => Number(index >= size);
+    const units = fighters.map((fighter, index) => stats(fighter, stances[side(index) ? fighter.stance : choices[index]]));
     const hp = units.map(unit => unit.maxHp);
     const events = [];
-    const usedSkill = [false, false];
-    const attacksBlocked = [0, 0];
+    const usedSkill = fighters.map(() => false);
+    const attacksBlocked = fighters.map(() => 0);
+    const lastContact = fighters.map(() => fighters.map(() => -Infinity));
+    const followups = [];
     const nextAttack = units.map(unit => unit.interval * (.67 + rng() * .18) - unit.reach * 16);
-    const minimum = 40000 + (player.level + enemy.level - 2) * 2500;
+    const averageLevel = fighters.reduce((sum, fighter) => sum + fighter.level, 0) / fighters.length;
+    const minimum = 40000 + (averageLevel - 1) * 5000;
     let at = 0;
-    let lastExchange = -Infinity;
     const ready = (index, type) => fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
-    const record = (actor, effect, text, detail) =>
-      events.push({ at, actor, effect, text, hp: hp.slice(), ...detail });
+    const enemiesOf = index => fighters.map((_, other) => other).filter(other => side(other) !== side(index) && hp[other] > 0);
+    const record = (actor, target, effect, text, detail) =>
+      events.push({ at, actor, target, effect, text, hp: hp.slice(), ...detail });
+    function targetFor(actor) {
+      const candidates = enemiesOf(actor);
+      if (candidates.length < 2) return candidates[0];
+      const positions = teamArenaPositions(at);
+      const from = positions[actor];
+      // Prefer the closer target, with a small preference for a wounded opponent.
+      const score = index => Math.hypot(from.x - positions[index].x, from.y - positions[index].y) +
+        18 * hp[index] / units[index].maxHp;
+      return score(candidates[0]) <= score(candidates[1]) ? candidates[0] : candidates[1];
+    }
+
     function result(winner, outcome) {
       // Stretch the exchanges together when the simulated finish would arrive too early.
       const pace = Math.max(1, minimum / at);
       const duration = Math.max(minimum, Math.round(at * pace));
       for (const event of events) event.at = Math.round(event.at * pace);
-      return { events, winner, outcome, units, duration, pace };
+      return { events, winner, winningSide: side(winner), outcome, units, duration, pace };
     }
 
-    function strike(actor, attackSkill = null) {
-      const target = 1 - actor;
+    function strike(actor, target, attackSkill = null) {
+      lastContact[actor][target] = lastContact[target][actor] = at;
       const a = fighters[actor].name;
       const b = fighters[target].name;
       const prefix = attackSkill ? a + " uses " + skills[attackSkill].name + ". " : "";
@@ -226,14 +266,14 @@
       if (ready(target, "shield") && belowHalf(target)) {
         usedSkill[target] = true;
         attacksBlocked[actor]++;
-        record(actor, "block", prefix + b + " uses Hold the Line and takes no damage.",
+        record(actor, target, "block", prefix + b + " uses Hold the Line and takes no damage.",
           { ...detail, defenseSkill: "shield" });
         return { effect: "block" };
       }
       // A counter follows the verified opening from the dodge, so it needs no second evasion roll.
       const roll = attackSkill === "skirmisher" ? 1 : rng();
       if (roll < units[target].dodge) {
-        record(actor, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
+        record(actor, target, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
         return { effect: "dodge" };
       }
       const blocked = roll < units[target].dodge + units[target].guard;
@@ -244,64 +284,73 @@
       const remaining = hp[target] - damage;
       hp[target] = Math.max(0, remaining);
       const effect = blocked ? "block" : "hit";
-      record(actor, effect, prefix + (blocked ? b + " blocks. " + damage + " damage."
+      record(actor, target, effect, prefix + (blocked ? b + " blocks. " + damage + " damage."
         : a + " hits " + b + " for " + damage + "."), detail);
       if (remaining > 0) return { effect };
       if (rng() < (remaining <= -5 ? .14 : .035)) {
-        record(actor, "fatal", b + " dies from the finishing blow.");
-        return { effect, end: result(actor, "fatal") };
+        record(actor, target, "fatal", b + " dies from the finishing blow.");
+        return { effect, knockout: "fatal" };
       }
       const surrendered = rng() < .72;
-      record(actor, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
+      record(actor, target, "down", surrendered ? b + " goes down and surrenders." : b + " goes down alive.");
       const spared = rng() < personalities[fighters[actor].personality].mercy;
-      record(actor, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
-      return { effect, end: result(actor, spared ? "spared" : "killed") };
+      record(actor, target, spared ? "spared" : "killed", a + (spared ? " spares " : " kills ") + b + ".");
+      return { effect, knockout: spared ? "spared" : "killed" };
     }
 
-    function rollCounter(actor) {
+    function queueCounter(actor, target) {
       usedSkill[actor] = true;
-      at += 540;
-      nextAttack[actor] = Math.max(nextAttack[actor], at + 850);
-      return strike(actor, "skirmisher");
+      queueFollowup({ at: at + 540, actor, target, skill: "skirmisher" });
+      nextAttack[actor] = Math.max(nextAttack[actor], at + 1390);
     }
 
-    for (let exchange = 0; exchange < 48; exchange++) {
-      const actor = Number(nextAttack[1] < nextAttack[0]);
-      const target = 1 - actor;
-      at = nextAttack[actor];
-      nextAttack[actor] += units[actor].interval;
+    function queueFollowup(action) {
+      followups.push(action);
+      followups.sort((a, b) => a.at - b.at);
+    }
+
+    for (let exchange = 0; exchange < 60 * size; exchange++) {
+      const scheduled = nextAttack.reduce((first, time, index) =>
+        hp[index] > 0 && (first < 0 || time < nextAttack[first]) ? index : first, -1);
+      const followup = followups[0]?.at <= nextAttack[scheduled] ? followups.shift() : null;
+      const actor = followup?.actor ?? scheduled;
+      if (hp[actor] === 0) continue;
+      const target = followup && hp[followup.target] > 0 ? followup.target : targetFor(actor);
+      if (followup?.skill && target !== followup.target) continue;
+      at = followup?.at ?? nextAttack[actor];
+      if (!followup) nextAttack[actor] += units[actor].interval;
       // A fighter making a fresh approach enters spear reach before their own attack connects.
-      if (ready(target, "spear") && units[actor].reach <= units[target].reach && at - lastExchange >= 1050) {
+      if (!followup && ready(target, "spear") && units[actor].reach <= units[target].reach &&
+        at - lastContact[actor][target] >= 1050) {
         usedSkill[target] = true;
-        const thrust = strike(target, "spear");
-        if (thrust.end) return thrust.end;
+        const thrust = strike(target, actor, "spear");
+        if (!enemiesOf(target).length) return result(target, thrust.knockout);
         nextAttack[target] = Math.max(nextAttack[target], at + 1000);
         if (thrust.effect === "hit") {
           nextAttack[actor] += 1600;
-          lastExchange = at;
           continue;
         }
         if (thrust.effect === "dodge" && ready(actor, "skirmisher") && belowHalf(actor)) {
-          const counter = rollCounter(actor);
-          if (counter.end) return counter.end;
-          lastExchange = at;
-          continue;
+          queueCounter(actor, target);
+        } else {
+          queueFollowup({ at: at + 520, actor, target });
         }
-        at += 520;
+        continue;
       }
-      const breakingGuard = ready(actor, "blade") && attacksBlocked[actor] >= 2;
+      const breakingGuard = !followup?.skill && ready(actor, "blade") && attacksBlocked[actor] >= 2;
       if (breakingGuard) usedSkill[actor] = true;
-      const swing = strike(actor, breakingGuard ? "blade" : null);
-      if (swing.end) return swing.end;
+      const swing = strike(actor, target, followup?.skill ?? (breakingGuard ? "blade" : null));
+      if (!enemiesOf(actor).length) return result(actor, swing.knockout);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
-        const counter = rollCounter(target);
-        if (counter.end) return counter.end;
+        queueCounter(target, actor);
       }
-      lastExchange = at;
     }
-    const healthShares = hp.map((health, index) => health / units[index].maxHp);
-    const winner = healthShares[0] === healthShares[1] ? Math.floor(rng() * 2) : Number(healthShares[1] > healthShares[0]);
-    record(winner, "decision", fighters[winner].name + " wins by decision.");
+    const remaining = [0, 0];
+    for (let i = 0; i < hp.length; i++) remaining[side(i)] += hp[i] / units[i].maxHp;
+    const winningSide = remaining[0] === remaining[1] ? Math.floor(rng() * 2) : Number(remaining[1] > remaining[0]);
+    const winner = hp.findIndex((health, index) => health > 0 && side(index) === winningSide);
+    record(winner, null, "decision", size === 1 ? fighters[winner].name + " wins by decision."
+      : fighters[winner].name + "’s team wins by decision.");
     return result(winner, "decision");
   }
 
@@ -320,49 +369,76 @@
     }));
   }
 
-  function startBout(state, fighter, stance, wager, rng = Math.random) {
+  function teamArenaPositions(elapsed) {
+    const seconds = elapsed / 1000;
+    const centerX = 192 + Math.sin(seconds / 5) * 18;
+    const centerY = 133 + Math.sin(seconds / 6) * 9;
+    return [-2.65, 2.58, -.45, .56].map((heading, index) => {
+      const angle = heading + seconds * .17 + Math.sin(seconds / 2.5 + index * 2.4) * .55;
+      const radius = 76 + Math.sin(seconds / 2.7 + index * 1.4) * 17;
+      return { x: centerX + Math.cos(angle) * radius, y: centerY + Math.sin(angle) * radius * .65 };
+    });
+  }
+
+  function startBout(state, fighters, stancesChosen, wager, rng = Math.random) {
+    const team = Array.isArray(fighters) ? fighters : [fighters];
+    const choices = Array.isArray(stancesChosen) ? stancesChosen : [stancesChosen];
     const maxWager = Math.min(state.gold, 30);
-    if (state.phase !== "village" || !state.roster.includes(fighter) || availability(fighter)
-      || !Object.hasOwn(stances, stance) || !Number.isInteger(wager) || wager < 0 || wager > maxWager) return false;
-    const enemy = foe(state);
-    const result = simulate(fighter, enemy, stance, rng);
-    const won = result.winner === 0;
+    if (state.phase !== "village" || !Number.isInteger(wager) || wager < 0 || wager > maxWager) return false;
+    ensureRivalLineup(state, rng);
+    const { teamSize, eligible, opponents } = boutLineup(state);
+    if (team.length !== teamSize || new Set(team).size !== teamSize || !team.every(fighter => eligible.includes(fighter))
+      || choices.length !== teamSize || !choices.every(choice => Object.hasOwn(stances, choice))) return false;
+    const result = simulate(team, opponents, choices, rng);
+    const won = result.winningSide === 0;
     const purse = won ? 16 : 6;
     const goldChange = purse + (won ? wager : -wager);
     const day = state.totalDay;
-    const historyText = {
-      fatal: "Died from the finishing blow against " + enemy.name + ".",
-      killed: "Went down and was killed by " + enemy.name + ".",
-      spared: "Went down and was spared by " + enemy.name + ".",
-      decision: "Lost by decision against " + enemy.name + "."
-    };
-    fighter.history.push(entry(day, won ? "Won against " + enemy.name + "."
-      : historyText[result.outcome]));
-    const used = result.events.find(event =>
-      (event.actor === 0 && event.attackSkill) || (event.actor === 1 && event.defenseSkill));
-    if (used) fighter.history.push(entry(day, "Used " + skills[used.actor === 0 ? used.attackSkill : used.defenseSkill].name +
-      " against " + enemy.name + "."));
-    if (won && result.outcome !== "decision") {
-      const text = { spared: "Spared ", killed: "Killed ", fatal: "Landed a fatal hit on " };
-      fighter.history.push(entry(day, text[result.outcome] + enemy.name + "."));
-    }
-    if (won) {
-      state.wins++;
-      fighter.wins++;
-      if (!fighter.injury && rng() < .22) fighter.injury = { type: "minor", days: 2, fresh: true };
-    } else {
-      state.losses++;
-      fighter.losses++;
-      fighter.dead = ["fatal", "killed"].includes(result.outcome);
-      if (!fighter.dead) {
-        const serious = result.outcome === "spared" && rng() < .55;
-        fighter.injury = { type: serious ? "serious" : "minor", days: serious ? 3 : 2, fresh: true };
+    const knockout = new Set(["fatal", "killed", "spared"]);
+    const names = [...team, ...opponents].map(fighter => fighter.name);
+    const opposingNames = opponents.map(fighter => fighter.name).join(" and ");
+    if (won) state.wins++;
+    else state.losses++;
+    for (const [index, fighter] of team.entries()) {
+      if (won) fighter.wins++;
+      else fighter.losses++;
+      fighter.history.push(entry(day, (won ? "Won " : "Lost ") + teamSize + "v" + teamSize +
+        " against " + opposingNames + "."));
+      let down = null;
+      for (const event of result.events) {
+        if (event.target === index && knockout.has(event.effect)) {
+          down = event.effect;
+          const text = {
+            fatal: "Died from the finishing blow by ",
+            killed: "Went down and was killed by ",
+            spared: "Went down and was spared by "
+          };
+          fighter.history.push(entry(day, text[down] + names[event.actor] + "."));
+        }
+        if (event.actor === index && knockout.has(event.effect)) {
+          const text = { spared: "Spared ", killed: "Killed ", fatal: "Landed a fatal hit on " };
+          fighter.history.push(entry(day, text[event.effect] + names[event.target] + "."));
+        }
+        if (event.actor === index && event.attackSkill) {
+          fighter.history.push(entry(day, "Used " + skills[event.attackSkill].name + " against " + names[event.target] + "."));
+        }
+        if (event.target === index && event.defenseSkill) {
+          fighter.history.push(entry(day, "Used " + skills[event.defenseSkill].name + " against " + names[event.actor] + "."));
+        }
       }
+      fighter.dead = down === "fatal" || down === "killed";
+      if (fighter.dead) continue;
+      if (down === "spared" || !won) {
+        const serious = down === "spared" && rng() < .55;
+        fighter.injury = { type: serious ? "serious" : "minor", days: serious ? 3 : 2, fresh: true };
+      } else if (!fighter.injury && rng() < .22) {
+        fighter.injury = { type: "minor", days: 2, fresh: true };
+      }
+      gainXp(fighter, won ? 25 : 18, day);
+      fighter.fatigue = Math.min(4, fighter.fatigue + 1);
     }
-    if (!fighter.dead) gainXp(fighter, won ? 25 : 18, day);
-    fighter.fatigue = Math.min(4, fighter.fatigue + 1);
     state.gold += goldChange;
-    state.report = { ...result, player: fighter.id, enemy, won, goldChange };
+    state.report = { ...result, players: team.map(fighter => fighter.id), opponents, won, goldChange, teamSize };
     state.phase = "bout";
     return true;
   }
@@ -374,14 +450,14 @@
     return healing.slice(0, state.infirmary);
   }
 
-  function settleDay(state, participatingId) {
+  function settleDay(state, participatingIds) {
     const treatedIds = new Set(treatmentPatients(state).map(fighter => fighter.id));
     state.food = Math.max(0, state.food + production(state) - consumption(state));
     for (const fighter of living(state)) {
-      if (fighter.id !== participatingId && !fighter.trained && !fighter.assignment) {
+      if (!participatingIds.includes(fighter.id) && !fighter.trained && !fighter.assignment) {
         gainXp(fighter, 1, state.totalDay);
       }
-      if (fighter.id !== participatingId) fighter.fatigue = Math.max(0, fighter.fatigue - 1);
+      if (!participatingIds.includes(fighter.id)) fighter.fatigue = Math.max(0, fighter.fatigue - 1);
       if (state.food === 0) fighter.fatigue = Math.min(4, fighter.fatigue + 1);
       if (fighter.injury?.fresh) {
         delete fighter.injury.fresh;
@@ -399,7 +475,7 @@
 
   function advance(state, rng = Math.random) {
     if (!["bout", "forfeit"].includes(state.phase)) return false;
-    settleDay(state, state.report?.player);
+    settleDay(state, state.report?.players ?? (state.report?.player ? [state.report.player] : []));
     state.totalDay++;
     for (const fighter of living(state)) {
       const job = fighter.assignment;
@@ -464,7 +540,8 @@
 
   const api = { WEEK, classes, skills, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats,
-    simulate, arenaPositions, startBout, treatmentPatients, advance, forfeit, nextRivalry };
+    simulate, arenaPositions, teamArenaPositions, boutLineup, ensureRivalLineup, startBout,
+    treatmentPatients, advance, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Bahaghari = api;
 })(globalThis);

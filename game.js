@@ -111,11 +111,14 @@
     const detail = get("scene-detail");
     if (state.phase === "bout") {
       sceneTitle.textContent = "The arena";
-      detail.textContent = "Day " + state.day + " · Automatic 1v1";
+      const size = state.report.teamSize ?? 1;
+      detail.textContent = "Day " + state.day + " · Automatic " + size + "v" + size;
+      canvas.setAttribute("aria-label", "Arena. Fighters move and fight automatically.");
       get("scene-tag").textContent = "Bout";
     } else {
       sceneTitle.textContent = state.settlement;
       detail.textContent = state.phase === "village" ? "Walk the village or visit a place below." : "The day’s bout is finished.";
+      canvas.setAttribute("aria-label", "Village map. Move with WASD or arrow keys and interact with E.");
       get("scene-tag").textContent = "Village";
     }
     if (pending) {
@@ -294,29 +297,53 @@
   }
 
   function showArena(choices = {}) {
-    const available = M.living(state).filter(fighter => !M.availability(fighter));
-    const enemy = M.foe(state);
-    const intel = state.scouted ? "<strong>" + label(enemy) + "</strong><p>Level " + enemy.level +
-      " · " + M.personalities[enemy.personality].name + "</p>" :
-      "<strong>Opponent unknown</strong><p>Scout for 4 gold to reveal today’s lineup.</p>";
+    const { teamSize, eligible, opponents } = M.boutLineup(state);
+    const teams = teamSize === 2;
+    const format = teamSize + "v" + teamSize;
+    const intel = state.scouted ? opponents.map(enemy => "<div><strong>" + label(enemy) +
+      "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p></div>").join("") :
+      "<strong>" + (teams ? "Opponents unknown" : "Opponent unknown") + "</strong><p>Scout for 4 gold to reveal today’s lineup.</p>";
     const maxWager = Math.min(state.gold, 30);
     const wager = Math.min(Number(choices.wager) || 0, maxWager);
-    const options = Object.entries(M.stances).map(([id, stance]) => '<option value="' + id + '"' +
-      (id === (choices.stance ?? "balanced") ? " selected" : "") + ">" + stance.label + "</option>").join("");
-    dialog("arena", "Prepare for the bout", '<div class="opponent">' + intel +
+    const fields = Array.from({ length: teamSize }, (_, index) => {
+      const options = Object.entries(M.stances).map(([id, stance]) => '<option value="' + id + '"' +
+        (id === (choices.stances?.[index] ?? "balanced") ? " selected" : "") + ">" + stance.label + "</option>").join("");
+      const number = teams ? " " + (index + 1) : "";
+      return '<div class="fields"><label class="field">Mandirigma' + number + '<select name="fighter">' +
+        fighterOptions(eligible) + '</select></label><label class="field">Stance' + number +
+        '<select name="stance">' + options + "</select></label></div>";
+    }).join("");
+    const explanation = state.rivalry === 1 ? "Team bouts unlock after the first rivalry."
+      : teams ? "Choose two healthy Mandirigmas." : "Two healthy, available Mandirigmas are needed for 2v2.";
+    dialog("arena", "Prepare for " + format, "<p>" + explanation + '</p><div class="opponent">' + intel +
       (state.scouted ? "" : '<button data-scout ' + (state.gold < 4 ? "disabled" : "") + '>Send a scout</button>') +
-      "</div>" + (available.length ? "<form id='bout-form'><label class='field'>Mandirigma<select name='fighter'>" +
-      fighterOptions(available) + "</select></label><div class='fields'><label class='field'>Stance<select name='stance'>" +
-      options + '</select></label><label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
-      maxWager + '" value="' + wager + '" step="1" required></label></div><p>Win and gain your stake in profit. Lose and pay your stake.</p>' +
+      "</div>" + (eligible.length ? "<form id='bout-form'>" + fields +
+      '<label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
+      maxWager + '" value="' + wager + '" step="1" required></label><p>Win and gain your stake in profit. Lose and pay your stake.</p>' +
       "<div class='actions'><button type='submit' class='primary'>Enter the arena</button></div></form>"
       : "<p>No fighter is available. You can yield today’s bout.</p><div class='actions'><button data-forfeit>Yield today’s bout</button></div>"));
-    const selector = overlay.querySelector("[name=fighter]");
-    if (selector && available.some(f => f.id === choices.fighter)) selector.value = choices.fighter;
+    const selectors = [...overlay.querySelectorAll("[name=fighter]")];
+    const selected = new Set();
+    selectors.forEach((selector, index) => {
+      const preferred = eligible.find(fighter => fighter.id === choices.fighters?.[index] && !selected.has(fighter.id));
+      const fighter = preferred ?? eligible.find(candidate => !selected.has(candidate.id));
+      selector.value = fighter.id;
+      selected.add(fighter.id);
+    });
+    function disableDuplicates() {
+      for (const selector of selectors) {
+        for (const option of selector.options) {
+          option.disabled = selectors.some(other => other !== selector && other.value === option.value);
+        }
+      }
+    }
+    selectors.forEach(selector => selector.addEventListener("change", disableDuplicates));
+    disableDuplicates();
     overlay.querySelector("[data-scout]")?.addEventListener("click", () => {
       if (state.gold < 4 || state.scouted) return;
       const nextChoices = {
-        fighter: formFighter()?.id, stance: overlay.querySelector("[name=stance]")?.value,
+        fighters: selectors.map(selector => Number(selector.value)),
+        stances: [...overlay.querySelectorAll("[name=stance]")].map(selector => selector.value),
         wager: overlay.querySelector("[name=wager]")?.value
       };
       state.gold -= 4;
@@ -328,7 +355,8 @@
     get("bout-form")?.addEventListener("submit", event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      if (!M.startBout(state, formFighter(), fields.get("stance"), Number(fields.get("wager")))) return;
+      if (!M.startBout(state, fields.getAll("fighter").map(findFighter), fields.getAll("stance"),
+        Number(fields.get("wager")))) return;
       state.report.startedAt = Date.now();
       save();
       startPlayback();
@@ -382,13 +410,15 @@
   function startPlayback() {
     if (!state.report) return;
     const report = state.report;
-    const fighter = findFighter(report.player);
+    const team = (report.players ?? [report.player]).map(findFighter);
+    const opponents = report.opponents ?? [report.enemy];
+    const fighters = [...team, ...opponents];
     const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
     playback = {
-      index: 0, strikeIndex: 0, hp: report.units.map(unit => unit.maxHp),
-      skillCues: [null, null],
+      index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
+      skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
       strikes: report.events.filter(event => ["hit", "block", "dodge"].includes(event.effect)),
-      origin: performance.now() - offset, elapsed: 0, fighters: [fighter, report.enemy],
+      origin: performance.now() - offset, elapsed: 0, fighters,
       finished: !report.duration
     };
     renderHud();
@@ -406,7 +436,8 @@
     });
     get("next-day").addEventListener("click", nextDay);
     if (playback.finished || report.skipped) finishPlayback();
-    else get("bout-message").textContent = fighter.name + " faces " + report.enemy.name + ".";
+    else get("bout-message").textContent = team.map(fighter => fighter.name).join(" and ") +
+      (team.length === 1 ? " faces " : " face ") + opponents.map(fighter => fighter.name).join(" and ") + ".";
   }
 
   function clockText(milliseconds) {
@@ -414,14 +445,24 @@
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   }
 
+  function strikeTarget(event) {
+    return event.target ?? 1 - event.actor;
+  }
+
   function stepPlayback(now) {
     const report = state.report;
     playback.elapsed = Math.min(report.duration, Math.max(0, now - playback.origin));
     while (report.events[playback.index]?.at <= playback.elapsed) {
       const event = report.events[playback.index++];
+      if (playback.teamSize === 2 && ["hit", "block"].includes(event.effect)) {
+        const target = strikeTarget(event);
+        if (playback.hp[target] > 0 && event.hp[target] === 0) {
+          playback.downSpots[target] = arenaLayout(event.at).positions[target];
+        }
+      }
       playback.hp = event.hp;
       if (event.attackSkill) playback.skillCues[event.actor] = { type: event.attackSkill, at: event.at };
-      if (event.defenseSkill) playback.skillCues[1 - event.actor] = { type: event.defenseSkill, at: event.at };
+      if (event.defenseSkill) playback.skillCues[strikeTarget(event)] = { type: event.defenseSkill, at: event.at };
       get("bout-message").textContent = event.text;
     }
     const time = clockText(playback.elapsed);
@@ -511,50 +552,77 @@
     }
   }
 
+  function arenaLayout(elapsed) {
+    const nearby = playback.strikes.filter(event => event.at >= elapsed - 780 && event.at <= elapsed + 1000);
+    const engagements = nearby.map(event => ({
+      actor: event.actor, target: strikeTarget(event), reach: state.report.units[event.actor].reach ?? 30,
+      closeness: 1 - Math.abs(event.at - elapsed) / (event.at > elapsed ? 1000 : 780)
+    })).sort((a, b) => b.closeness - a.closeness);
+    if (playback.teamSize === 1) return { nearby, positions: M.arenaPositions(elapsed, engagements[0]), targets: [1, 0] };
+
+    const patrol = M.teamArenaPositions(elapsed);
+    const positions = patrol.map((spot, index) => {
+      if (playback.downSpots[index]) return playback.downSpots[index];
+      const engagement = engagements.find(contact => contact.actor === index || contact.target === index);
+      if (!engagement) return spot;
+      const attacking = engagement.actor === index;
+      const opponent = attacking ? engagement.target : engagement.actor;
+      const other = playback.downSpots[opponent] ?? patrol[opponent];
+      const dx = other.x - spot.x;
+      const dy = other.y - spot.y;
+      const distance = Math.hypot(dx, dy);
+      if (!distance) return spot;
+      const movement = (distance - engagement.reach) * engagement.closeness * (attacking ? .62 : .38);
+      return { x: spot.x + dx / distance * movement, y: spot.y + dy / distance * movement };
+    });
+    const targets = positions.map((spot, index) => {
+      const opposing = Math.floor(index / 2) === 0 ? [2, 3] : [0, 1];
+      const active = opposing.filter(other => playback.hp[other] > 0);
+      return (active.length ? active : opposing).sort((a, b) =>
+        Math.hypot(positions[a].x - spot.x, positions[a].y - spot.y) -
+        Math.hypot(positions[b].x - spot.x, positions[b].y - spot.y))[0];
+    });
+    return { nearby, positions, targets };
+  }
+
   function drawArena(now) {
     if (!playback.finished) stepPlayback(now);
     ctx.drawImage(scenery.arena, 0, 0);
     const report = state.report;
     const elapsed = playback.elapsed;
-    const tail = playback.resultAt === null || playback.resultAt === undefined ? 0 : now - playback.resultAt;
+    const teamSize = playback.teamSize;
+    const tail = playback.resultAt == null ? 0 : now - playback.resultAt;
     const animating = !playback.finished || (playback.resultAt != null && tail < 760);
-    while (playback.strikes[playback.strikeIndex]?.at <= elapsed) playback.strikeIndex++;
-    const lastStrike = playback.strikes[playback.strikeIndex - 1];
-    const nextStrike = playback.strikes[playback.strikeIndex];
-    const closeFromLast = Math.max(0, 1 - (elapsed - (lastStrike?.at ?? -Infinity)) / 780);
-    const closeToNext = Math.max(0, 1 - ((nextStrike?.at ?? Infinity) - elapsed) / 1000);
-    const strike = closeFromLast >= closeToNext ? lastStrike : nextStrike;
-    const positions = M.arenaPositions(elapsed, strike ? {
-      reach: report.units[strike.actor].reach ?? 30,
-      closeness: Math.max(closeFromLast, closeToNext)
-    } : null);
+    const { nearby, positions, targets } = arenaLayout(elapsed);
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const attacks = [null, null];
-    const reactions = [null, null];
+    const attacks = positions.map(() => null);
+    const reactions = positions.map(() => null);
     const impacts = [];
     if (animating) {
-      const nearby = playback.strikes.slice(Math.max(0, playback.strikeIndex - 2), playback.strikeIndex + 2);
       for (const event of nearby) {
         const actor = event.actor;
-        const defender = 1 - actor;
+        const defender = strikeTarget(event);
         const age = elapsed + tail - event.at;
         const attack = A.combatPose(playback.fighters[actor].type, event.attackSkill ?? "attack", age, reducedMotion);
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
         const react = A.combatPose(playback.fighters[defender].type, reaction, age, reducedMotion);
-        if (attack) attacks[actor] = { pose: attack, skill: event.attackSkill };
-        if (react) reactions[defender] = { pose: react, age, effect: event.effect };
+        if (attack && playback.hp[actor] > 0) attacks[actor] = { pose: attack, skill: event.attackSkill, target: defender };
+        if (react && (playback.hp[defender] > 0 || (event.hp[defender] === 0 && age < 260))) {
+          reactions[defender] = { pose: react, age, effect: event.effect, target: actor };
+        }
         if (age >= 0 && age < (event.attackSkill || event.defenseSkill ? 720 : 340)) impacts.push({ ...event, age });
       }
     }
     const figures = positions.map((spot, index) => {
-      const other = positions[1 - index];
-      const dx = other.x - spot.x;
-      const dy = other.y - spot.y;
-      const distance = Math.hypot(dx, dy) || 1;
       const reaction = reactions[index];
       const attack = attacks[index];
       const rollingIntoCounter = attack?.skill === "skirmisher" && reaction?.effect === "dodge" && reaction.age >= 330;
-      const pose = reaction && !rollingIntoCounter && (reaction.age >= 0 || !attack) ? reaction.pose : attack?.pose;
+      const action = reaction && !rollingIntoCounter && (reaction.age >= 0 || !attack) ? reaction : attack;
+      const pose = action?.pose;
+      const other = positions[action?.target ?? targets[index]];
+      const dx = other.x - spot.x;
+      const dy = other.y - spot.y;
+      const distance = Math.hypot(dx, dy) || 1;
       const advance = pose?.advance ?? 0;
       const sidestep = pose?.sidestep ?? 0;
       const down = playback.hp[index] === 0 && !(reaction?.effect === "hit" && reaction.age < 260);
@@ -564,19 +632,22 @@
         mirror: dx < 0, aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down
       };
     });
-    const order = figures[0].y > figures[1].y ? [1, 0] : [0, 1];
+    const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
     for (const index of order) {
       const fighter = playback.fighters[index];
       const figure = figures[index];
+      if (teamSize === 2 && !figure.down) {
+        A.rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c", figure.x - 5, figure.y + 3, 10, 2);
+      }
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
-        ...figure, scale: 2, weapon: fighter.type,
+        ...figure, scale: teamSize === 2 ? 1.65 : 2, weapon: fighter.type,
         step: !playback.finished && !figure.pose && !reducedMotion
           ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
       });
     }
     for (const event of impacts) {
       const attacker = figures[event.actor];
-      const defender = figures[1 - event.actor];
+      const defender = figures[strikeTarget(event)];
       if (!event.attackSkill && !event.defenseSkill) {
         A.combatEffect(ctx, playback.fighters[event.actor].type, event.effect, attacker, defender, event.age, reducedMotion);
       }
@@ -584,26 +655,28 @@
       if (event.defenseSkill) A.skillEffect(ctx, event.defenseSkill, defender, attacker, event.age, reducedMotion);
     }
     playback.fighters.forEach((fighter, index) => {
-      const hudX = index === 0 ? 25 : 247;
-      A.rectangle(ctx, "#242c21", hudX, 15, 112, 29);
-      A.rectangle(ctx, "#444735", hudX + 7, 32, 98, 5);
+      const hudX = teamSize === 1 ? (index === 0 ? 25 : 247) : [16, 104, 200, 288][index];
+      const hudWidth = teamSize === 1 ? 112 : 80;
+      const bar = hudWidth - 14;
+      A.rectangle(ctx, "#242c21", hudX, 15, hudWidth, 29);
+      A.rectangle(ctx, "#444735", hudX + 7, 32, bar, 5);
       const current = playback.hp[index];
-      A.rectangle(ctx, index === 0 ? "#bec478" : "#d28b6d", hudX + 7, 32,
-        Math.max(0, Math.round(98 * current / report.units[index].maxHp)), 5);
+      A.rectangle(ctx, index < teamSize ? "#bec478" : "#d28b6d", hudX + 7, 32,
+        Math.max(0, Math.round(bar * current / report.units[index].maxHp)), 5);
       ctx.fillStyle = "#f4e9cb";
       ctx.textAlign = "left";
       ctx.font = "9px monospace";
-      ctx.fillText(fighter.name, hudX + 7, 27, 98);
+      ctx.fillText(fighter.name, hudX + 7, 27, bar);
       ctx.fillStyle = "#e4d3ac";
       ctx.font = "8px monospace";
       const interval = report.units[index].interval;
       const attack = interval ? " · " + (interval * report.pace / 1000).toFixed(1) + "s" : "";
-      ctx.fillText(M.classes[fighter.type].name + attack, hudX + 7, 53, 98);
+      ctx.fillText(M.classes[fighter.type].name + attack, hudX + 7, 53, bar);
       const cue = playback.skillCues[index];
       if (cue && elapsed + tail - cue.at < 2050) {
-        A.rectangle(ctx, "#4b3820", hudX, 58, 112, 13);
+        A.rectangle(ctx, "#4b3820", hudX, 58, hudWidth, 13);
         ctx.fillStyle = "#ffe2a0";
-        ctx.fillText(M.skills[cue.type].name, hudX + 7, 67, 98);
+        ctx.fillText(M.skills[cue.type].name, hudX + 7, 67, bar);
       }
     });
   }
@@ -686,6 +759,7 @@
 
   if (!state) chooseDatu();
   else {
+    if (state.phase === "village") M.ensureRivalLineup(state);
     save();
     if (state.phase === "bout") startPlayback();
     else renderHud();
