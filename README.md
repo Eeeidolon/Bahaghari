@@ -1,6 +1,8 @@
-# Bahaghari
+# Dangal ng Nayon
 
-Bahaghari is a browser strategy game about a Datu leading a fictional, Philippines-inspired settlement. You manage Mandirigmas, choose who enters a bout, and pick their stances. Fighters move, choose targets, attack, and use their class skills automatically.
+Dangal ng Nayon (originally Bahaghari) is a browser strategy game about a Datu leading a fictional, Philippines-inspired settlement. You manage Mandirigmas, choose who enters a bout, and pick their stances. Fighters move, choose targets, attack, and use their class skills automatically.
+
+See [CHANGELOG.md](CHANGELOG.md) for the changes and validation recorded with each GitHub push.
 
 [Play on GitHub Pages](https://eeeidolon.github.io/Bahaghari/)
 
@@ -20,7 +22,8 @@ To test locally, serve this folder with a static web server and open `index.html
 ## Current gameplay
 
 - The village has a farm, Healing House, Training Yard, Gathering Place, and Arena Gate. The roster trains, heals, goes on community requests, and can grow through recruits.
-- Seven-day rivalries begin with 1v1 bouts and scale with the roster through 10v10. Losing a rivalry relocates the settlement, and surviving fighters carry over to the next rivalry.
+- Twenty-day rivalries have bouts on days 3, 6, 9, and 12. A saved random day from 15–20 hosts a 5v5 showdown with four Mandirigmas and one Datu per side. Other days allow training, recovery, requests, and recruitment.
+- Choose an outfit color when creating a campaign. The rival receives a different color. Visitors walk to the Gathering Place, remain for three days, and adopt your color when recruited.
 - The four classes are Shield Fighter, Spearfighter, Blade Fighter, and Skirmisher. Each has two appearances, an automatic signature skill, and eight-direction combat sprites.
 - Fighters step into weapon-specific range before a strike. The visible weapon tip, guard or hit point, and recoil share the same impact timing. Dodges clear the strike, and the bout ends on the final knockout or a decision.
 

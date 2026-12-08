@@ -3,6 +3,9 @@
 
   const W = 384;
   const H = 256;
+  const villageWidth = 576;
+  const villageHeight = 384;
+  const villageSpawn = { x: 256, y: 197 };
   const atlas = root.BahaghariSpriteAtlas;
   const spriteFiles = new Set([...Object.values(atlas?.classes ?? {}), ...Object.values(atlas?.citizens ?? {})]
     .map(definition => definition.file));
@@ -15,41 +18,116 @@
     return image;
   }
   for (const file of spriteFiles) loadSheet(file);
+  for (const file of root.BahaghariVillageSprites?.files ?? []) loadSheet(file);
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
-    image.src = "art/scenery/" + name + ".png?v=13";
+    const file = { arena: "arena-ring", village: "village-terrain" }[name] ?? name;
+    const revision = { arena: 1, props: 18 }[name] ?? 13;
+    image.src = "art/scenery/" + file + ".png?v=" + revision;
     return [name, image];
   }));
+  const roomInteriors = Object.fromEntries(Object.entries({
+    healer: "healing-house-interior.png?v=2", train: "training-yard-interior.png",
+    requests: "gathering-place-interior.png", farm: "farm-interior.png",
+    arena: "arena-staging.png"
+  }).map(([area, file]) => {
+    const image = new Image();
+    image.src = "art/scenery/" + file;
+    return [area, image];
+  }));
+  const healingCot = new Image();
+  healingCot.src = "art/scenery/healing-cot.png";
+  const practiceDummy = new Image();
+  practiceDummy.src = "art/scenery/training-dummy.png";
+  const gatheringFurniture = new Image();
+  gatheringFurniture.src = "art/scenery/gathering-table.png";
+  const farmCropRow = new Image();
+  farmCropRow.src = "art/scenery/farm-crop-row.png";
+  const arenaEquipment = new Image();
+  arenaEquipment.src = "art/scenery/arena-staging-equipment.png";
   const places = {
-    farm: { name: "Farm", x: 116, y: 84, sign: [99, 42] },
-    healer: { name: "Healing house", x: 225, y: 91, sign: [226, 42] },
-    train: { name: "Training yard", x: 133, y: 157, sign: [116, 121] },
-    requests: { name: "Gathering place", x: 239, y: 184, sign: [242, 146] },
-    arena: { name: "Arena gate", x: 325, y: 126, sign: [325, 100] }
+    farm: { name: "Farm", x: 138, y: 129, halfWidth: 12 },
+    healer: { name: "Healing House", x: 320, y: 136, halfWidth: 13 },
+    train: { name: "Training Yard", x: 155, y: 254, halfWidth: 18 },
+    requests: { name: "Gathering Place", x: 341, y: 276, halfWidth: 15 },
+    arena: { name: "Arena Gate", x: 499, y: 196, halfWidth: 20 }
   };
+  const villageEntrances = Object.entries(places).map(([id, place]) => ({ id, ...place }));
+  villageEntrances.push({ id: "farm", name: places.farm.name, x: 136, y: 353, halfWidth: 11 });
   const rooms = {
-    farm: { service: "Talk to the farming leader", guide: { x: 192, y: 80 }, colors: ["#45543a", "#6b6947", "#a38c5d"] },
-    healer: { service: "Talk to the healer", guide: { x: 192, y: 78 }, colors: ["#403c2c", "#6d543b", "#a78255"] },
-    train: { service: "Talk to the instructor", guide: { x: 192, y: 83 }, colors: ["#494734", "#7b6345", "#aa8e60"] },
-    requests: { service: "Talk to the steward", guide: { x: 192, y: 85 }, colors: ["#44382c", "#74553b", "#aa8050"] },
-    arena: { service: "Talk to the arena steward", guide: { x: 289, y: 87 }, colors: ["#463c30", "#6d5941", "#9c8058"] }
+    farm: {
+      service: "Talk to the farming leader", guide: { x: 192, y: 96, artScale: .76 },
+      door: { x: 192, y: 220, halfWidth: 24 }, colors: ["#45543a", "#6b6947", "#a38c5d"]
+    },
+    healer: {
+      service: "Talk to the healer", guide: { x: 192, y: 104 },
+      door: { x: 192, y: 208, halfWidth: 20 }, colors: ["#403c2c", "#6d543b", "#a78255"]
+    },
+    train: {
+      service: "Talk to the instructor", guide: { x: 192, y: 96 },
+      door: { x: 191, y: 220, halfWidth: 24 }, colors: ["#494734", "#7b6345", "#aa8e60"]
+    },
+    requests: {
+      service: "Talk to the steward", guide: { x: 192, y: 104 },
+      door: { x: 192, y: 220, halfWidth: 23 }, colors: ["#44382c", "#74553b", "#aa8050"]
+    },
+    arena: {
+      service: "Talk to the arena steward", guide: { x: 287, y: 93 },
+      door: { x: 192, y: 225, halfWidth: 36 }, colors: ["#463c30", "#6d5941", "#9c8058"]
+    }
   };
-  const roomDoor = { x: 192, y: 222 };
+  const roomDoor = { x: 192, y: 228, halfWidth: 16 };
+  const roomDoorFor = area => rooms[area]?.door ?? roomDoor;
   const dispatchDesk = { x: 225, y: 114 };
-  const dispatchExit = { x: 335, y: 131 };
-  const walls = [[63, 43, 110, 77], [191, 48, 251, 77], [286, 109, 305, 134], [346, 109, 371, 134],
-    [83, 135, 116, 151], [207, 152, 230, 167], [253, 152, 282, 169]];
-  const villageBuildings = [
-    { tile: 0, x: 60, y: 78, width: 54, height: 35 },
-    { tile: 1, x: 185, y: 85, width: 75, height: 60 },
-    { tile: 2, x: 80, y: 151, width: 39, height: 35 },
-    { tile: 3, x: 203, y: 168, width: 33, height: 31 },
-    { tile: 3, x: 251, y: 170, width: 33, height: 30 },
-    { tile: 4, x: 279, y: 129, width: 98, height: 53 }
+  const dispatchExit = { x: 355, y: 134 };
+  const farmBedTop = 104;
+  const farmBedBottom = 189;
+  const farmBeds = [
+    { backLeft: 69, backRight: 162, frontLeft: 53, frontRight: 157 },
+    { backLeft: 223, backRight: 314, frontLeft: 227, frontRight: 330 }
   ];
-  const villageTrees = [[67, 36, 23], [151, 46, 29], [282, 42, 31], [344, 52, 31],
-    [371, 83, 21], [369, 205, 26], [343, 250, 31], [92, 242, 21], [64, 201, 21]]
+  // Ground footprints follow the posts and steps, leaving space to pass behind roofs.
+  const walls = [[104, 83, 183, 124], [290, 97, 390, 132], [126, 213, 206, 250],
+    [302, 235, 382, 272], [436, 176, 476, 194],
+    [524, 176, 559, 194], [106, 315, 180, 348]];
+  const villageBuildings = [
+    { tile: 0, x: 98, y: 126, width: 91, height: 70 },
+    { tile: 1, x: 277, y: 134, width: 124, height: 112 },
+    { tile: 2, x: 115, y: 252, width: 103, height: 96 },
+    { tile: 6, x: 292, y: 274, width: 98, height: 94 },
+    { tile: 4, x: 428, y: 196, width: 142, height: 109 },
+    { tile: 0, x: 104, y: 350, width: 72, height: 54 }
+  ];
+  const villageTrees = [[94, 56, 52], [224, 64, 64], [427, 62, 62], [529, 58, 60],
+    [554, 96, 47], [547, 285, 69], [515, 369, 76], [217, 351, 60], [90, 278, 48], [316, 357, 55], [386, 312, 46]]
     .map(([x, y, width]) => ({ tile: 5, x: x - width / 2, y, width, height: width * 1.1 }));
+  for (const { x, y, width, height } of villageTrees) {
+    walls.push([x + width * .42, y - height * .13, x + width * .61, y]);
+  }
+
+  // Ground depth from left to right in each prop tile, measured at the walls, posts, or roots.
+  const propGroundEdges = [
+    [[0, .83], [.30, .88], [.44, .98], [.55, .87], [.70, .86], [1, .43]], // Farm plot
+    [[0, .80], [.14, .89], [.22, .97], [.45, .98], [.63, .91], [.87, .80], [1, .72]], // Healing house
+    [[0, .80], [.14, .97], [.61, .99], [.71, .93], [.84, .81], [1, .72]], // Training yard
+    [[0, .75], [.15, .92], [.29, .97], [.64, .98], [.85, .92], [1, .77]], // Gathering shelter
+    [[0, .90], [.20, .92], [.35, .98], [.65, .98], [.80, .92], [1, .90]], // Arena gate
+    [[0, .62], [.26, .71], [.41, .96], [.59, .99], [.78, .73], [1, .63]], // Tree
+    [[0, .80], [.10, .96], [.30, .99], [.82, .99], [.91, .96], [1, .81]] // Gathering Place
+  ];
+  const villageProps = [...villageBuildings, ...villageTrees].flatMap(prop => {
+    const edge = propGroundEdges[prop.tile];
+    const slices = prop.tile === 0 ? 16 : 8;
+    return Array.from({ length: slices }, (_, index) => {
+      const position = (index + .5) / slices;
+      const next = edge.findIndex(([x]) => x >= position);
+      const [left, leftDepth] = edge[next - 1];
+      const [right, rightDepth] = edge[next];
+      const ground = leftDepth + (rightDepth - leftDepth) * (position - left) / (right - left);
+      return { ...prop, obstacle: prop, slice: index / slices, fraction: 1 / slices,
+        depth: prop.y - prop.height * (1 - ground) };
+    });
+  });
   const skins = [["#97614a", "#be8661", "#dfaa7e"], ["#744631", "#a76945", "#cd9265"],
     ["#583323", "#865134", "#b7784d"], ["#8c5037", "#b97954", "#da9e6f"], ["#a2674d", "#cf9472", "#edb991"]];
   const clothes = [["#3c4b2f", "#687941", "#a0a268"], ["#37374c", "#53566e", "#8484a0"],
@@ -177,23 +255,67 @@
   }
 
   function walkable(x, y) {
-    return x > riverEdge(y) + 9 && x < W - 9 && y > 20 && y < H - 9 &&
+    return x > riverEdge(y * H / villageHeight) * (villageWidth / W) + 8 &&
+      x < villageWidth - 9 && y > 17 && y < villageHeight - 9 &&
       !walls.some(([left, top, right, bottom]) => x > left && x < right && y > top && y < bottom);
   }
 
-  function areaWalkable(area, x, y) {
-    if (area === "village") return walkable(x, y);
-    if (!rooms[area] || x <= 34 || x >= 350 || y <= 51 || y >= 236) return false;
-    return area !== "farm" || y < 93 || y > 178 || (x > 152 && x < 232);
+  function farmBedEdges(bed, y) {
+    const depth = (y - farmBedTop) / (farmBedBottom - farmBedTop);
+    return [
+      bed.backLeft + (bed.frontLeft - bed.backLeft) * depth,
+      bed.backRight + (bed.frontRight - bed.backRight) * depth
+    ];
   }
 
-  function walkRoute(area, start, end) {
+  function areaWalkable(area, x, y, practiceCount = 4) {
+    if (area === "village") return walkable(x, y);
+    if (area === "requests" && x >= 330 && x <= 359 && y >= 129 && y <= 141) return true;
+    if (!rooms[area] || x <= 34 || x >= 350 || y <= 51 || y >= 236) return false;
+    if (area === "healer") {
+      const wallInset = Math.max(34, 56 - (y - 93) * .25);
+      const door = roomDoorFor(area);
+      return y >= 93 && x > wallInset && x < W - wallInset && (y < door.y || Math.abs(x - door.x) <= door.halfWidth);
+    }
+    if (area === "train") {
+      const door = roomDoorFor(area);
+      const fenceInset = Math.max(34, 56 - (y - 92) * .25);
+      return y >= 92 && x > fenceInset && x < W - fenceInset && (y < 204 || Math.abs(x - door.x) <= door.halfWidth)
+        && !trainingPosts.some((post, index) => index < practiceCount && Math.abs(x - post.x) < 7 && Math.abs(y - post.y) < 5);
+    }
+    if (area === "requests") {
+      const door = roomDoorFor(area);
+      const sideInset = Math.max(34, 52 - (y - 92) * .18);
+      return y >= 92 && x > sideInset && x < W - sideInset && (y < 199 || Math.abs(x - door.x) <= door.halfWidth)
+        && !gatheringTables.some(table => Math.abs(x - table.x) < 33 && y > table.y - 21 && y < table.y + 2);
+    }
+    if (area === "farm") {
+      const door = roomDoorFor(area);
+      const fenceInset = Math.max(34, 55 - (y - 92) * .3);
+      if (y < 92 || x <= fenceInset || x >= W - fenceInset || (y >= 207 && Math.abs(x - door.x) > door.halfWidth)) return false;
+      return y < farmBedTop || y > farmBedBottom || !farmBeds.some(bed => {
+        const [left, right] = farmBedEdges(bed, y);
+        return x >= left && x <= right;
+      });
+    }
+    if (area === "arena") {
+      const door = roomDoorFor(area);
+      const sideInset = Math.max(34, 57 - (y - 82) * .23);
+      return y >= 76 && x > sideInset && x < W - sideInset
+        && (y >= 88 || Math.abs(x - 192) <= 35)
+        && (y < 201 || Math.abs(x - door.x) <= door.halfWidth)
+        && !stagingBenches.some(bench => Math.abs(x - bench.x) < 27 && y > bench.y - 17 && y < bench.y + 2);
+    }
+    return true;
+  }
+
+  function walkRoute(area, start, end, practiceCount) {
     const step = 4;
-    const columns = W / step;
-    const rows = H / step;
+    const columns = (area === "village" ? villageWidth : W) / step;
+    const rows = (area === "village" ? villageHeight : H) / step;
     const encode = (x, y) => y * columns + x;
     const valid = (x, y) => x >= 0 && x < columns && y >= 0 && y < rows &&
-      areaWalkable(area, x * step, y * step);
+      areaWalkable(area, x * step, y * step, practiceCount);
     function gridPoint(point) {
       const gx = Math.round(point.x / step);
       const gy = Math.round(point.y / step);
@@ -236,16 +358,24 @@
   }
 
   function taskSpot(mode, index) {
-    if (mode === "train") return { x: 76 + index % 5 * 51, y: 110 + Math.floor(index / 5) % 4 * 27 };
-    if (mode === "care") return { x: 87 + index % 5 * 53, y: 104 + Math.floor(index / 5) % 4 * 27 };
+    if (mode === "train") return { x: [69, 120, 225, 278][index % 4], y: 112 + Math.floor(index / 4) % 5 * 21 };
+    if (mode === "care") return { x: [86, 141, 243, 298][index % 4], y: 108 + Math.floor(index / 4) * 22 };
     return { x: 68 + index % 11 * 23, y: 205 - Math.floor(index / 11) % 2 * 12 };
   }
+
+  const trainingPosts = Array.from({ length: 20 }, (_, slot) => {
+    const spot = taskSpot("train", slot);
+    return { x: spot.x + 16, y: spot.y + 2, trainingPost: true };
+  });
+
+  const gatheringTables = [108, 273].map(x => ({ x, y: 174, gatheringTable: true }));
+  const stagingBenches = [96, 288].map((x, index) => ({ x, y: 164, stagingBench: true, mirror: index === 1 }));
 
   function musterSpot(index, size, entering = false) {
     const row = Math.floor(index / 5);
     const inRow = Math.min(5, size - row * 5);
     const column = index % 5 - (inRow - 1) / 2;
-    return { x: 192 + column * (entering ? 23 : 27), y: entering ? 54 + row * 8 : 131 + row * 25 };
+    return { x: 192 + column * (entering ? 14 : 27), y: entering ? 76 + row * 7 : 131 + row * 25 };
   }
 
   function tree(ctx, x, y, size) {
@@ -282,21 +412,37 @@
     }
   }
 
-  function label(ctx, text, x, y) {
-    ctx.font = "7px monospace";
+  const labelFont = '700 7.5px "Trebuchet MS", "Segoe UI", sans-serif';
+  const labelWidth = (ctx, text) => Math.ceil(ctx.measureText(text).width) + 14;
+
+  function label(ctx, text, x, y, { scale = 1, opacity = 1, width } = {}) {
+    if (opacity <= 0) return;
+    ctx.save();
+    ctx.font = labelFont;
     ctx.textAlign = "center";
-    const width = Math.ceil(ctx.measureText(text).width) + 8;
-    rectangle(ctx, "#182419", x - width / 2, y - 7, width, 10);
-    rectangle(ctx, "#65714d", x - width / 2, y + 3, width, 1);
-    ctx.fillStyle = "#e9d5a5";
-    ctx.fillText(text, x, y);
+    width ??= labelWidth(ctx, text);
+    const left = Math.round(-width / 2);
+    ctx.globalAlpha *= opacity;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    rectangle(ctx, "#1a140ea0", left + 1, -7, width, 12);
+    rectangle(ctx, "#342619", left, -8, width, 12);
+    rectangle(ctx, "#9b7247", left + 1, -7, width - 2, 10);
+    rectangle(ctx, "#463324", left + 2, -6, width - 4, 8);
+    rectangle(ctx, "#e1b776", left + 3, -3, 1, 2);
+    rectangle(ctx, "#e1b776", left + width - 4, -3, 1, 2);
+    ctx.fillStyle = "#f7e2b2";
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
 
   function makeVillage() {
     const layer = document.createElement("canvas");
-    layer.width = W;
-    layer.height = H;
+    layer.width = villageWidth;
+    layer.height = villageHeight;
     const ctx = layer.getContext("2d");
+    ctx.save();
+    ctx.scale(villageWidth / W, villageHeight / H);
     rectangle(ctx, "#4d6240", 0, 0, W, H);
     for (let y = 0; y < H; y += 4) {
       for (let x = 0; x < W; x += 4) {
@@ -357,7 +503,6 @@
     ellipse(ctx, "#746647", 242, 178, 37, 20);
     ellipse(ctx, "#96805a", 242, 177, 33, 16);
     hut(ctx, 205, 151, 26, ["#6d4f37", "#a27449", "#c59464"]);
-    hut(ctx, 254, 154, 28, ["#6d4f37", "#a27449", "#c59464"]);
     rectangle(ctx, "#513d2e", 235, 176, 13, 7);
     rectangle(ctx, "#99704b", 235, 175, 13, 3);
     fence(ctx, 280, 115, 26);
@@ -368,10 +513,7 @@
     }
     rectangle(ctx, "#78593d", 302, 107, 49, 4);
     rectangle(ctx, "#b6975b", 302, 107, 49, 1);
-    for (const place of Object.values(places)) {
-      rectangle(ctx, "#d7b77d", place.x - 2, place.y - 1, 5, 3);
-      label(ctx, place.name, ...place.sign);
-    }
+    ctx.restore();
     return layer;
   }
 
@@ -381,21 +523,152 @@
       ctx.drawImage(fallback, 0, 0);
       return false;
     }
-    ctx.drawImage(image, 0, 0, W, H);
+    ctx.drawImage(image, 0, 0, name === "village" ? villageWidth : W, name === "village" ? villageHeight : H);
     return true;
   }
 
-  function drawVillageProp(ctx, { tile, x, y, width, height }) {
-    const image = sceneArt.props;
-    const size = image.naturalWidth / 3;
-    ctx.drawImage(image, tile % 3 * size, Math.floor(tile / 3) * size, size, size, x, y - height, width, height);
+  let villagePropMask;
+  let villageFadeSurface;
+  const fadedPropTiles = new Map();
+  const villagePropFade = new Map();
+  const villageFadeAmount = .35;
+
+  // Lower edges of the roof material in the 256 px source tiles.
+  const roofEdges = [
+    null,
+    [[0, 120], [12, 115], [20, 136], [49, 137], [63, 112], [120, 110], [155, 117], [169, 126], [199, 113], [256, 87]],
+    [[0, 137], [25, 128], [50, 110], [80, 94], [102, 82], [132, 106], [169, 136], [196, 118], [225, 104], [256, 91]],
+    [[0, 133], [30, 139], [48, 153], [62, 152], [79, 124], [113, 127], [145, 134], [178, 130], [216, 115], [256, 103]],
+    [[0, 88], [46, 91], [82, 82], [174, 82], [211, 91], [256, 88]],
+    null,
+    [[0, 149], [16, 149], [26, 164], [48, 161], [59, 126], [95, 126], [132, 139], [172, 139], [209, 134], [236, 128], [256, 117]]
+  ];
+
+  function prepareVillagePropMask(image, size) {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    villagePropMask = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    villageFadeSurface = new Uint8Array(canvas.width * canvas.height);
+    const { data } = villagePropMask;
+    const tileCount = Math.min(roofEdges.length, canvas.height / size * 3);
+    for (let tile = 1; tile < tileCount; tile++) {
+      const roof = roofEdges[tile];
+      for (let x = 0; x < size; x++) {
+        const sourceX = x * 256 / size;
+        const next = roof?.findIndex(([edgeX]) => edgeX > sourceX);
+        const limit = roof ? roof[next - 1][1] + (roof[next][1] - roof[next - 1][1]) *
+          (sourceX - roof[next - 1][0]) / (roof[next][0] - roof[next - 1][0]) : 185;
+        for (let y = 0; y < size * limit / 256; y++) {
+          const pixel = (Math.floor(tile / 3) * size + y) * canvas.width + tile % 3 * size + x;
+          const red = data[pixel * 4];
+          const green = data[pixel * 4 + 1];
+          const blue = data[pixel * 4 + 2];
+          if (roof || (green >= red * .88 && green > blue * 1.23)) villageFadeSurface[pixel] = 1;
+        }
+      }
+    }
   }
 
-  function villageLabels(ctx) {
-    for (const place of Object.values(places)) {
-      rectangle(ctx, "#d7b77d", place.x - 2, place.y - 1, 5, 3);
-      label(ctx, place.name, ...place.sign);
+  function updateVillagePropFade(characters, dt, reducedMotion) {
+    const image = sceneArt.props;
+    const size = image.naturalWidth / 3;
+    if (!villagePropMask) prepareVillagePropMask(image, size);
+    const covered = new Set();
+    const solidOverlap = new Map();
+    for (const part of villageProps) {
+      if (part.tile === 0) continue;
+      const left = part.x + part.slice * part.width;
+      const right = left + part.fraction * part.width;
+      const top = part.y - part.height;
+      for (const character of characters) {
+        if (character.y > part.depth || character.y < top || character.x + 7 < left || character.x - 7 > right) continue;
+        const height = character.resting || character.resident && character.workStartedAt !== null ? 26 : 37;
+        for (const offset of [height - 3, height - 11, 12]) {
+          const v = (character.y - offset - top) / part.height;
+          if (v < 0 || v >= 1) continue;
+          const y = Math.floor((Math.floor(part.tile / 3) + v) * size);
+          for (const sample of [-6, 0, 6]) {
+            const x = character.x + sample;
+            if (x < left || x >= right) continue;
+            const u = (x - part.x) / part.width;
+            const pixel = y * villagePropMask.width + Math.floor((part.tile % 3 + u) * size);
+            if (villagePropMask.data[pixel * 4 + 3] <= 140) continue;
+            if (villageFadeSurface[pixel]) covered.add(part.obstacle);
+            else solidOverlap.set(character, (solidOverlap.get(character) ?? 0) + 1);
+          }
+        }
+      }
     }
+    for (const obstacle of new Set([...villagePropFade.keys(), ...covered])) {
+      const previous = villagePropFade.get(obstacle) ?? 0;
+      const target = covered.has(obstacle) ? 1 : 0;
+      const step = dt / (target ? 140 : 270);
+      const fade = reducedMotion || Math.abs(target - previous) <= step ? target
+        : previous + Math.sign(target - previous) * step;
+      if (fade > 0) villagePropFade.set(obstacle, fade);
+      else villagePropFade.delete(obstacle);
+    }
+    return characters.filter(character => solidOverlap.get(character) >= 2);
+  }
+
+  function fadedPropTile(tile, level, size) {
+    const key = tile * 16 + level;
+    if (fadedPropTiles.has(key)) return fadedPropTiles.get(key);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    const pixels = ctx.createImageData(size, size);
+    const source = villagePropMask;
+    const opacity = 1 - level / 12 * villageFadeAmount;
+    for (let y = 0; y < size; y++) {
+      const start = (Math.floor(tile / 3) * size + y) * source.width + tile % 3 * size;
+      pixels.data.set(source.data.subarray(start * 4, (start + size) * 4), y * size * 4);
+      for (let x = 0; x < size; x++) {
+        if (villageFadeSurface[start + x]) pixels.data[(y * size + x) * 4 + 3] *= opacity;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    fadedPropTiles.set(key, canvas);
+    return canvas;
+  }
+
+  function drawVillageProp(ctx, { tile, x, y, width, height, slice = 0, fraction = 1, obstacle }) {
+    let image = sceneArt.props;
+    const size = image.naturalWidth / 3;
+    const level = Math.round((villagePropFade.get(obstacle) ?? 0) * 12);
+    if (level) {
+      image = fadedPropTile(tile, level, size);
+      tile = 0;
+    }
+    ctx.drawImage(image, (tile % 3 + slice) * size, Math.floor(tile / 3) * size, size * fraction, size,
+      x + slice * width, y - height, width * fraction, height);
+  }
+
+  function villageLabels(ctx, datu, opacities, dt, reducedMotion) {
+    const scale = .82;
+    ctx.save();
+    ctx.font = labelFont;
+    for (const place of villageEntrances) {
+      if (Math.hypot(datu.x - place.x, datu.y - place.y) > 44) {
+        opacities.delete(place);
+        continue;
+      }
+      const y = place.y + 9;
+      const width = labelWidth(ctx, place.name);
+      const overlaps = Math.abs(datu.x - place.x) < width * scale / 2 + 11 &&
+        datu.y + 1 > y - 8 * scale && datu.y - 39 < y + 5 * scale;
+      const target = overlaps ? 1 - villageFadeAmount : 1;
+      const previous = opacities.get(place) ?? target;
+      const step = villageFadeAmount * dt / (overlaps ? 105 : 160);
+      const opacity = reducedMotion ? target
+        : overlaps ? Math.max(target, previous - step) : Math.min(target, previous + step);
+      opacities.set(place, opacity);
+      label(ctx, place.name, place.x, y, { scale, opacity, width });
+    }
+    ctx.restore();
   }
 
   function table(ctx, x, y, width) {
@@ -432,6 +705,13 @@
   }
 
   function drawRoom(ctx, area, drawing) {
+    const interior = roomInteriors[area];
+    if (interior?.naturalWidth) {
+      ctx.drawImage(interior, 0, 0, W, H);
+      label(ctx, "Village", roomDoorFor(area).x, 249);
+      if (area === "arena") label(ctx, "Arena", 192, 28);
+      return;
+    }
     const backdrop = sceneArt[area === "farm" || area === "train" ? "yard" : "hall"];
     if (!backdrop.naturalWidth) {
       ctx.drawImage(drawing.fallback, 0, 0);
@@ -451,15 +731,7 @@
     label(ctx, "Village", 192, 249);
     label(ctx, rooms[area].service.replace("Talk to the ", ""), rooms[area].guide.x, 48);
 
-    if (area === "train") {
-      for (let slot = 0; slot < 20; slot++) {
-        const spot = taskSpot("train", slot);
-        ellipse(ctx, "#8b7250", spot.x + 5, spot.y + 3, 17, 5);
-        rectangle(ctx, "#523c2a", spot.x + 13, spot.y - 16, 3, 17);
-        rectangle(ctx, "#b08a55", spot.x + 11, spot.y - 15, 7, 8);
-        rectangle(ctx, "#e0bb7a", spot.x + 11, spot.y - 12, 7, 2);
-      }
-    } else if (area === "healer") {
+    if (area === "healer") {
       table(ctx, 52, 59, 36);
       for (let x = 54; x < 85; x += 9) rectangle(ctx, "#a9af78", x, 55, 4, 7);
       table(ctx, 298, 59, 37);
@@ -468,9 +740,6 @@
     } else if (area === "requests") {
       table(ctx, 173, 54, 37);
       rectangle(ctx, "#dbc391", 179, 54, 21, 6);
-      table(ctx, 80, 126, 58);
-      table(ctx, 87, 163, 44);
-      table(ctx, 249, 149, 52);
       rectangle(ctx, "#332b20", 345, 116, 13, 33);
       label(ctx, "Trail", 325, 111);
     } else if (area === "arena") {
@@ -480,23 +749,74 @@
       rectangle(ctx, "#815e3c", 251, 33, 7, 32);
       label(ctx, "Arena", 192, 30);
       rectangle(ctx, "#7c6243", 140, 60, 104, 36);
-      for (const x of [69, 266]) table(ctx, x, 127, 47);
       ellipse(ctx, "#82694a", 192, 157, 54, 26);
       ellipse(ctx, "#a88b61", 192, 157, 50, 22);
     }
   }
 
+  function drawTrainingPost(ctx, { x, y }) {
+    ellipse(ctx, "#64432755", x, y, 12, 4);
+    if (practiceDummy.naturalWidth) ctx.drawImage(practiceDummy, x - 10, y - 34, 20, 35);
+    else {
+      rectangle(ctx, "#63432c", x - 2, y - 23, 4, 23);
+      rectangle(ctx, "#94663d", x - 12, y - 22, 24, 4);
+      rectangle(ctx, "#c79a59", x - 5, y - 33, 10, 20);
+    }
+  }
+
+  function drawGatheringTable(ctx, { x, y }) {
+    ellipse(ctx, "#261a1040", x, y - 5, 37, 8);
+    if (gatheringFurniture.naturalWidth) ctx.drawImage(gatheringFurniture, x - 35, y - 35, 70, 36);
+    else {
+      table(ctx, x - 28, y - 26, 56);
+      table(ctx, x - 29, y - 12, 58);
+    }
+  }
+
+  function drawStagingBench(ctx, { x, y, mirror, fallback = true }) {
+    if (!arenaEquipment.naturalWidth && !fallback) return;
+    ellipse(ctx, "#35211645", x, y - 4, 28, 6);
+    if (!arenaEquipment.naturalWidth) {
+      table(ctx, x - 28, y - 13, 56);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(arenaEquipment, -31, -29, 62, 30);
+    ctx.restore();
+  }
+
   function roomFixtures(ctx, area, state) {
     if (area === "farm") {
       const rows = Math.min(8, 3 + state.farm);
-      for (const x of [50, 240]) {
-        rectangle(ctx, "#57492f", x, 92, 94, 83);
+      const cropHeight = 16;
+      const rowGap = Math.min(16, (farmBedBottom - farmBedTop - cropHeight - 8) / (rows - 1));
+      for (const bed of farmBeds) {
+        if (!roomInteriors.farm.naturalWidth) {
+          ctx.fillStyle = "#57492f";
+          ctx.beginPath();
+          ctx.moveTo(bed.backLeft, farmBedTop);
+          ctx.lineTo(bed.backRight, farmBedTop);
+          ctx.lineTo(bed.frontRight, farmBedBottom);
+          ctx.lineTo(bed.frontLeft, farmBedBottom);
+          ctx.closePath();
+          ctx.fill();
+        }
         for (let row = 0; row < rows; row++) {
-          const y = 100 + row * 9;
-          rectangle(ctx, "#95724b", x + 3, y, 88, 2);
-          for (let dx = 7; dx < 90; dx += 8) {
-            rectangle(ctx, "#455c32", x + dx, y - 4, 2, 5);
-            rectangle(ctx, "#9daa63", x + dx - 2, y - 4, 6, 2);
+          const rowY = farmBedTop + 4 + row * rowGap;
+          const [left, right] = farmBedEdges(bed, rowY + cropHeight - 3);
+          const stagger = row % 2 * 3;
+          const x = left + 7 + stagger;
+          const width = right - left - 14 - stagger;
+          if (farmCropRow.naturalWidth) {
+            ctx.drawImage(farmCropRow, x, rowY, width, cropHeight);
+          } else {
+            rectangle(ctx, "#95724b", x, rowY + 13, width, 2);
+            for (let dx = 4; dx < width - 2; dx += 9) {
+              rectangle(ctx, "#455c32", x + dx, rowY + 5, 2, 9);
+              rectangle(ctx, "#9daa63", x + dx - 2, rowY + 4, 6, 4);
+            }
           }
         }
       }
@@ -504,15 +824,48 @@
     if (area === "healer") {
       for (let index = 0; index < Math.min(state.infirmary, 20); index++) {
         const bed = taskSpot("care", index);
-        rectangle(ctx, "#493b2b", bed.x - 19, bed.y - 7, 30, 13);
-        rectangle(ctx, "#ba9764", bed.x - 18, bed.y - 6, 28, 11);
-        rectangle(ctx, "#e1ca99", bed.x - 17, bed.y - 5, 7, 9);
-        rectangle(ctx, "#75816b", bed.x - 8, bed.y - 5, 17, 9);
+        const left = bed.x - 26;
+        const top = bed.y - 10;
+        if (healingCot.naturalWidth) {
+          ctx.drawImage(healingCot, left, top, 50, 22);
+          continue;
+        }
+        rectangle(ctx, "#493b2b", left, top, 50, 22);
+        rectangle(ctx, "#ba9764", left + 2, top + 2, 46, 17);
+        rectangle(ctx, "#e1ca99", left + 3, top + 3, 11, 15);
+        rectangle(ctx, "#75816b", left + 19, top + 3, 28, 15);
       }
     }
   }
 
+  const combatLibraries = {
+    blade: root.BahaghariBladeSprites, shield: root.BahaghariShieldSprites,
+    spear: root.BahaghariSpearSprites, skirmisher: root.BahaghariSkirmisherSprites
+  };
+
+  function combatSet(fighter) {
+    if (fighter?.isDatu) return root.BahaghariDatuSprites?.setFor(fighter);
+    const olive = root.BahaghariOliveSprites?.setFor(fighter);
+    if (olive) return olive;
+    const indigo = root.BahaghariIndigoSprites?.setFor(fighter);
+    if (indigo) return indigo;
+    const rust = root.BahaghariRustSprites?.setFor(fighter);
+    if (rust) return rust;
+    const visitor = root.BahaghariVisitorSprites?.setFor(fighter);
+    if (visitor) return visitor;
+    return combatLibraries[fighter?.type]?.setFor(fighter);
+  }
+
+  function combatVariants(type) {
+    return [...(combatLibraries[type]?.variants ?? []), ...(root.BahaghariOliveSprites?.variants[type] ?? []),
+      ...(root.BahaghariIndigoSprites?.variants[type] ?? []), ...(root.BahaghariRustSprites?.variants[type] ?? [])];
+  }
+
   function spriteClip(fighter, name) {
+    const variant = combatSet(fighter);
+    if (variant?.bank[name]) return variant.bank[name];
+    const village = root.BahaghariVillageSprites?.clipFor(fighter, name);
+    if (village && loadSheet(village.file).naturalWidth) return village;
     const citizen = atlas?.citizens?.[fighter.sprite];
     if (citizen) return citizen.clips[name];
     const looks = atlas?.classes[fighter.type]?.looks;
@@ -520,11 +873,60 @@
   }
 
   function sheetFor(fighter) {
+    const variant = combatSet(fighter);
+    if (variant) return loadSheet(variant.file);
+    return baseSheetFor(fighter);
+  }
+
+  function baseSheetFor(fighter) {
     return sheets.get((atlas?.citizens?.[fighter.sprite] ?? atlas?.classes[fighter.type])?.file);
   }
 
   function sheetReady(fighter) {
     return sheetFor(fighter)?.naturalWidth > 0;
+  }
+
+  async function drawCombatPreview(canvas, fighter, { mirror, signal }) {
+    const clip = combatSet(fighter)?.bank["battle-idle-east"];
+    if (!clip) return;
+    const image = loadSheet(clip.file);
+    const frame = clip.frames[0];
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+    if (signal.aborted || !canvas.isConnected) return;
+
+    const cell = document.createElement("canvas");
+    cell.width = frame.width ?? frame.size ?? atlas.cell.width;
+    cell.height = frame.size ?? atlas.cell.height;
+    const source = cell.getContext("2d");
+    source.drawImage(teamSheet(image, fighter), frame.x, frame.y, cell.width, cell.height, 0, 0, cell.width, cell.height);
+    const { data } = source.getImageData(0, 0, cell.width, cell.height);
+    let left = cell.width, top = cell.height, right = -1, bottom = -1;
+    for (let y = 0; y < cell.height; y++) {
+      for (let x = 0; x < cell.width; x++) {
+        if (data[(y * cell.width + x) * 4 + 3] < 16) continue;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    if (right < left) return;
+
+    const width = right - left + 1;
+    const height = bottom - top + 1;
+    const scale = Math.min((canvas.width - 8) / width, (canvas.height - 8) / height);
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(cell, left, top, width, height, -width * scale / 2, -height * scale / 2, width * scale, height * scale);
+    ctx.restore();
   }
 
   function timedFrame(clip, time, impact = false, still = false) {
@@ -541,6 +943,10 @@
   }
 
   function preloadCombat(fighters) {
+    for (const fighter of fighters) {
+      const variant = combatSet(fighter);
+      if (variant) loadSheet(variant.file);
+    }
     for (const type of new Set(fighters.map(fighter => fighter.type))) {
       const clips = atlas?.classes[type]?.looks[0].clips ?? {};
       for (const clip of Object.values(clips)) if (clip.file) loadSheet(clip.file);
@@ -557,9 +963,12 @@
     return withSheet(clip, reducedMotion && frame ? timedFrame(clip, age, true, true) : frame);
   }
 
-  function combatContact(fighter, direction, kind) {
+  function combatContact(fighter, direction, kind, clip, zone = "center") {
     const mirrored = direction.endsWith("west");
     const source = direction.replace(/west$/, "east");
+    const move = source === "east" && combatSet(fighter)?.bank[clip + "-east"];
+    const contact = kind === "guard" ? move?.guard?.[zone] ?? move?.contact : move?.contact;
+    if (contact) return { x: contact[0] * (mirrored ? -1 : 1), y: contact[1] };
     const profile = atlas.contact;
     const bearing = profile.directions[source];
     const heading = { x: bearing.x * (mirrored ? -1 : 1), y: bearing.y };
@@ -575,32 +984,112 @@
     return { x: heading.x * guard, y: -profile.height + heading.y * guard };
   }
 
+  const practiceMoves = { blade: "diagonal-cut", shield: "shield-bash", spear: "spear-jab", skirmisher: "quick-jab" };
+
+  function campaignVillageFrame(fighter, options, direction) {
+    const variant = combatSet(fighter);
+    if (!variant || !loadSheet(variant.file).naturalWidth) return null;
+    if (options.resting) {
+      const rest = variant.bank["fall-east"];
+      return withSheet(rest, rest.frames.at(-1));
+    }
+    const facing = direction.endsWith("west") || (["north", "south"].includes(direction) && options.mirror) ? "west" : "east";
+    const time = options.time ?? 0;
+    if (options.drill && !options.still) {
+      const drill = variant.bank[practiceMoves[fighter.type] + "-east"];
+      const frame = timedFrame(drill, time % 1450);
+      if (frame) return withSheet(drill, frame);
+    }
+    const clip = variant.bank[(options.walking && !options.still ? "battle-walk-" : "battle-idle-") + facing];
+    return withSheet(clip, timedFrame(clip, time, false, options.still));
+  }
+
+  const teamSheets = new Map();
+  function mutedFactionSheet(image) {
+    if (!image.naturalWidth || !image.src.includes("-v2.png")) return image;
+    const key = image.src + ":muted-v2";
+    if (teamSheets.has(key)) return teamSheets.get(key);
+    const sheet = document.createElement("canvas");
+    sheet.width = image.naturalWidth;
+    sheet.height = image.naturalHeight;
+    const context = sheet.getContext("2d");
+    context.filter = "brightness(88%) saturate(90%)";
+    context.drawImage(image, 0, 0);
+    teamSheets.set(key, sheet);
+    return sheet;
+  }
+  function teamSheet(image, fighter) {
+    // The revised faction sheets carry their approved cloth, skin and metal palettes.
+    if (["rust-sand", "indigo-clay", "visitor"].includes(combatSet(fighter)?.faction)) return mutedFactionSheet(image);
+    const color = root.Bahaghari?.teamColors[fighter.teamColor];
+    if (!color || !image.naturalWidth) return image;
+    const key = image.src + ":" + fighter.teamColor;
+    if (teamSheets.has(key)) return teamSheets.get(key);
+    const sheet = document.createElement("canvas");
+    sheet.width = image.naturalWidth;
+    sheet.height = image.naturalHeight;
+    const context = sheet.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, sheet.width, sheet.height);
+    const hue = color.hue / 60;
+    const middleRatio = 1 - Math.abs(hue % 2 - 1);
+    const palettes = [[1, middleRatio, 0], [middleRatio, 1, 0], [0, 1, middleRatio], [0, middleRatio, 1], [middleRatio, 0, 1], [1, 0, middleRatio]];
+    const rgb = palettes[Math.floor(hue)];
+    for (let y = 0; y < sheet.height; y++) {
+      for (let x = 0; x < sheet.width; x++) {
+        const index = (y * sheet.width + x) * 4;
+        if (!pixels.data[index + 3]) continue;
+        const r = pixels.data[index] / 255, g = pixels.data[index + 1] / 255, b = pixels.data[index + 2] / 255;
+        const high = Math.max(r, g, b), low = Math.min(r, g, b), delta = high - low;
+        if (delta < .07) continue;
+        const sourceHue = ((high === r ? (g - b) / delta : high === g ? (b - r) / delta + 2 : (r - g) / delta + 4) + 6) % 6;
+        const localY = y % 160;
+        // Keep skin, hair, metal and weapon edges. Recolor the central cloth and colored fabric.
+        const warm = sourceHue > .08 && sourceHue < 1.05;
+        if (warm) continue;
+        if (localY < 40 || localY > 122) continue;
+        const light = (high + low) / 2;
+        const chroma = (1 - Math.abs(2 * light - 1)) * .55;
+        for (let channel = 0; channel < 3; channel++) pixels.data[index + channel] = (rgb[channel] * chroma + light - chroma / 2) * 255;
+      }
+    }
+    context.putImageData(pixels, 0, 0);
+    teamSheets.set(key, sheet);
+    return sheet;
+  }
+
   function drawCharacter(ctx, fighter, x, y, options) {
-    if (!sheetReady(fighter)) return false;
     const direction = options.direction ?? "south";
     const clipName = options.weapon ? options.down ? "fall-" + direction : options.motion ?? "battle-idle-" + direction
       : options.resting ? "rest" : options.drill ? "drill" : (options.walking && !options.still ? "walk-" : "idle-") + direction;
-    const clip = spriteClip(fighter, clipName);
-    let frame = options.frame ?? withSheet(clip, timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
+    const deathClip = options.dead ? spriteClip(fighter, "death-" + direction) : null;
+    const workClip = options.working ? spriteClip(fighter, "work") : null;
+    const clip = deathClip ?? workClip ?? spriteClip(fighter, clipName);
+    const villageFrame = !options.weapon && campaignVillageFrame(fighter, options, direction);
+    let frame = options.frame || villageFrame || withSheet(clip, timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
       false, options.still && !options.down));
-    let image = frame?.file ? loadSheet(frame.file) : sheetFor(fighter);
+    let image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     if (!image?.naturalWidth && options.weapon) {
       const stance = spriteClip(fighter, "battle-walk-" + direction);
       frame = withSheet(stance, stance?.frames[0]);
-      image = sheetFor(fighter);
+      image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     }
     if (!frame || !image?.naturalWidth) return false;
     const scale = options.artScale ?? .65;
+    const heightScale = options.heightScale ?? scale;
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(x), Math.round(y));
+    ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.file?.endsWith("-v2.png");
+    if (options.smoothArt) ctx.imageSmoothingQuality = "high";
+    ctx.translate(options.smoothArt ? x : Math.round(x), options.smoothArt ? y : Math.round(y));
+    if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
     if (frame.mirror) ctx.scale(-1, 1);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
-    ctx.drawImage(image, frame.x, frame.y, frame.size ?? width, frame.size ?? height,
-      -pivot.x * scale / density, -pivot.y * scale / density,
-      width * scale / density, height * scale / density);
+    const frameWidth = frame.width ?? width;
+    ctx.drawImage(teamSheet(image, fighter), frame.x, frame.y, frame.width ?? frame.size ?? width, frame.size ?? height,
+      -(frame.pivotX ?? pivot.x) * scale / density, -pivot.y * heightScale / density,
+      frameWidth * scale / density, height * heightScale / density);
     ctx.restore();
     return true;
   }
@@ -615,6 +1104,7 @@
     const step = options.step || 0;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
+    if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
     if (options.mirror) ctx.scale(-1, 1);
     if (options.scale) ctx.scale(options.scale, options.scale);
     if (!options.resting) ellipse(ctx, "#303c2c", 0, 0, 8, 2);
@@ -703,16 +1193,134 @@
     weapon(6 + extend, -10, lengths[type], angle, type === "spear");
   }
 
-  function combatEffect(ctx, effect, contact, elapsed, scale, reducedMotion) {
-    if (effect === "dodge" || elapsed < 0 || elapsed >= 210) return;
+  const bloodFlecks = [
+    [3, -2, 11, -6, 3], [1, -4, 7, -11, 2], [5, 0, 15, -2, 2],
+    [0, 2, 8, 4, 2], [-2, 0, -5, -3, 1],
+    [5, -3, 17, -9, 2], [2, 4, 10, 7, 2], [0, -6, 4, -13, 2]
+  ];
+
+  function bloodStrength(event, target, previousHp) {
+    if (event.effect !== "hit") return 0;
+    if (event.hp[target] === 0) return 2;
+    return Number(Boolean(event.attackSkill || event.comboStep === 3 || previousHp - event.hp[target] >= 6));
+  }
+
+  function comboFinishers(strikes) {
+    const nextByActor = new Map();
+    const finishers = new Set();
+    for (let index = strikes.length - 1; index >= 0; index--) {
+      const event = strikes[index];
+      const next = nextByActor.get(event.actor);
+      if (event.comboStep > 1 && (next?.target !== event.target || next?.comboStep !== event.comboStep + 1)) {
+        finishers.add(event);
+      }
+      nextByActor.set(event.actor, event);
+    }
+    return finishers;
+  }
+
+  function impactPause(event, strength, finisher, regularHold = 0) {
+    if (event.effect === "rally") return 0;
+    if (event.effect === "dodge") return 0;
+    if (event.effect === "block") return finisher ? 75 : regularHold;
+    if (strength === 2) return 146;
+    if (finisher) return 128;
+    return strength ? 122 : Math.max(45, regularHold + 22);
+  }
+
+  function blockRecoil(age, reducedMotion) {
+    if (reducedMotion || age < 0 || age >= 160) return 0;
+    const progress = age < 42 ? age / 42 : (160 - age) / 118;
+    return .14 * progress * progress * (3 - 2 * progress);
+  }
+
+  function hitStagger(event, strength, finisher, age, reducedMotion) {
+    if (reducedMotion || event.effect !== "hit" || (!strength && !finisher) || age < 0 || age >= 280) return 0;
+    const progress = age < 76 ? age / 76 : (280 - age) / 204;
+    const ease = progress * progress * (3 - 2 * progress);
+    return (event.attackSkill === "breakingArc" ? 18 : finisher ? 14 : 12) * ease;
+  }
+
+  function dodgeFootwork(age, roll, untilNextContact, reducedMotion) {
+    const lead = roll ? 155 : 128;
+    const end = Math.min(roll ? 335 : 250, untilNextContact - 32);
+    if (reducedMotion || age < -lead || age >= end) return null;
+    const settle = Math.min(roll ? 225 : 145, end - 65);
+    const ease = value => {
+      const t = Math.max(0, Math.min(1, value));
+      return t * t * (3 - 2 * t);
+    };
+    const release = age < 0 ? 0 : ease((age - settle) / 65);
+    return { offset: (roll ? 9 : 6) * ease((age + lead) / lead) * (1 - release), release };
+  }
+
+  function bloodEffect(ctx, contact, elapsed, scale, direction, reducedMotion, strength = 0) {
+    const duration = 210 + 40 * strength;
+    if (elapsed < 0 || elapsed >= duration) return;
+    const progress = elapsed / duration;
+    const travel = reducedMotion ? 0 : progress;
+    const sizeScale = scale * (1 + .16 * strength);
+    ctx.save();
+    ctx.translate(Math.round(contact.x), Math.round(contact.y));
+    ctx.scale(direction * sizeScale, sizeScale);
+    ctx.globalAlpha *= 1 - progress;
+    if (progress < .38) {
+      rectangle(ctx, "#801d22", -2, -2, 6, 4);
+      rectangle(ctx, "#df4a43", 0, -1, 3, 2);
+    }
+    for (const [x, y, vx, vy, size] of bloodFlecks.slice(0, [5, 7, 8][strength])) {
+      const px = Math.round(x + vx * travel);
+      const py = Math.round(y + vy * travel + 9 * travel * travel);
+      rectangle(ctx, size > 1 ? "#981e2b" : "#cf393a", px, py, size, size);
+    }
+    ctx.restore();
+  }
+
+  function floorBlood(ctx, marks, time, scale) {
+    let recent = 0;
+    for (let i = marks.length - 1; i >= 0 && recent < 4; i--) {
+      const { at, x, y, direction, strength } = marks[i];
+      const age = time - at;
+      if (age < 100) continue;
+      if (age >= 3600) break;
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(direction * scale, scale);
+      ctx.globalAlpha *= .64 * Math.min(1, (age - 100) / 130, (3600 - age) / 1600);
+      rectangle(ctx, "#742c2c", 4, -2, 3, 2);
+      rectangle(ctx, "#8e3330", 10, 3, 2, 1);
+      if (strength === 2) rectangle(ctx, "#742c2c", 15, -1, 2, 2);
+      ctx.restore();
+      recent++;
+    }
+  }
+
+  function combatEffect(ctx, effect, contact, elapsed, scale, reducedMotion, direction = 1, strength = 0) {
+    if (effect === "hit") {
+      bloodEffect(ctx, contact, elapsed, scale, direction, reducedMotion, strength);
+      return;
+    }
+    if (elapsed < 0 || elapsed >= 210) return;
+    if (effect === "dodge") {
+      if (reducedMotion || elapsed >= 155) return;
+      const reach = elapsed / 15;
+      ctx.save();
+      ctx.globalAlpha *= .75 * (1 - elapsed / 155);
+      ctx.translate(contact.x, contact.y);
+      ctx.scale(direction * scale, scale);
+      rectangle(ctx, "#f5dfba", reach - 14, -3, 15, 1.5);
+      rectangle(ctx, "#fff1cb", reach - 9, 1, 20, 1.5);
+      rectangle(ctx, "#dfc196", reach - 17, 5, 11, 1.5);
+      ctx.restore();
+      return;
+    }
     const progress = elapsed / 210;
     ctx.save();
     ctx.translate(Math.round(contact.x), Math.round(contact.y));
     ctx.scale(scale, scale);
     ctx.globalAlpha = 1 - progress;
     const pixel = (color, x, y, w, h) => rectangle(ctx, color, x, y, w, h);
-    const guard = effect === "block";
-    const color = guard ? "#ffdf96" : "#f9b078";
+    const color = "#ffdf96";
     const burst = reducedMotion ? 4 : Math.round(3 + progress * 9);
     if (progress < .48) {
       pixel(color, -2, -1, 5, 3);
@@ -720,7 +1328,7 @@
     }
     pixel(color, -burst, -burst, 2, 2);
     pixel(color, burst, -burst + 1, 3, 2);
-    pixel(color, guard ? -burst : burst, burst, 2, 2);
+    pixel(color, -burst, burst, 2, 2);
     ctx.restore();
   }
 
@@ -755,19 +1363,59 @@
     if (look.face === 2) box(hair, 18, 31, 13, 4);
     if (look.detail === 1) box("#dfb977", 13, 29, 2, 3);
     if (look.detail === 3) box("#dfb977", 22, 40, 7, 2);
-    const image = sheetFor(fighter);
-    const frame = spriteClip(fighter, "idle-southeast")?.frames[0];
+    const datu = root.BahaghariVillageSprites?.clipFor(fighter, "idle-southeast");
+    const variant = combatSet(fighter)?.bank["battle-idle-east"];
+    const clip = variant ?? datu ?? spriteClip(fighter, "idle-southeast");
+    const image = clip?.file ? loadSheet(clip.file) : baseSheetFor(fighter);
+    const frame = clip?.frames[0];
     if (!image || !frame) return;
     function paintPortrait() {
       ctx.clearRect(0, 0, 48, 48);
       ellipse(ctx, "#3d4734", 24, 25, 21, 22);
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = Boolean(variant);
       const density = atlas.pixelDensity ?? 1;
-      ctx.drawImage(image, frame.x + 12 * density, frame.y + 9 * density,
-        36 * density, 36 * density, 0, 0, 48, 48);
+      const cropX = variant ? (frame.pivotX ?? atlas.pivot.x) - 38 : 12 * density;
+      const cropY = variant ? 8 : 9 * density;
+      const cropSize = variant ? 79 : 36 * density;
+      ctx.drawImage(teamSheet(image, fighter), frame.x + cropX, frame.y + cropY, cropSize, cropSize, 0, 0, 48, 48);
     }
-    if (sheetReady(fighter)) paintPortrait();
+    if (image.naturalWidth) paintPortrait();
     else if (!image.complete) image.addEventListener("load", paintPortrait, { once: true });
+  }
+
+  const damageNumberDuration = 1400;
+
+  function drawFighterHealth(ctx, figures, hp, units, teamSize) {
+    const large = teamSize > 2;
+    const width = large ? 16 : 22;
+    figures.forEach(({ x, y, down }, index) => {
+      if (large && down) return;
+      const left = x - width / 2;
+      rectangle(ctx, "#4a3b2c", left, y + 4, width, 2);
+      rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c",
+        left, y + 4, Math.round(width * hp[index] / units[index].maxHp), 2);
+    });
+  }
+
+  function drawArenaDamage(ctx, figures, numbers, time, reducedMotion) {
+    const stacked = new Map();
+    ctx.save();
+    ctx.font = '700 6.5px "Trebuchet MS", sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#4b261b";
+    for (let index = numbers.length - 1; index >= 0; index--) {
+      const { target, damage, at, direction } = numbers[index];
+      const age = time - at;
+      if (age < 0 || age >= damageNumberDuration) continue;
+      const { x, y } = figures[target];
+      const slot = stacked.get(target) ?? 0;
+      stacked.set(target, slot + 1);
+      const drift = reducedMotion ? 0 : Math.min(9, age / 115);
+      const left = Math.max(12, Math.min(W - 12, x + direction * 15));
+      ctx.globalAlpha = Math.min(1, (damageNumberDuration - age) / 900);
+      ctx.fillText("−" + damage, left, y - 14 - slot * 7 - drift);
+    }
+    ctx.restore();
   }
 
   function makeArena() {
@@ -795,8 +1443,12 @@
     return layer;
   }
 
-  root.BahaghariArt = { W, H, places, rooms, roomDoor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
-    taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, makeArena, sprite, portrait,
-    battleFrame, combatContact, preloadCombat, sheetReady, drawScenery, drawRoom, drawVillageProp, villageLabels, villageProps: [...villageBuildings, ...villageTrees],
-    rectangle, combatPose, combatEffect };
+  root.BahaghariArt = { W, H, villageWidth, villageHeight, villageSpawn, places, villageEntrances, rooms, roomDoor, roomDoorFor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
+    taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
+    gatheringTables, drawGatheringTable, stagingBenches, drawStagingBench, makeArena, sprite, portrait,
+    battleFrame, combatContact, combatSet, combatVariants, drawCombatPreview, preloadCombat, sheetReady, arenaImage: sceneArt.arena,
+    drawScenery, drawRoom, drawVillageProp, updateVillagePropFade, villageLabels, villageProps,
+    rectangle, combatPose, combatEffect, bloodEffect, bloodStrength, floorBlood, comboFinishers, impactPause,
+    blockRecoil, hitStagger, dodgeFootwork,
+    damageNumberDuration, drawFighterHealth, drawArenaDamage };
 })(globalThis);

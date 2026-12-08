@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10130f">
+  <title>Riverbend Arena · Dangal ng Nayon</title>
+  <script>
+    if (window === window.top) {
+      const game = new URL("./", location.href);
+      game.search = location.search;
+      game.searchParams.set("battle", "");
+      location.replace(game);
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css?v=28">
+  <link rel="stylesheet" href="arena-ui.css?v=4">
+  <script src="preferences.js?v=1" defer></script>
+  <script src="game-model.js?v=32" defer></script>
+  <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
+  <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/olive-sprites.js?v=1" defer></script>
+  <script src="art/sprites/mandirigmas/indigo-sprites.js?v=2" defer></script>
+  <script src="art/sprites/mandirigmas/rust-sprites.js?v=2" defer></script>
+  <script src="art/sprites/mandirigmas/visitor-sprites.js?v=1" defer></script>
+  <script src="pixel-art.js?v=76" defer></script>
+  <script src="arena-audience.js?v=4" defer></script>
+  <script src="combat-audio.js?v=2" defer></script>
+  <script src="game.js?v=98" defer></script>
+  <script src="duel-art.js?v=3" defer></script>
+  <script src="duel.js?v=39" defer></script>
+</head>
+<body class="arena-page">
+  <main class="duel-shell">
+    <section class="duel-arena" id="duel-arena" aria-label="Riverbend Arena">
+      <div class="duel-health-accessible" id="duel-health" role="group" aria-label="Fighter health"></div>
+      <div class="duel-controls">
+        <div class="room-controls">
+          <button id="duel-menu" type="button">Main Menu</button>
+          <button id="duel-play" class="primary">Start bout</button>
+          <button id="duel-replay" disabled>Replay</button>
+          <button id="duel-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
+          <button id="duel-open-options" type="button">Battle Options</button>
+        </div>
+        <div class="arena-clock" id="duel-clock" data-phase="ready">
+          <span id="duel-phase">Ready</span>
+          <span id="duel-time" aria-label="Bout time">0:00</span>
+        </div>
+      </div>
+      <div class="duel-stage-area" id="duel-stage-area">
+        <div class="duel-stage">
+          <canvas id="duel-scene" width="768" height="420" aria-label="Side-view arena"></canvas>
+          <div id="duel-markers"></div>
+        </div>
+      </div>
+      <footer class="arena-summary" id="arena-summary" hidden>
+        <p id="duel-call" hidden></p>
+        <p id="duel-result" class="duel-result" role="status" hidden></p>
+      </footer>
+    </section>
+    <dialog id="duel-options" class="duel-options" aria-labelledby="duel-options-title">
+      <header>
+        <h2 id="duel-options-title">Battle Options</h2>
+        <button id="duel-close-options" type="button" aria-label="Close Battle Options">×</button>
+      </header>
+      <nav class="duel-modes" aria-label="Bout format">
+        <a id="duel-solo" href="duel.html?mode=1v1">1v1</a>
+        <a id="duel-pairs" href="duel.html?mode=2v2">2v2</a>
+        <a id="duel-quads" href="duel.html?mode=4v4">4v4</a>
+      </nav>
+      <div class="duel-settings">
+        <label><input type="checkbox" id="duel-labels"> Combat cues</label>
+        <label><input type="checkbox" id="duel-crowd-motion" autocomplete="off"> Crowd animation</label>
+        <label><input type="checkbox" id="duel-sound" autocomplete="off"> Combat sound</label>
+      </div>
+      <div class="duel-appearances">
+        <label id="duel-look-label" hidden>Ligaya’s look <select id="duel-look"></select></label>
+        <label id="duel-shield-look-label" hidden>Amihan’s look <select id="duel-shield-look"></select></label>
+        <label id="duel-spear-look-label" hidden>Kidlat’s look <select id="duel-spear-look"></select></label>
+        <label id="duel-skirmisher-look-label" hidden>Silak’s look <select id="duel-skirmisher-look"></select></label>
+      </div>
+      <details id="duel-inspector" class="duel-inspector" hidden>
+        <summary>Inspect individual moves</summary>
+        <div class="duel-move-controls">
+          <label>Fighter <select id="duel-move-fighter"></select></label>
+          <label>Move <select id="duel-move"></select></label>
+          <button id="duel-play-move">Play move</button>
+        </div>
+        <canvas id="duel-move-canvas" width="384" height="220" role="img" aria-label="Selected fighter move"></canvas>
+      </details>
+    </dialog>
+  </main>
+</body>
+</html>

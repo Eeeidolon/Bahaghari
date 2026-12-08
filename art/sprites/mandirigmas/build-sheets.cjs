@@ -113,6 +113,13 @@ const clips = [
   { id: "fall", label: "Fall and stay down", mode: "battle", times: [58, 58, 58, 58, 72, 120, 160], impact: 0 }
 ];
 
+const profileClips = [
+  { id: "planted-lunge", label: "Planted lunge", times: [85, 105, 85, 105, 80, 110, 120], impact: 3 },
+  { id: "braced-block", label: "Braced block", times: [65, 95, 105, 90, 100, 100], impact: 2 },
+  { id: "backstep", label: "Quick backstep", times: [60, 60, 55, 65, 80, 95, 100], impact: 3 },
+  { id: "death", label: "Death and settle", times: [60, 65, 70, 80, 105, 140, 160], impact: 0, hold: true }
+].map(clip => ({ ...clip, mode: "battle", direction: "east", targetFacing: true }));
+
 const idle = { gx: 8, gy: -19, angle: -53 };
 function readyPose(type) {
   if (type === "spear") return { gx: 6, gy: -20, angle: -36 };
@@ -333,7 +340,7 @@ function effect(p, action, type, phase) {
   if (action === "dodge") {
     p.rect("#89a59e", 12 + phase * 3, -9, 8, 1);
     p.rect("#b6c4ad", 14 + phase * 2, -5, 6, 1);
-  } else if (action === "block" || action === "skill" && type === "shield") {
+  } else if (action === "block" || action === "braced-block" || action === "skill" && type === "shield") {
     const center = 17 + phase * 3;
     p.rect(color, center, -31 - phase, 5, 1);
     p.rect(color, center + 2, -33 - phase, 1, 5);
@@ -368,6 +375,46 @@ function effect(p, action, type, phase) {
 }
 
 function poseFor(type, clip, frame) {
+  if (clip.id === "planted-lunge") {
+    const original = attack[type];
+    return [
+      readyPose(type),
+      { ...original[1], bob: 2, lean: -3, front: 2, rear: -4 },
+      { ...original[2], bob: 3, lean: 1, front: 7, rear: -6, frontRise: 4 },
+      { ...original[3], bob: 5, lean: 10, shift: 5, front: 14, rear: -11 },
+      { ...original[4], bob: 5, lean: 7, shift: 4, front: 14, rear: -11 },
+      { ...original[6], bob: 2, lean: 2, shift: 1, front: 5, rear: -4, rearRise: 3 },
+      readyPose(type)
+    ][frame];
+  }
+  if (clip.id === "braced-block") {
+    return [
+      readyPose(type),
+      { gx: 9, gy: -22, angle: -76, shield: 3, bob: 2, front: 2, rear: -5 },
+      { gx: 11, gy: -22, angle: -95, off: 157, shield: 5, bob: 5, front: 6, rear: -10, lean: 2, fx: 0 },
+      { gx: 9, gy: -22, angle: -97, off: 146, shield: 4, bob: 5, front: 6, rear: -10, shift: -2, lean: -1, fx: 1 },
+      { gx: 8, gy: -21, angle: -74, shield: 2, bob: 2, front: 4, rear: -4 },
+      readyPose(type)
+    ][frame];
+  }
+  if (clip.id === "backstep") {
+    const guard = readyPose(type);
+    return [
+      guard,
+      { ...guard, bob: 3, lean: -2, front: 4, rear: -3 },
+      { ...guard, bob: 1, lean: -4, front: 5, rear: -10, rearRise: 5 },
+      { ...guard, bob: 2, lean: -5, front: 8, rear: -12, frontRise: 4 },
+      { ...guard, bob: 4, lean: -2, front: 4, rear: -9 },
+      { ...guard, bob: 2, front: 3, rear: -4 },
+      guard
+    ][frame];
+  }
+  if (clip.id === "death") {
+    return { roll: [0, -.16, -.38, -.81, -1.26, -1.64, -1.71][frame],
+      shift: [0, -1, -2, -3, -5, -7, -7][frame],
+      bob: [0, 3, 7, 11, 16, 18, 18][frame],
+      slump: [0, 0, 0, .04, .12, .19, .24][frame], dropWeapon: frame >= 4 };
+  }
   if (clip.id.startsWith("walk-")) return gait(frame);
   if (clip.id.startsWith("battle-walk-")) return { ...readyPose(type), ...gait(frame, .70) };
   if (clip.id.startsWith("battle-step-")) return { ...readyPose(type), ...gait(frame, .31) };
@@ -414,7 +461,7 @@ function clipFrames(type, clip) {
   let impactFrame;
   const impact = clip.impacts?.[type] ?? clip.impact;
   const frames = [];
-  const settle = clip.mode === "battle" && !clip.loop && clip.id !== "fall";
+  const settle = clip.mode === "battle" && !clip.loop && !clip.hold && clip.id !== "fall";
   const ready = settle ? readyPose(type) : idle;
   const poseAt = index => settle && index !== impact && (index === 0 || index === clip.times.length - 1)
     ? ready : poseFor(type, clip, index);
@@ -427,7 +474,9 @@ function clipFrames(type, clip) {
       return;
     }
     const middle = { ...pose };
-    for (const key of ["gx", "gy", "angle", "shield", "lean", "shift", "bob", "off"]) {
+    const keys = ["gx", "gy", "angle", "shield", "lean", "shift", "bob", "off"];
+    if (clip.targetFacing) keys.push("front", "rear", "frontRise", "rearRise");
+    for (const key of keys) {
       const first = pose[key] ?? ready[key] ?? 0;
       const last = next[key] ?? ready[key] ?? 0;
       middle[key] = (first + last) / 2;
@@ -485,7 +534,7 @@ function gripFor(type, pose, right, view) {
 }
 
 function placeContact(type, pose, clip, view) {
-  const offense = ["attack", "combo", "finisher"].includes(clip.id) || clip.id === "skill" && type !== "shield";
+  const offense = ["attack", "combo", "finisher", "planted-lunge"].includes(clip.id) || clip.id === "skill" && type !== "shield";
   if (!offense || pose.fx !== 0) return;
   const heading = directions[clip.direction ?? "southeast"];
   const reach = contactReach[type];
@@ -581,7 +630,8 @@ function plotFigure(image, source, pose, clip, type) {
   const shift = pose.shift ?? 0;
   const roll = pose.roll ?? 0;
   const lean = (pose.lean ?? 0) * .7;
-  const lying = clip.id === "fall" || clip.id === "rest";
+  const lying = clip.id === "fall" || clip.id === "rest" || clip.id === "death";
+  const plantedFeet = pose.front !== undefined && !pose.locomotion;
   const tuck = rollShape(roll, lying);
   const centerY = pivotY - 31;
   const bodyX = pivotX + shift * DENSITY * (facing?.x ?? 1);
@@ -592,10 +642,11 @@ function plotFigure(image, source, pose, clip, type) {
   for (let y = 3; y < CELL - 3; y++) {
     for (let x = 3; x < CELL - 3; x++) {
       const dx = x - bodyX;
-      const dy = y - bodyY;
+      const dy = (y - bodyY) / (1 - (pose.slump ?? 0));
       let sx = (dx * cos + dy * sin) / tuck.width;
       let sy = (-dx * sin + dy * cos) / tuck.height + centerY - pivotY;
       const height = -sy / source.height;
+      if (plantedFeet) sy += (pose.bob ?? 0) * DENSITY * Math.max(0, 1 - height / .36);
       sy -= (pose.hips ?? 0) * Math.max(0, Math.min(1, height * 1.8));
       sx -= lean * height * DENSITY * (facing?.x ?? 1);
       sy -= lean * height * (facing?.y ?? 0);
@@ -608,25 +659,33 @@ function plotFigure(image, source, pose, clip, type) {
         sx -= arm * (handX - neutralHand[0]) * DENSITY;
         sy -= arm * (handY + 19) * DENSITY;
       }
-      if (battle && !pose.locomotion && !lying && !roll) {
+      if (battle && !pose.locomotion && !plantedFeet && !lying && !roll) {
         const plant = Math.max(0, Math.min(1, 1 - height / .35));
         // Shift weight over the feet instead of moving both feet away from the hips.
         sx += shift * plant * .65 * (facing?.x ?? 1) + Math.sign(sx) * stanceInset(view, height);
         sy += shift * plant * .6 * (facing?.y ?? 0);
       }
-      const from = pose.locomotion ? gaitPixel(source, sx, sy, pose, view, battle) : figurePixel(source, sx, sy);
+      const from = pose.locomotion || plantedFeet && -sy / source.height <= .36
+        ? gaitPixel(source, sx, sy, pose, view, battle) : figurePixel(source, sx, sy);
       if (from >= 0) {
-        source.pixels.copy(image.rgba, (y * CELL + x) * 4, from, from + 4);
+        const dest = (y * CELL + x) * 4;
+        source.pixels.copy(image.rgba, dest, from, from + 4);
+        if (pose.dropWeapon) {
+          const shade = (source.pixels[from] + source.pixels[from + 1] + source.pixels[from + 2]) / 3;
+          for (let channel = 0; channel < 3; channel++) {
+            image.rgba[dest + channel] = Math.round(source.pixels[from + channel] * .52 + shade * .24);
+          }
+        }
       }
     }
   }
 }
 
 function sprite(type, look, clip, keyPose) {
-  const pose = { angle: idle.angle, ...keyPose };
+  const pose = { angle: idle.angle, frontRise: 0, rearRise: 0, ...keyPose };
   const image = bitmap(CELL, CELL);
   const [ax,ay] = PIVOT;
-  if (pose.roll && clip.id !== "fall") pose.shift = Math.max(-3, pose.shift ?? 0);
+  if (pose.roll && clip.id !== "fall" && clip.id !== "death") pose.shift = Math.max(-3, pose.shift ?? 0);
   const inkAt = (x, y, color) => {
     for (let dy = 0; dy < DENSITY; dy++) for (let dx = 0; dx < DENSITY; dx++) {
       image.pixel(x + dx, y + dy, color);
@@ -642,12 +701,17 @@ function sprite(type, look, clip, keyPose) {
   const mode = armed ? "armed" : directions[clip.direction ?? "southeast"].source;
   const body = () => plotFigure(image, sourceArt[mode][look.name], pose, clip, type);
   const gear = () => {
+    if (pose.dropWeapon) {
+      weapon(g, [11, 4], 3, type === "shield" ? "short" : type === "skirmisher" ? "knife" : type);
+      return;
+    }
     if (type === "shield") plotShield(image, look, pose, view);
     const roll = pose.roll ?? 0;
-    const rotation = rollAngle(roll, view, clip.id === "fall");
+    const lying = clip.id === "fall" || clip.id === "death";
+    const rotation = rollAngle(roll, view, lying);
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
-    const tuck = rollShape(roll, clip.id === "fall");
+    const tuck = rollShape(roll, lying);
     const held = painter((x, y, color) => {
       const shift = pose.shift ?? 0;
       const px = x * tuck.width * cos - (y + 15.5) * tuck.height * sin + shift * (view?.x ?? 1);
@@ -660,7 +724,7 @@ function sprite(type, look, clip, keyPose) {
     const hand = gripFor(type, pose, type !== "shield", view);
     const carried = pose.gx === undefined || (pose.gx <= 8 && pose.angle === idle.angle);
     const contact = (pose.fx === 0 || pose.fx === 1) &&
-      (["attack", "combo", "finisher"].includes(clip.id) || clip.id === "skill" && type !== "shield");
+      (["attack", "combo", "finisher", "planted-lunge"].includes(clip.id) || clip.id === "skill" && type !== "shield");
     const angle = view ? projectWeapon(type === "shield" && carried ? 150 : pose.angle, view, contact) : pose.angle;
     const off = view ? projectWeapon(pose.off ?? 57, view) : pose.off;
     equipment(held, type, { ...pose, angle, off, projected: !!view }, hand, gripFor(type, pose, false, view), look);
@@ -790,6 +854,34 @@ function writeDirectionalCombat(type, definition, animations) {
   }
   for (const look of looks) addMirrors(look.clips, [...combatPoses].map(id => id + "-"));
 }
+
+function writeProfileCombat(type, definition) {
+  const animations = profileClips.map(clip => ({ clip, ...clipFrames(type, clip) }));
+  const framesPerLook = animations.reduce((sum, animation) => sum + animation.frames.length, 0);
+  const sheet = bitmap(combatSize * COLUMNS, combatSize * Math.ceil(framesPerLook * definition.looks.length / COLUMNS));
+  const file = type + "-combat-profile.png";
+  let cell = 0;
+  for (const [index, look] of definition.looks.entries()) {
+    const bank = atlas.classes[type].looks[index].clips;
+    for (const { clip, frames, impactFrame } of animations) {
+      const frameList = frames.map(({ durationMs, pose }) => {
+        const x = cell % COLUMNS * combatSize;
+        const y = Math.floor(cell / COLUMNS) * combatSize;
+        cell++;
+        copyCombat(sprite(type, look, clip, pose), sheet, x, y);
+        return { x, y, durationMs };
+      });
+      const east = {
+        label: clip.label + " · east", mode: clip.mode, direction: "east", file, size: combatSize,
+        loop: false, impactFrame, hold: !!clip.hold, frames: frameList
+      };
+      bank[clip.id + "-east"] = east;
+      bank[clip.id + "-west"] = { ...east, label: clip.label + " · west", direction: "west", mirror: true };
+    }
+  }
+  writePng(file, sheet);
+}
+
 for (const [column, [type, definition]] of Object.entries(classes).entries()) {
   const animations = clips.map(clip => ({ clip, ...clipFrames(type, clip) }));
   const framesPerLook = animations.reduce((sum, animation) => sum + animation.frames.length, 0);
@@ -823,6 +915,7 @@ for (const [column, [type, definition]] of Object.entries(classes).entries()) {
   }
   writePng(file,sheet);
   writeDirectionalCombat(type, definition, animations);
+  writeProfileCombat(type, definition);
 }
 const citizenClips = clips.filter(clip => clip.mode === "village" && /^(walk|idle)-/.test(clip.id));
 const citizenFrames = citizenClips.reduce((total, clip) => total + clip.times.length, 0);

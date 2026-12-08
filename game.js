@@ -3,37 +3,66 @@
 
   const M = globalThis.Bahaghari;
   const A = globalThis.BahaghariArt;
+  const sound = globalThis.BahaghariCombatAudio;
+  const preferences = globalThis.BahaghariPreferences;
+  const reduceMotion = () => preferences?.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
   const get = id => document.getElementById(id);
+  const previewCanvas = get("duel-scene");
+  if (previewCanvas && !["1v1", "2v2", "4v4"].includes(new URLSearchParams(location.search).get("mode"))) return;
   const overlay = get("overlay");
-  const canvas = get("scene");
+  const canvas = previewCanvas ?? get("scene");
+  if (previewCanvas) canvas.height = A.H * 2;
   const ctx = canvas.getContext("2d");
   ctx.scale(canvas.width / 384, canvas.height / 256);
   ctx.imageSmoothingEnabled = false;
-  const scenery = {
+  const scenery = previewCanvas ? { arena: A.makeArena() } : {
     village: A.makeVillage(), arena: A.makeArena(),
     rooms: Object.fromEntries(Object.keys(A.rooms).map(id => [id, A.makeRoom(id)]))
   };
   const saveKey = "bahaghari.campaign.v1";
   const datuLabels = ["Olive and Rattan", "Indigo and Clay", "Rust and Sand"];
   const keys = new Set();
+  const villageSignOpacities = new Map();
   const compass = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
-  const position = { x: 171, y: 137, mirror: false, back: false, direction: "south", walkTime: 0 };
+  const position = { ...A.villageSpawn, mirror: false, back: false, direction: "south", walkTime: 0 };
+  const arenaRail = { x: 226, y: 77 };
+  const arenaFighterScale = .64;
+  const arenaDatuScale = .60;
+  const arenaBoutRate = .78;
+  const arenaWalkSpeed = .085;
+  const { damageNumberDuration } = A;
   const inputs = {
     arrowup: "up", w: "up", arrowdown: "down", s: "down",
     arrowleft: "left", a: "left", arrowright: "right", d: "right"
   };
 
-  let state = load();
+  let state = previewCanvas ? null : load();
   let screen = "";
   let nearest = null;
   let playback = null;
   let previousTime = 0;
   let lastFocus = null;
   let villageArea = "village";
+  let villageReturnPoint = null;
   let assignmentNotice = null;
   let musterTravel = null;
   let homecomingTravel = null;
   const villagersById = new Map();
+  const villageResidents = [
+    {
+      sprite: "river-weaver", home: { x: 270, y: 250 },
+      work: { x: 284, y: 277, direction: "southeast", delay: 700 },
+      look: { hair: 4, cloth: 4, skin: 1, face: 1, detail: 2 }
+    },
+    {
+      sprite: "garden-tender", home: { x: 190, y: 326 },
+      work: { x: 183, y: 351, direction: "southwest", delay: 1600 },
+      look: { hair: 0, cloth: 2, skin: 2, face: 2, detail: 3 }
+    }
+  ].map(({ sprite, home, work, look }) => ({
+    ...home, home, work, area: "village", route: [], direction: "southeast", fighter: { sprite, look },
+    resident: true, workStartedAt: null
+  }));
 
   function load() {
     try {
@@ -51,6 +80,10 @@
         }
         report.pace = 1;
       }
+      if (data) {
+        M.ensureCampaignRules(data);
+        try { localStorage.setItem(saveKey, JSON.stringify(data)); } catch {}
+      }
       return data;
     } catch {
       return null;
@@ -58,11 +91,18 @@
   }
 
   function save() {
+    const people = [...state.roster, state.offer?.fighter].filter(Boolean);
+    M.ensureCampaignRules(state);
+    campaignCombatants(people).forEach((fighter, index) => {
+      people[index].look = fighter.look;
+    });
     try {
       localStorage.setItem(saveKey, JSON.stringify(state));
       get("save-status").textContent = "Campaign saved in this browser";
+      get("save-status").removeAttribute("data-unavailable");
     } catch {
       get("save-status").textContent = "Browser storage is unavailable";
+      get("save-status").setAttribute("data-unavailable", "");
     }
   }
 
@@ -119,13 +159,17 @@
     get("resources").hidden = false;
     get("gold").textContent = state.gold - (pending ? state.report.goldChange : 0);
     get("food").textContent = state.food;
-    get("settlement").textContent = state.settlement;
+    get("campaign-day").textContent = "Day " + state.day + " of " + M.WEEK;
     get("rivalry-number").textContent = "Rivalry " + state.rivalry;
     get("rival-label").textContent = state.rival;
     get("grievance").textContent = state.grievance;
     get("days").replaceChildren(...Array.from({ length: M.WEEK }, (_, index) => {
       const day = document.createElement("span");
       day.textContent = index + 1;
+      if (state.boutDays.includes(index + 1)) {
+        day.dataset.bout = "true";
+        day.title = index + 1 === state.datuDay ? "5v5 Datu showdown" : "Scheduled bout";
+      } else day.title = "Preparation day";
       if (index + 1 < state.day || state.phase === "summary") day.className = "past";
       else if (index + 1 === state.day) {
         day.className = "today";
@@ -134,16 +178,18 @@
       return day;
     }));
     get("day-label").textContent = "Day " + state.day + " of " + M.WEEK;
+    get("day-label").textContent += " · Bouts " + state.boutDays.join(", ") + " · Datus day " + state.datuDay;
     get("score").textContent = record(state.wins - Number(pending && state.report.won),
       state.losses - Number(pending && !state.report.won));
     get("prepare").disabled = state.phase !== "village";
+    get("prepare").textContent = M.isBoutDay(state) ? (state.day === state.datuDay ? "Prepare for the 5v5 Datu showdown" : "Prepare for the bout") : "Preparation day · View schedule";
     get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
     const mustering = state.phase === "muster";
     const returning = state.phase === "returning";
     get("reset").disabled = state.phase === "bout" || mustering || returning;
     const inRoom = (state.phase === "village" || mustering || returning) && villageArea !== "village";
-    get("map-toggle").hidden = inRoom || returning;
+    get("map-toggle").hidden = inRoom || state.phase !== "village";
     get("room-controls").hidden = !inRoom || mustering || returning;
     if (inRoom) get("room-service").textContent = A.rooms[villageArea].service;
     get("village-notice").hidden = !(inRoom || returning) || !get("village-notice").textContent;
@@ -154,28 +200,23 @@
       const size = state.report.teamSize ?? 1;
       detail.textContent = "Day " + state.day + " · Automatic " + size + "v" + size;
       canvas.setAttribute("aria-label", "Arena. Fighters move and fight automatically.");
-      get("scene-tag").textContent = "Bout";
     } else if (mustering) {
       sceneTitle.textContent = "Arena gate";
-      detail.textContent = "Watch your lineup gather and enter the arena.";
-      canvas.setAttribute("aria-label", "Arena gate. The selected fighters walk to the entrance before the bout.");
-      get("scene-tag").textContent = "Lineup";
+      detail.textContent = "The Datu follows when your lineup is ready.";
+      canvas.setAttribute("aria-label", "Arena gate. The Datu follows the assembled lineup into the arena.");
     } else if (returning) {
       sceneTitle.textContent = inRoom ? "Arena gate" : state.settlement;
       detail.textContent = inRoom ? "The survivors are coming back through the gate." : "The survivors are returning to the settlement.";
       canvas.setAttribute("aria-label", "Surviving fighters return from the arena and walk to their destinations.");
-      get("scene-tag").textContent = "Returning";
     } else if (inRoom) {
       const name = A.places[villageArea].name;
       sceneTitle.textContent = name;
-      detail.textContent = A.rooms[villageArea].service + " or follow the marked exit back to the village.";
-      canvas.setAttribute("aria-label", name + ". Move with WASD or arrow keys. Press E to talk or leave.");
-      get("scene-tag").textContent = "Settlement";
+      detail.textContent = A.rooms[villageArea].service + " or walk through the exit to return to the village.";
+      canvas.setAttribute("aria-label", name + ". Walk through the exit to leave. Press E to talk.");
     } else {
       sceneTitle.textContent = state.settlement;
-      detail.textContent = state.phase === "village" ? "Approach a marked entrance and press E to go inside." : "The day’s bout is finished.";
-      canvas.setAttribute("aria-label", "Village map. Move with WASD or arrow keys and interact with E.");
-      get("scene-tag").textContent = "Village";
+      detail.textContent = state.phase === "village" ? "Walk through an entrance to go inside." : "The day’s bout is finished.";
+      canvas.setAttribute("aria-label", "Village map. Move with WASD or arrow keys. Walk through an entrance to go inside.");
     }
     if (pending) {
       const empty = get("roster").querySelector(".empty");
@@ -198,6 +239,7 @@
   }
 
   function dialog(name, title, content, dismissible = true) {
+    closeCampaignPanel();
     if (overlay.hidden) lastFocus = document.activeElement;
     screen = name;
     keys.clear();
@@ -225,15 +267,24 @@
     const options = datuLabels.map((name, index) =>
       '<button class="datu-choice" data-datu="' + index + '"><strong>' + name + '</strong></button>').join("");
     dialog("opening", "Choose your Datu",
-      "<p>Lead three Mandirigmas through seven days of bouts.</p><div class='datu-grid'>" + options + "</div>", false);
+      "<p>Lead your settlement through a 20-day rivalry. Both Datus join a 5v5 showdown on a random day from 15–20.</p>" +
+      '<label class="field">Team outfit color<select id="team-color">' + Object.entries(M.teamColors).map(([id, color]) =>
+        '<option value="' + id + '">' + color.name + '</option>').join("") + '</select></label><div class="datu-grid">' + options +
+      "</div><div class='actions'><button data-back-menu>Main Menu</button></div>", false);
+    overlay.querySelector("[data-back-menu]").addEventListener("click", showMainMenu);
     overlay.querySelectorAll("[data-datu]").forEach(button => {
       const choice = Number(button.dataset.datu);
       const art = portrait({ sprite: "datu-" + choice, look: A.datuLooks[choice] });
       art.className = "datu-art";
       button.prepend(art);
       button.addEventListener("click", () => {
-        state = M.createCampaign(choice);
-        placeDatu("village", { x: 171, y: 137 });
+        playback = null;
+        musterTravel = null;
+        homecomingTravel = null;
+        assignmentNotice = null;
+        campaignReady = true;
+        state = M.createCampaign(choice, Math.random, get("team-color").value);
+        placeDatu("village", A.villageSpawn);
         villagersById.clear();
         save();
         renderHud();
@@ -264,13 +315,17 @@
     get("profile-art").append(portrait(fighter));
   }
 
-  function fighterOptions(fighters, showReadiness = false) {
-    return fighters.map(fighter => '<option value="' + fighter.id + '">' + label(fighter) +
-      (showReadiness ? " · Lv. " + fighter.level + (fighter.fatigue ? " · Fatigue " + fighter.fatigue + "/4" : "") : "") +
-      (fighter.injury ? " · minor injury" : "") + "</option>").join("");
+  function fighterOptions(fighters, { showReadiness = false, unavailable } = {}) {
+    return fighters.map(fighter => {
+      const reason = unavailable?.get(fighter.id);
+      return '<option value="' + fighter.id + '"' + (reason ? " disabled" : "") + ">" + label(fighter) +
+        (showReadiness ? " · Lv. " + fighter.level + (fighter.fatigue ? " · Fatigue " + fighter.fatigue + "/4" : "") : "") +
+        (reason ? " · " + reason : fighter.injury ? " · minor injury" : "") + "</option>";
+    }).join("");
   }
 
   function findFighter(id) {
+    if (Number(id) === -1) return state.playerDatu;
     return state.roster.find(fighter => fighter.id === Number(id));
   }
 
@@ -369,6 +424,12 @@
     const recruitment = offer ? "<div class='request'><h3>" + label(offer.fighter) + "</h3><p>" +
       M.personalities[offer.fighter.personality].name + " · " +
       (offer.cost ? "Hired through this rivalry" : "Wants to join your settlement") +
+      "</p><p>" + (offer.reason ?? "A visitor looking for a place in your settlement.") +
+      '</p><div class="recruit-appearance" aria-label="Recruitment outfit preview">' +
+      '<figure><canvas id="visitor-before" width="96" height="112" aria-label="Visitor in neutral travel clothes"></canvas><figcaption>Travel clothes</figcaption></figure>' +
+      '<span aria-hidden="true">→</span><figure><canvas id="visitor-after" width="96" height="112" aria-label="Same visitor wearing your faction outfit"></canvas>' +
+      '<figcaption>' + datuLabels[state.datu] + '</figcaption></figure></div>' +
+      '<p class="recruit-identity-note">Same fighter · faction outfit after joining</p><p>' + M.fighterStatText(offer.fighter) + "</p><p>Leaves after campaign day " + offer.expiresOn +
       "</p><p>Food needed each day after accepting: " + (M.consumption(state) + 1) +
       "</p><button data-recruit " + (state.gold < offer.cost ? "disabled" : "") + ">" +
       (offer.cost ? "Hire for " + offer.cost + " gold" : "Welcome volunteer") + "</button></div>" : "";
@@ -376,6 +437,11 @@
       "<p>Mandirigmas sent on requests miss every bout until they return.</p>" +
       (ready.length && jobs ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) + "</select></label>" : "") +
       (jobs || "<p>No more requests today.</p>") + recruitment);
+    if (offer) {
+      const signal = new AbortController().signal;
+      A.drawCombatPreview(get("visitor-before"), offer.fighter, { signal });
+      A.drawCombatPreview(get("visitor-after"), M.recruitmentAppearance(state, offer.fighter), { signal });
+    }
     overlay.querySelectorAll("[data-job]").forEach(button => button.addEventListener("click", () => {
       const fighter = formFighter();
       if (!fighter) return;
@@ -385,17 +451,43 @@
     overlay.querySelector("[data-recruit]")?.addEventListener("click", () => {
       const recruit = state.offer?.fighter;
       if (!M.recruit(state)) return;
-      villagersById.set(recruit.id, { area: "requests", x: 264, y: 92, route: [], role: null });
+      if (!villagersById.has(recruit.id)) villagersById.set(recruit.id, { area: "requests", x: 264, y: 106, route: [], role: null });
       confirmAssignment(true, recruit, recruit.name + " joined your roster.", recruit.name + " is in the village.");
     });
   }
 
+  function goldChangeText(amount, label = "") {
+    const text = document.createElement("span");
+    text.className = amount > 0 ? "gold-gain" : amount < 0 ? "gold-loss" : "gold-neutral";
+    text.textContent = label + (amount < 0 ? "−" : "+") + Math.abs(amount) + " gold";
+    return text;
+  }
+
+  function wagerText(amount) {
+    return amount === 0 ? "No wager" : goldChangeText(amount, amount > 0 ? "Wager profit " : "Wager loss ");
+  }
+
   function showArena(choices = {}) {
+    if (!M.isBoutDay(state)) {
+      dialog("arena", "Preparation day", "<p>Scheduled bouts on days " + state.boutDays.join(", ") +
+        ".</p><p>The Datus join four Mandirigmas each for a 5v5 showdown on day " + state.datuDay +
+        ". Recruit four fighters and keep them ready.</p><p>Train, recover, meet visitors, or complete village requests today.</p>" +
+        '<div class="actions"><button class="primary" data-rest-day>End preparation day</button></div>');
+      overlay.querySelector("[data-rest-day]").addEventListener("click", nextDay);
+      return;
+    }
     const { teamSize, unlocked, eligible, opponents } = M.boutLineup(state);
     const available = eligible.sort((a, b) => Number(Boolean(a.injury)) - Number(Boolean(b.injury)) ||
       b.level - a.level || a.fatigue - b.fatigue);
+    const eligibleFighters = new Set(available);
+    const unavailableFighters = M.living(state).filter(fighter => !eligibleFighters.has(fighter));
+    const unavailable = new Map(unavailableFighters.map(fighter =>
+      [fighter.id, M.availability(fighter) || "Minor injury · 1v1 only"]));
+    const lineupOptions = fighterOptions([...available, ...unavailableFighters], { showReadiness: true, unavailable });
+    const unavailableNote = unavailableFighters.length ? "<p>Unavailable today<br>" +
+      unavailableFighters.map(fighter => fighter.name + " · " + unavailable.get(fighter.id)).join("<br>") + "</p>" : "";
     const teams = teamSize > 1;
-    const format = teamSize + "v" + teamSize;
+    const format = state.day === state.datuDay ? "5v5 Datu showdown" : teamSize + "v" + teamSize;
     const intel = state.scouted ? '<div class="scouting-lineup">' + opponents.map(enemy => "<div><strong>" + label(enemy) +
       "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p></div>").join("") + "</div>" :
       "<strong>" + (teams ? "Opponents unknown" : "Opponent unknown") + "</strong><p>Scout for 4 gold to reveal today’s lineup.</p>";
@@ -406,20 +498,46 @@
         (id === (choices.stances?.[index] ?? "balanced") ? " selected" : "") + ">" + stance.label + "</option>").join("");
       const number = teams ? " " + (index + 1) : "";
       return '<div class="fields"><label class="field">Mandirigma' + number + '<select name="fighter">' +
-        fighterOptions(available, true) + '</select></label><label class="field">Stance' + number +
-        '<select name="stance">' + options + "</select></label></div>";
+        lineupOptions + '</select></label><label class="field">Stance' + number +
+        '<select name="stance">' + options + '</select></label></div><p class="class-guide" data-class-guide></p>';
     }).join("");
     let explanation = "Choose " + teamSize + " healthy Mandirigma" + (teams ? "s." : ".");
     if (state.rivalry === 1) explanation = "Team bouts unlock after the first rivalry.";
     else if (teamSize < unlocked) explanation = "Today’s lineup is " + format +
       ". This rivalry allows up to " + unlocked + "v" + unlocked + " when enough healthy fighters are available.";
+    if (state.day === state.datuDay) explanation = "Select four healthy Mandirigmas. Your Datu joins as the fifth fighter, facing four rivals and their Datu.";
     dialog("arena", "Prepare for " + format, "<p>" + explanation + '</p><div class="opponent">' + intel +
       (state.scouted ? "" : '<button data-scout ' + (state.gold < 4 ? "disabled" : "") + '>Send a scout</button>') +
-      "</div>" + (available.length ? "<form id='bout-form'>" + fields +
+      "</div>" + unavailableNote + (available.length >= teamSize ? "<form id='bout-form'>" + fields +
       '<label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
-      maxWager + '" value="' + wager + '" step="1" required></label><p>Win and gain your stake in profit. Lose and pay your stake.</p>' +
+      maxWager + '" value="' + wager + '" step="1" required></label>' +
+      '<div id="bout-payout" aria-live="polite" aria-atomic="true"></div>' +
       "<div class='actions'><button type='submit' class='primary'>Send lineup to the arena</button></div></form>"
-      : "<p>No fighter is available. You can yield today’s bout.</p><div class='actions'><button data-forfeit>Yield today’s bout</button></div>"));
+      : "<p>You need " + teamSize + " available fighters for this lineup. Visit the Gathering Place to recruit or return after preparing your roster.</p><div class='actions'><button data-forfeit>Yield today’s bout</button></div>"));
+    const wagerInput = overlay.querySelector("[name=wager]");
+    function updatePayout() {
+      const output = get("bout-payout");
+      if (!wagerInput.validity.valid || wagerInput.value === "") {
+        output.textContent = "Enter a whole-number wager from 0 to " + maxWager + " gold to see the payout.";
+        return;
+      }
+      const stake = Number(wagerInput.value);
+      const current = document.createElement("p");
+      current.textContent = "Current gold " + state.gold;
+      output.replaceChildren(current, ...[true, false].map(won => {
+        const payout = M.boutPayout(won, stake);
+        const line = document.createElement("p");
+        const total = document.createElement("strong");
+        total.textContent = (won ? "After winning " : "After losing ") + (state.gold + payout.goldChange) + " gold";
+        line.append(total, " (", goldChangeText(payout.goldChange), ")", document.createElement("br"),
+          goldChangeText(payout.fightReward, "Fight reward "), " · ", wagerText(payout.wagerChange));
+        return line;
+      }));
+    }
+    if (wagerInput) {
+      wagerInput.addEventListener("input", updatePayout);
+      updatePayout();
+    }
     const selectors = [...overlay.querySelectorAll("[name=fighter]")];
     const selected = new Set();
     selectors.forEach((selector, index) => {
@@ -431,12 +549,33 @@
     function disableDuplicates() {
       for (const selector of selectors) {
         for (const option of selector.options) {
-          option.disabled = selectors.some(other => other !== selector && other.value === option.value);
+          option.disabled = unavailable.has(Number(option.value)) ||
+            selectors.some(other => other !== selector && other.value === option.value);
         }
       }
     }
     selectors.forEach(selector => selector.addEventListener("change", disableDuplicates));
     disableDuplicates();
+    const guides = [...overlay.querySelectorAll("[data-class-guide]")];
+    const stanceSelectors = [...overlay.querySelectorAll("[name=stance]")];
+    function updateClassGuides() {
+      selectors.forEach((selector, index) => {
+        const fighter = findFighter(selector.value);
+        if (!fighter) return;
+        const skill = M.skills[fighter.type];
+        const heading = document.createElement("strong");
+        heading.textContent = M.classes[fighter.type].name + " · " + M.classAdvantages[fighter.type];
+        const stats = document.createElement("span");
+        stats.className = "fighter-stats";
+        stats.title = "Speed is base attacks per minute before recovery, combos and skills. Block and dodge are chances per incoming attack.";
+        stats.textContent = M.fighterStatText(fighter, stanceSelectors[index].value);
+        guides[index].replaceChildren(stats, document.createElement("br"), heading, document.createElement("br"),
+          skill.name + " · " + skill.description);
+      });
+    }
+    selectors.forEach(selector => selector.addEventListener("change", updateClassGuides));
+    stanceSelectors.forEach(selector => selector.addEventListener("change", updateClassGuides));
+    updateClassGuides();
     overlay.querySelector("[data-scout]")?.addEventListener("click", () => {
       if (state.gold < 4 || state.scouted) return;
       const nextChoices = {
@@ -455,6 +594,7 @@
       const fields = new FormData(event.currentTarget);
       if (!M.musterBout(state, fields.getAll("fighter").map(findFighter), fields.getAll("stance"),
         Number(fields.get("wager")))) return;
+      sound?.unlock();
       startMuster();
     });
     overlay.querySelector("[data-forfeit]")?.addEventListener("click", () => {
@@ -479,40 +619,47 @@
 
   function placeDatu(area, spot) {
     villageArea = area;
+    villageReturnPoint = null;
     Object.assign(position, { x: spot.x, y: spot.y, mirror: false, back: area !== "village",
       direction: area === "village" ? "south" : "north", walkTime: 0 });
     keys.clear();
+    villageSignOpacities.clear();
     nearest = null;
     get("location-prompt").hidden = true;
-    const nav = get("map-links");
-    nav.hidden = true;
-    get("map-toggle").setAttribute("aria-expanded", "false");
+    closeCampaignPanel();
     setVillageNotice("");
   }
 
-  function enterPlace(place) {
+  function enterPlace(place, entrance = A.places[place]) {
     if (screen || state?.phase !== "village" || !A.rooms[place]) return;
     if (villageArea === place) {
       openService(place);
       return;
     }
-    placeDatu(place, { x: A.roomDoor.x, y: A.roomDoor.y - 18 });
+    const door = A.roomDoorFor(place);
+    placeDatu(place, { x: door.x, y: door.y - 24 });
+    villageReturnPoint = entrance;
     renderHud();
     canvas.focus({ preventScroll: true });
   }
 
   function leavePlace() {
     if (screen || state?.phase !== "village" || villageArea === "village") return;
-    const place = A.places[villageArea];
-    placeDatu("village", { x: place.x, y: place.y + 7 });
+    const place = villageReturnPoint ?? A.places[villageArea];
+    placeDatu("village", { x: place.x, y: place.y + 12 });
     renderHud();
     canvas.focus({ preventScroll: true });
   }
 
   function startMuster() {
-    if (villageArea !== "arena") placeDatu("arena", { x: A.roomDoor.x, y: A.roomDoor.y - 18 });
+    if (villageArea !== "arena") {
+      const door = A.roomDoorFor("arena");
+      placeDatu("arena", { x: door.x, y: door.y - 24 });
+    }
     assignmentNotice = null;
-    musterTravel = { ready: 0, wait: 0, march: 0 };
+    musterTravel = { ready: 0, wait: 0, march: 0, fade: 0, follower: null };
+    const selected = (state.muster?.players ?? []).map(findFighter);
+    A.preloadCombat(campaignCombatants([...selected, ...M.boutLineup(state).opponents].filter(Boolean)));
     setVillageNotice("The selected fighters are walking to the Arena Gate.");
     closeDialog();
     save();
@@ -520,7 +667,7 @@
     canvas.focus({ preventScroll: true });
   }
 
-  function finishMuster() {
+  function finishMuster(withArrival = false) {
     musterTravel = null;
     if (!M.enterMusteredBout(state)) {
       setVillageNotice("The lineup is no longer available. Choose your fighters again.");
@@ -528,10 +675,12 @@
       renderHud();
       return;
     }
-    state.report.startedAt = Date.now();
+    const arrivalDuration = withArrival ? (reduceMotion() ? 850 : 2350) : 0;
+    if (withArrival) state.report.datuFollowed = true;
+    state.report.startedAt = Date.now() + arrivalDuration;
     setVillageNotice("");
     save();
-    startPlayback();
+    startPlayback(arrivalDuration);
   }
 
   function stepMuster(dt) {
@@ -554,8 +703,12 @@
       musterTravel.wait += dt;
       return;
     }
-    if (!musterTravel.march) {
-      setVillageNotice(walkers.length === 1 ? "Your fighter is entering the arena." : "Your Mandirigmas are entering together.");
+    if (!musterTravel.follower) {
+      const gate = { x: A.W / 2, y: A.musterSpot(0, 1, true).y };
+      const route = A.walkRoute("arena", position, gate).map(spot => ({ ...spot, area: "arena" }));
+      musterTravel.follower = { ...position, area: "arena", route };
+      keys.clear();
+      setVillageNotice("The Datu follows the lineup through the rear gate.");
     }
     musterTravel.march += dt;
     const progress = Math.min(1, musterTravel.march / 1000);
@@ -568,7 +721,11 @@
       actor.back = true;
       actor.direction = "north";
     });
-    if (progress === 1) finishMuster();
+    if (progress === 1 && !musterTravel.follower.route.length) {
+      const fadeDuration = reduceMotion() ? 140 : 330;
+      musterTravel.fade = Math.min(1, musterTravel.fade + dt / fadeDuration);
+      if (musterTravel.fade === 1) finishMuster(true);
+    }
   }
 
   function nextDay() {
@@ -579,7 +736,7 @@
       startHomecoming();
       return;
     }
-    placeDatu("village", { x: 171, y: 137 });
+    placeDatu("village", A.villageSpawn);
     save();
     renderHud();
     if (state.phase === "summary") showSummary();
@@ -587,7 +744,8 @@
   }
 
   function startHomecoming() {
-    placeDatu("arena", { x: A.roomDoor.x, y: A.roomDoor.y - 25 });
+    const door = A.roomDoorFor("arena");
+    placeDatu("arena", { x: door.x, y: door.y - 24 });
     const ids = Array.isArray(state.homecoming?.players) ? state.homecoming.players : [];
     ids.forEach((id, index) => villagersById.set(id, {
       ...A.musterSpot(index, ids.length, true), area: "arena", role: "return", route: []
@@ -644,7 +802,7 @@
       "<div class='actions'><button class='primary' data-continue>" + (won ? "Face another rival" : "Relocate") + "</button></div>", false);
     overlay.querySelector("[data-continue]").addEventListener("click", () => {
       if (!M.nextRivalry(state)) return;
-      placeDatu("village", { x: 171, y: 137 });
+      placeDatu("village", A.villageSpawn);
       villagersById.clear();
       save();
       renderHud();
@@ -652,25 +810,60 @@
     });
   }
 
-  function startPlayback() {
+  function campaignCombatants(fighters) {
+    const used = new Map();
+    for (const fighter of fighters) {
+      if (!A.combatSet(fighter)) continue;
+      if (!used.has(fighter.type)) used.set(fighter.type, new Set());
+      used.get(fighter.type).add(fighter.look.animationSet);
+    }
+    return fighters.map(fighter => {
+      if (A.combatSet(fighter)) return fighter;
+      const variants = A.combatVariants(fighter.type).filter(variant => !/^(olive-rattan|indigo-clay|rust-sand)-/.test(variant.id));
+      if (!variants.length) return fighter;
+      if (!used.has(fighter.type)) used.set(fighter.type, new Set());
+      const chosen = used.get(fighter.type);
+      const start = Math.max(0, (fighter.id ?? 1) - 1) % variants.length;
+      const choices = [...variants.slice(start), ...variants.slice(0, start)];
+      const { id: animationSet } = choices.find(variant => !chosen.has(variant.id)) ?? choices[0];
+      chosen.add(animationSet);
+      return { ...fighter, look: { ...fighter.look, animationSet } };
+    });
+  }
+
+  function startPlayback(arrivalDuration = 0) {
     if (!state.report) return;
     const report = state.report;
     const team = (report.players ?? [report.player]).map(findFighter);
     const opponents = report.opponents ?? [report.enemy];
-    const fighters = [...team, ...opponents];
+    const fighters = campaignCombatants([...team, ...opponents]);
+    const sideProfile = fighters.every(fighter => A.combatSet(fighter));
     A.preloadCombat(fighters);
-    const choreography = planArena(fighters, report.events, team.length);
-    const duration = report.duration ? choreography.events.at(-1).at : null;
-    if (duration) report.presentationDuration = duration;
-    const offset = report.startedAt ? Math.max(0, Date.now() - report.startedAt) : 0;
+    const walkSpeed = arenaWalkSpeed;
+    const choreography = planArena(fighters, report, team.length, sideProfile, true, walkSpeed);
+    const timing = arenaImpactTiming(choreography, team.length);
+    const duration = report.duration ? choreography.endAt ?? choreography.events.at(-1).at : null;
+    const rate = arenaBoutRate;
+    if (duration) report.presentationDuration = (duration + timing.holdTime) / rate;
+    const wallTime = Date.now();
+    if (!arrivalDuration && report.startedAt > wallTime) {
+      report.startedAt = wallTime;
+      save();
+    }
+    const offset = report.startedAt ? Math.max(0, wallTime - report.startedAt) : 0;
     playback = {
       index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
+      damageNumbers: [],
       skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
       downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), footwork: fighters.map(() => null),
-      ...choreography, duration,
-      origin: performance.now() - offset, elapsed: 0, fighters,
+      ...choreography, duration, timing, rate, walkSpeed, sideProfile, freeRoam: true,
+      origin: performance.now() - offset + arrivalDuration, elapsed: 0, fighters,
       finished: !report.duration
     };
+    if (arrivalDuration && !playback.finished) {
+      const { positions, targets } = arenaLayout(0);
+      playback.arrival = { duration: arrivalDuration, positions, targets };
+    }
     renderHud();
     screen = "battle";
     keys.clear();
@@ -678,14 +871,19 @@
     get("location-prompt").hidden = true;
     overlay.innerHTML = '<div class="battle-log"><div class="battle-line"><p id="bout-message" aria-live="polite"></p>' +
       '<span id="bout-clock" aria-label="Bout time">0:00</span></div><div class="actions">' +
-      '<button id="skip-bout">Skip to result</button><button class="primary" id="review-bout" hidden>View bout summary</button></div></div>';
+      '<button id="skip-bout">Skip to result</button><button class="primary" id="review-bout" hidden>View bout summary</button>' +
+      '<label><input type="checkbox" id="bout-sound"> Combat sound</label></div></div>';
+    sound?.bindToggle(get("bout-sound"));
+    overlay.addEventListener("pointerdown", () => sound?.unlock(), { once: true });
     get("skip-bout").addEventListener("click", () => {
+      sound?.stop();
       report.skipped = true;
       save();
       finishPlayback();
     });
     get("review-bout").addEventListener("click", showCurrentDebrief);
     if (playback.finished || report.skipped) finishPlayback();
+    else if (playback.arrival) get("bout-message").textContent = "The lineup enters the arena. The Datu steps to the rail.";
     else get("bout-message").textContent = team.length > 2
       ? "Your " + team.length + " Mandirigmas face " + state.rival + "’s team."
       : team.map(fighter => fighter.name).join(" and ") +
@@ -702,42 +900,140 @@
   }
 
   function isStrike(event) {
-    return event.effect === "hit" || event.effect === "block" || event.effect === "dodge";
+    return event.effect === "hit" || event.effect === "block" || event.effect === "dodge" || event.effect === "rally";
   }
 
-  function stepPlayback(now) {
-    playback.elapsed = Math.min(playback.duration, Math.max(0, now - playback.origin));
+  function arenaImpactTiming(choreography, teamSize, regularHolds = true) {
+    const enabled = !reduceMotion();
+    return teamSize > 1 && enabled
+      ? applyLocalImpactTiming(choreography, regularHolds)
+      : makeImpactTiming(choreography.strikes, enabled, regularHolds);
+  }
+
+  function makeImpactTiming(strikes, enabled, regularHolds = false) {
+    const holds = new Map();
+    if (enabled) {
+      for (const event of strikes) {
+        const regular = regularHolds ? (event.effect === "block" ? 30 : 50) : 0;
+        const hold = A.impactPause(event, event.bloodStrength, event.comboFinisher, regular);
+        if (hold) holds.set(event.at, Math.max(holds.get(event.at) ?? 0, hold));
+      }
+    }
+    return {
+      holdTime: [...holds.values()].reduce((total, hold) => total + hold, 0),
+      timeAt(time) {
+        for (const [at, hold] of holds) {
+          if (time < at) break;
+          time = Math.max(at, time - hold);
+        }
+        return time;
+      }
+    };
+  }
+
+  function applyLocalImpactTiming(choreography, regularHolds = false) {
+    const delays = choreography.tracks.map(() => 0);
+    let lastHoldEnd = 0;
+    let precedingStrike;
+    for (const event of choreography.events) {
+      if (event.effect === "decision") continue;
+      const target = strikeTarget(event);
+      const delay = Math.max(delays[event.actor], delays[target]);
+      if (!isStrike(event)) {
+        event.at = precedingStrike?.sourceAt === event.at ? precedingStrike.at : event.at + delay;
+        continue;
+      }
+      precedingStrike = event;
+      event.sourceAt = event.at;
+      event.at += delay;
+      const regular = regularHolds ? (event.effect === "block" ? 30 : 50) : 0;
+      const hold = A.impactPause(event, event.bloodStrength, event.comboFinisher, regular);
+      event.hold = hold;
+      const { launch, receive } = event.approach;
+      launch.sourceAt = receive.sourceAt = event.sourceAt;
+      launch.at = receive.at = event.at;
+      launch.hold = receive.hold = hold;
+      delays[event.actor] = delays[target] = delay + hold;
+      lastHoldEnd = Math.max(lastHoldEnd, event.at + hold);
+    }
+    for (const event of choreography.events) {
+      if (event.effect === "decision") event.at = Math.max(event.at, lastHoldEnd);
+    }
+    choreography.events.sort((a, b) => a.at - b.at);
+    choreography.strikes.sort((a, b) => a.at - b.at);
+    choreography.bloodMarks = choreography.strikes.filter(event => event.bloodStrength).map(event => ({
+      at: event.at, x: event.approach.receive.x, y: event.approach.receive.y,
+      direction: event.approach.direction, strength: event.bloodStrength
+    }));
+    for (const track of choreography.tracks) track.forEach((spot, index) => {
+      spot.nextContact = track[index + 1]?.at ?? Infinity;
+    });
+    choreography.endAt = Math.max(lastHoldEnd, choreography.events.at(-1).at);
+    return { holdTime: 0, timeAt: time => time };
+  }
+
+  function soundCue(event) {
+    const { contact, receive } = event.approach;
+    const x = event.effect === "dodge" ? receive.x : contact.x;
+    return { effect: event.effect, strength: event.bloodStrength, pan: x / (A.W / 2) - 1 };
+  }
+
+  function advancePlayback(elapsed, onEvent) {
+    playback.elapsed = elapsed;
     while (playback.events[playback.index]?.at <= playback.elapsed) {
       const event = playback.events[playback.index++];
       if (isStrike(event) && event.effect !== "dodge") {
         const target = strikeTarget(event);
-        if (playback.hp[target] > 0 && event.hp[target] === 0) {
+        const damage = event.damage;
+        if (damage > 0 && elapsed - event.at < damageNumberDuration) {
+          playback.damageNumbers.push({ target, damage, at: event.at, direction: event.approach.direction });
+        }
+        if (damage > 0 && playback.hp[target] === damage) {
           playback.downSpots[target] = event.approach.receive;
           playback.downTimes[target] = event.at;
           playback.downFacings[target] = event.approach.receive.facing;
         }
+        if (damage > 0) {
+          const hp = playback.hp.slice();
+          hp[target] -= damage;
+          playback.hp = hp;
+        }
       }
-      playback.hp = event.hp;
       if (event.attackSkill) playback.skillCues[event.actor] = { type: event.attackSkill, at: event.at };
       if (event.defenseSkill) playback.skillCues[strikeTarget(event)] = { type: event.defenseSkill, at: event.at };
-      get("bout-message").textContent = event.text;
+      if (playback.deaths && (event.effect === "fatal" || event.effect === "killed")) {
+        playback.deaths[strikeTarget(event)] = event.at;
+      }
+      onEvent?.(event);
     }
-    const time = clockText(playback.elapsed);
-    if (get("bout-clock").textContent !== time) get("bout-clock").textContent = time;
-    if (playback.elapsed >= playback.duration) finishPlayback(now);
+  }
+
+  function stepPlayback(now) {
+    const displayTime = Math.max(0, now - playback.origin) * playback.rate;
+    const time = Math.min(playback.duration, playback.timing.timeAt(displayTime));
+    const cues = [];
+    advancePlayback(time, event => {
+      get("bout-message").textContent = event.text;
+      if (isStrike(event) && event.effect !== "rally" && time - event.at < 120) cues.push(soundCue(event));
+    });
+    sound?.play(cues);
+    const finishTime = playback.duration + playback.timing.holdTime;
+    const clock = clockText(Math.min(displayTime, finishTime) / playback.rate);
+    if (get("bout-clock").textContent !== clock) get("bout-clock").textContent = clock;
+    if (displayTime >= finishTime) finishPlayback(now);
   }
 
   function finishPlayback(resultAt = null) {
     const report = state.report;
-    const finalEvent = playback.events.at(-1);
-    const preceding = playback.events.at(-2);
+    const finalEvent = report.events.at(-1);
+    const preceding = report.events.at(-2);
     playback.finished = true;
     playback.resultAt = resultAt;
     playback.hp = finalEvent.hp;
     playback.elapsed = playback.duration ?? 0;
     const clock = get("bout-clock");
     clock.hidden = !playback.duration;
-    if (playback.duration) clock.textContent = clockText(playback.duration);
+    if (playback.duration) clock.textContent = clockText(report.presentationDuration);
     const amount = report.goldChange;
     get("bout-message").textContent = (report.won ? "Victory. " : "Defeat. ") +
       (preceding?.effect === "down" ? preceding.text + " " : "") + finalEvent.text +
@@ -798,7 +1094,7 @@
 
   function showDebrief(summary, current = false) {
     dialog("debrief", "Bout summary",
-      '<p id="debrief-meta"></p><h3 id="debrief-result"></h3><p id="debrief-reason"></p>' +
+      '<p id="debrief-meta"></p><h3 id="debrief-result"></h3><p id="debrief-gold"></p><p id="debrief-reason"></p>' +
       '<div id="debrief-totals" class="debrief-totals"></div>' +
       (current ? '<div class="actions"><button class="primary" id="debrief-next">End the day</button></div>' : "") +
       '<h3 class="debrief-roster-heading">Your Mandirigmas</h3><div class="debrief-roster" id="debrief-home"></div>' +
@@ -808,8 +1104,11 @@
     const format = summary.teamSize + "v" + summary.teamSize;
     get("debrief-meta").textContent = "Rivalry " + summary.rivalry + " · Day " + summary.day + " · " + format +
       " against " + summary.rival + (summary.duration ? " · " + clockText(summary.duration) : "");
-    get("debrief-result").textContent = (summary.won ? "Victory" : "Defeat") + " · " +
-      (summary.goldChange >= 0 ? "+" : "−") + Math.abs(summary.goldChange) + " gold";
+    get("debrief-result").replaceChildren((summary.won ? "Victory" : "Defeat") + " · ",
+      goldChangeText(summary.goldChange), " total");
+    const fightReward = summary.fightReward ?? (summary.won ? 16 : 6);
+    const wagerChange = summary.wagerChange ?? summary.goldChange - fightReward;
+    get("debrief-gold").replaceChildren(goldChangeText(fightReward, "Fight reward "), " · ", wagerText(wagerChange));
     const first = summary.knockouts.length > 1 && summary.knockouts[0];
     const winners = summary.won ? summary.fighters.slice(0, summary.teamSize) : summary.fighters.slice(summary.teamSize);
     const topDamage = winners.reduce((leader, fighter) => fighter.damage > leader.damage ? fighter : leader);
@@ -834,10 +1133,46 @@
   }
 
   function villageHome(id) {
-    const homes = [[150, 112], [192, 145], [259, 193], [190, 101], [149, 196], [266, 126],
-      [106, 194], [88, 111], [275, 102], [287, 168], [202, 209], [173, 178]];
+    const homes = [[226, 162], [263, 220], [372, 299], [245, 116], [210, 307], [430, 140],
+      [137, 286], [158, 170], [419, 151], [497, 269], [315, 321], [268, 279]];
     const [x, y] = homes[id % homes.length];
     return { x, y };
+  }
+
+  function planVillageRoam(actor, home, now) {
+    if (actor.roamAfter === undefined) {
+      actor.roamAfter = now + 650 + Math.random() * 1550;
+      return;
+    }
+    if (now < actor.roamAfter) return;
+    actor.roamAfter = undefined;
+
+    // Pick a clear walk within the villager's neighborhood.
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const angle = Math.random() * 2 * Math.PI;
+      const radius = Math.sqrt(Math.random());
+      const x = home.x + Math.cos(angle) * radius * 43;
+      const y = home.y + Math.sin(angle) * radius * 29;
+      const dx = x - actor.x;
+      const dy = y - actor.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 12) continue;
+      const steps = Math.ceil(distance / 2);
+      let clear = true;
+      for (let step = 1; step <= steps; step++) {
+        if (!A.areaWalkable("village", actor.x + dx * step / steps, actor.y + dy * step / steps)) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+      actor.route.push({ x, y, area: "village", roaming: true });
+      return;
+    }
+  }
+
+  function activeTrainingPosts() {
+    return Math.max(4, M.living(state).filter(fighter => fighter.trained).length);
   }
 
   function routeVillager(actor, goal) {
@@ -845,7 +1180,8 @@
     let point = actor.area ? { x: actor.x, y: actor.y } : A.places.requests;
     const route = actor.area ? [] : [{ ...point, area }];
     function walkTo(destination) {
-      A.walkRoute(area, point, destination).forEach(spot => route.push({ ...spot, area }));
+      const practiceCount = area === "train" ? activeTrainingPosts() : undefined;
+      A.walkRoute(area, point, destination, practiceCount).forEach(spot => route.push({ ...spot, area }));
       point = destination;
     }
     function crossInto(nextArea, doorway) {
@@ -855,23 +1191,24 @@
     }
     if (area !== goal.area) {
       if (area !== "village") {
-        walkTo(A.roomDoor);
+        walkTo(A.roomDoorFor(area));
         crossInto("village", A.places[area]);
       }
       if (goal.area !== "village") {
         walkTo(A.places[goal.area]);
-        crossInto(goal.area, A.roomDoor);
+        crossInto(goal.area, A.roomDoorFor(goal.area));
       }
     }
     if (goal.role === "away") walkTo(A.dispatchDesk);
     walkTo(goal);
     actor.route = route;
+    actor.roamAfter = undefined;
     actor.role = goal.role;
     actor.slot = goal.slot;
   }
 
-  function advanceVillager(actor, dt) {
-    let remaining = dt * .12;
+  function advanceVillager(actor, dt, speed = actor.route[0]?.roaming ? .044 : .12) {
+    let remaining = dt * speed;
     while (actor.route.length) {
       const next = actor.route[0];
       const dx = next.x - actor.x;
@@ -909,6 +1246,11 @@
     return walkDirection(dx, dy);
   }
 
+  function faceSide(spot, target, previous = "east") {
+    const dx = target.x - spot.x;
+    return Math.abs(dx) < 4 ? previous : dx < 0 ? "west" : "east";
+  }
+
   function turnBearing(previous, goal, dt, untilContact, reducedMotion) {
     const desired = compass.indexOf(goal);
     if (previous == null || reducedMotion || untilContact <= 0) return desired;
@@ -925,7 +1267,7 @@
 
   function villagers(now, dt) {
     if (!state) return [];
-    const living = M.living(state);
+    const living = [...M.living(state), ...(state.offer ? [state.offer.fighter] : [])];
     const activeIds = new Set(living.map(fighter => fighter.id));
     for (const id of villagersById.keys()) {
       if (!activeIds.has(id)) villagersById.delete(id);
@@ -938,6 +1280,7 @@
     for (const fighter of living) {
       const home = villageHome(fighter.id);
       let goal = { ...home, role: "home", area: "village" };
+      if (fighter === state.offer?.fighter) goal = { x: 264, y: 106, role: "visitor", area: "requests" };
       if (fighter.assignment) {
         goal = { ...A.dispatchExit, role: "away", area: "requests" };
       } else if (fighter.trained) {
@@ -950,7 +1293,9 @@
       }
       let actor = villagersById.get(fighter.id);
       if (!actor) {
-        actor = { ...goal, area: goal.role === "away" ? null : goal.area, route: [] };
+        actor = fighter === state.offer?.fighter
+          ? { ...A.villageSpawn, area: "village", role: null, route: [] }
+          : { ...goal, area: goal.role === "away" ? null : goal.area, route: [] };
         villagersById.set(fighter.id, actor);
       }
       const musterSlot = lineup.indexOf(fighter.id);
@@ -961,6 +1306,7 @@
         routeVillager(actor, goal);
       }
       const previous = { x: actor.x, y: actor.y, area: actor.area };
+      if (!actor.route.length && actor.role === "home") planVillageRoam(actor, home, now);
       if (actor.route.length) advanceVillager(actor, dt);
       const moving = actor.route.length > 0;
       if (!moving && assignmentNotice?.id === fighter.id) {
@@ -969,17 +1315,6 @@
       }
       if (actor.area !== villageArea) continue;
       const marching = actor.role === "muster" && musterTravel?.march > 0;
-      if (!moving && actor.role === "home") {
-        const phase = now / 1500 + fighter.id * 1.25;
-        const x = home.x + Math.cos(phase) * 8;
-        const y = home.y + Math.sin(phase) * 4;
-        if (A.areaWalkable("village", x, y)) {
-          actor.x = x;
-          actor.y = y;
-          actor.mirror = Math.sin(phase) > 0;
-          actor.direction = walkDirection(-Math.sin(phase) * 8, Math.cos(phase) * 4);
-        }
-      }
       const drill = !moving && actor.role === "train";
       const distance = previous.area === actor.area ? Math.hypot(actor.x - previous.x, actor.y - previous.y) : 0;
       const walking = distance > .035 || marching;
@@ -987,7 +1322,7 @@
         ? (actor.walkTime ?? 0) + strideTime(marching ? dt * .035 : distance, .65, actor.direction ?? "south") : 0;
       const time = walking ? actor.walkTime : now + fighter.id * 120;
       visible.push({
-        x: actor.x, y: actor.y, fighter, walking, time,
+        x: actor.x, y: actor.y, fighter, walking, time: walking && A.combatSet(fighter) ? time * .5 : time,
         step: walking ? Math.round(Math.sin(time / 80) * 2) : 0,
         direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
@@ -1013,33 +1348,101 @@
     const look = { hair: (index + 3) % 8, cloth: (index + 3) % 6, skin: (index + 1) % 5, face: index % 4, detail: 3 };
     return {
       x: room.guide.x + dx * progress, y: room.guide.y + dy * progress, service: true,
+      artScale: room.guide.artScale,
       fighter: { look, sprite: villageArea }, direction, walking,
       time: walking ? strideTime(Math.hypot(dx, dy) * travelTime / duration, .65, direction) : now + index * 57,
       mirror: direction.endsWith("west"), step: walking ? Math.round(Math.sin(travelTime / 125)) : 0
     };
   }
 
-  function drawVillage(now, dt) {
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function updateVillageResidents(now, dt) {
+    for (const resident of villageResidents) {
+      const { work } = resident;
+      resident.nextWorkAt ??= now + work.delay;
+      if (resident.workStartedAt !== null) {
+        resident.time = now - resident.workStartedAt;
+        if (resident.time < 5800) continue;
+        resident.workStartedAt = null;
+        resident.nextWorkAt = now + 7000 + Math.random() * 2300;
+        resident.roamAfter = undefined;
+      }
+      if (!resident.route.length && now >= resident.nextWorkAt) {
+        if (Math.hypot(resident.x - work.x, resident.y - work.y) < .1) {
+          resident.workStartedAt = now;
+          resident.direction = work.direction;
+          resident.walking = false;
+          resident.time = 0;
+          continue;
+        }
+        resident.route = A.walkRoute("village", resident, work)
+          .map(({ x, y }) => ({ x, y, area: "village", roaming: true }));
+        if (!resident.route.length) resident.nextWorkAt = now + 2000;
+      }
+      if (!resident.route.length) planVillageRoam(resident, resident.home, now);
+      const x = resident.x;
+      const y = resident.y;
+      if (resident.route.length) advanceVillager(resident, dt);
+      const distance = Math.hypot(resident.x - x, resident.y - y);
+      resident.walking = distance > 0;
+      resident.time = resident.walking ? (resident.time ?? 0) + strideTime(distance, .66, resident.direction) * .55 : 0;
+    }
+  }
+
+  function walkThroughVillageDoor(beforeY) {
+    if (state?.phase !== "village" || screen || beforeY === position.y) return false;
+    if (villageArea !== "village") {
+      const { x, y, halfWidth } = A.roomDoorFor(villageArea);
+      if (beforeY >= y || position.y < y || Math.abs(position.x - x) > halfWidth) return false;
+      leavePlace();
+      return true;
+    }
+    const entrance = A.villageEntrances.find(({ x, y, halfWidth }) =>
+      beforeY > y && position.y <= y && Math.abs(position.x - x) <= halfWidth);
+    if (!entrance) return false;
+    enterPlace(entrance.id, entrance);
+    return true;
+  }
+
+  function drawVillage(now, dt, viewWidth, viewHeight) {
+    const reducedMotion = reduceMotion();
     const canMove = canWalkVillage();
     const xMove = canMove ? Number(keys.has("right")) - Number(keys.has("left")) : 0;
     const yMove = canMove ? Number(keys.has("down")) - Number(keys.has("up")) : 0;
     const speed = dt * .085 * (xMove && yMove ? .707 : 1);
     const beforeX = position.x;
     const beforeY = position.y;
+    const practiceCount = villageArea === "train" ? activeTrainingPosts() : undefined;
     if (xMove) {
       position.mirror = xMove < 0;
       position.back = false;
-      if (A.areaWalkable(villageArea, position.x + xMove * speed, position.y)) position.x += xMove * speed;
+      if (A.areaWalkable(villageArea, position.x + xMove * speed, position.y, practiceCount)) position.x += xMove * speed;
     }
     if (yMove) {
       if (!xMove) position.back = yMove < 0;
-      if (A.areaWalkable(villageArea, position.x, position.y + yMove * speed)) position.y += yMove * speed;
+      if (A.areaWalkable(villageArea, position.x, position.y + yMove * speed, practiceCount)) position.y += yMove * speed;
     }
-    const travel = Math.hypot(position.x - beforeX, position.y - beforeY);
+    const follower = musterTravel?.follower;
+    if (screen !== "opening" && follower?.route.length && musterTravel.march >= 300) {
+      advanceVillager(follower, dt, .102);
+      position.x = follower.x;
+      position.y = follower.y;
+      position.direction = follower.direction;
+      position.mirror = follower.direction.endsWith("west");
+      position.back = follower.direction.startsWith("north");
+    }
+    const travel = walkThroughVillageDoor(beforeY) ? 0 : Math.hypot(position.x - beforeX, position.y - beforeY);
     if (travel) position.direction = walkDirection(position.x - beforeX, position.y - beforeY);
-    position.walkTime = travel ? position.walkTime + strideTime(travel, .76, position.direction) : 0;
+    const oliveDatu = state?.datu === 0 && Boolean(globalThis.BahaghariVillageSprites);
+    const walkCadence = oliveDatu ? .38 : 1;
+    position.walkTime = travel ? position.walkTime + strideTime(travel, .76, position.direction) * walkCadence : 0;
     const room = A.rooms[villageArea];
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    if (!room) {
+      const cameraX = Math.max(0, Math.min(position.x - viewWidth / 2, A.villageWidth - viewWidth));
+      const cameraY = Math.max(0, Math.min(position.y - viewHeight / 2, A.villageHeight - viewHeight));
+      ctx.translate(-cameraX, -cameraY);
+    }
     let painted = false;
     if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
     else painted = A.drawScenery(ctx, "village", scenery.village);
@@ -1050,9 +1453,9 @@
       const index = Object.keys(A.rooms).indexOf(villageArea);
       guide = villageGuide(room, index, now, reducedMotion);
       characters.push(guide);
-      if (villageArea === "requests" && state?.offer) {
-        characters.push({ x: 264, y: 92, service: true, fighter: state.offer.fighter });
-      }
+    } else if (state) {
+      updateVillageResidents(now, dt);
+      characters.push(...villageResidents);
     }
     if (state) {
       const look = A.datuLooks[state.datu];
@@ -1061,45 +1464,74 @@
         step: travel && !reducedMotion ? Math.round(Math.sin(position.walkTime / 83) * 2) : 0 });
     }
     const layers = !room && painted ? [...characters, ...A.villageProps] : characters.slice();
-    layers.sort((a, b) => a.y - b.y).forEach(character => {
-      if (character.tile !== undefined) {
-        A.drawVillageProp(ctx, character);
-        return;
-      }
-      A.sprite(ctx, character.x, character.y, character.fighter.look, {
-        ...character, still: character.still || reducedMotion
+    if (villageArea === "train") layers.push(...A.trainingPosts.slice(0, practiceCount ?? activeTrainingPosts()));
+    if (villageArea === "requests") layers.push(...A.gatheringTables);
+    if (villageArea === "arena") layers.push(...A.stagingBenches);
+    const silhouettes = !room && painted ? A.updateVillagePropFade(characters, dt, reducedMotion) : [];
+    const exploring = state?.phase === "village" && !screen && !openCampaignPanel();
+    if (!room && exploring) A.villageLabels(ctx, position, villageSignOpacities, dt, reducedMotion);
+    function drawActor(character) {
+      const proportions = character.datu && oliveDatu ? { artScale: .72, heightScale: .74 }
+        : room ? {} : character.datu ? { artScale: .69, heightScale: .77 }
+        : { artScale: .66, heightScale: .74 };
+      const spriteY = character.resting ? character.y - 4 : character.y;
+      A.sprite(ctx, character.x, spriteY, character.fighter.look, {
+        ...character, ...proportions, smoothArt: true, still: character.still || reducedMotion,
+        working: character.resident && character.workStartedAt !== null
       });
-      if (character.datu) A.rectangle(ctx, "#efc37c", character.x - 2, character.y - 43, 4, 2);
+    }
+    layers.sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y)).forEach(layer => {
+      if (layer.tile !== undefined) A.drawVillageProp(ctx, layer);
+      else if (layer.trainingPost) A.drawTrainingPost(ctx, layer);
+      else if (layer.gatheringTable) A.drawGatheringTable(ctx, layer);
+      else if (layer.stagingBench) A.drawStagingBench(ctx, layer);
+      else drawActor(layer);
     });
-    if (!room && painted) A.villageLabels(ctx);
+    ctx.save();
+    ctx.globalAlpha = .52;
+    silhouettes.forEach(drawActor);
+    ctx.restore();
+    ctx.restore();
     const sites = room ? [
       { x: guide.x, y: guide.y, action: "service", name: room.service },
-      { ...A.roomDoor, action: "exit", name: "Return to village" }
-    ] : Object.entries(A.places).map(([id, place]) => ({ id, ...place, action: "enter", name: "Enter " + place.name.toLowerCase() }));
-    const people = characters.filter(character => !character.datu && !character.service)
+      { ...A.roomDoorFor(villageArea), action: "exit", name: "Walk out to the village" }
+    ] : A.villageEntrances.map(entrance => ({
+      ...entrance, action: "enter"
+    }));
+    const people = characters.filter(character => !character.datu && !character.service && !character.resident)
       .map(character => ({ ...character, name: character.fighter.name }));
     let distance = 20;
     nearest = null;
-    if (state?.phase === "village" && !screen) for (const candidate of [...sites, ...people]) {
+    if (exploring) for (const candidate of [...sites, ...people]) {
       const gap = Math.hypot(position.x - candidate.x, position.y - candidate.y);
       if (gap >= distance || (!candidate.action && nearest?.action)) continue;
       nearest = candidate;
       distance = gap;
     }
     const prompt = get("location-prompt");
-    prompt.hidden = !nearest;
-    if (nearest) {
-      const text = "E · " + nearest.name;
+    const showPrompt = room && nearest;
+    prompt.hidden = !showPrompt;
+    if (showPrompt) {
+      const text = nearest.action === "exit" ? nearest.name : "E · " + nearest.name;
       if (prompt.textContent !== text) prompt.textContent = text;
     }
   }
 
-  function arenaScale(size) {
-    return size > 6 ? .46 : size > 2 ? .58 : size === 2 ? .86 : 1.12;
-  }
-
-  function patrolPositions(time, size) {
-    return size === 1 ? M.arenaPositions(time) : M.teamArenaPositions(time, size);
+  function patrolPositions(time, size, sideProfile = false) {
+    const patrolTime = sideProfile ? time * .85 : time;
+    const spots = size === 1 ? M.arenaPositions(patrolTime) : M.teamArenaPositions(patrolTime, size);
+    if (!sideProfile) return spots;
+    const opening = [[154, 112], [106, 110], [124, 150], [72, 152]];
+    return spots.map(({ x, y }, index) => {
+      const stagger = (index % size - (size - 1) / 2) * (index < size ? -30 : 30);
+      const patrol = {
+        x: Math.max(44, Math.min(340, 192 + (x - 192) * 1.25 + stagger)),
+        y: 133 + (y - 133) * (size >= 4 ? 1.12 : .42)
+      };
+      if (size !== 4 || time >= 1400) return patrol;
+      const [openX, openY] = opening[index % size];
+      return mixSpot({ x: index < size ? openX : 384 - openX, y: openY }, patrol, time / 1400);
+    });
   }
 
   function mixSpot(from, to, progress) {
@@ -1108,69 +1540,207 @@
     return { x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease };
   }
 
-  function planArena(fighters, sourceEvents, size) {
+  function arenaContactSpot(x, y, dx, dy, neighbors = []) {
+    const minX = 44 - Math.min(0, dx);
+    const maxX = 340 - Math.max(0, dx);
+    const minY = 82 - Math.min(0, dy);
+    const maxY = 197 - Math.max(0, dy);
+    const fit = (x, y) => ({ x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) });
+    const origin = fit(x, y);
+    if (!neighbors.length) return origin;
+
+    // Move both contact anchors together so weapons still meet at the authored point.
+    let best = origin;
+    let bestCost = Infinity;
+    for (const shiftY of [0, -16, 16, -32, 32]) {
+      for (const shiftX of [0, -20, 20, -40, 40]) {
+        const spot = fit(origin.x + shiftX, origin.y + shiftY);
+        let cost = Math.hypot(spot.x - origin.x, spot.y - origin.y) * .024;
+        for (const other of neighbors) {
+          const gap = Math.min(Math.hypot((spot.x - other.x) / 28, (spot.y - other.y) / 38),
+            Math.hypot((spot.x + dx - other.x) / 28, (spot.y + dy - other.y) / 38));
+          cost += Math.max(0, 1 - gap) ** 2 * 4;
+        }
+        if (cost < bestCost) {
+          best = spot;
+          bestCost = cost;
+        }
+      }
+    }
+    return best;
+  }
+
+  function planAuthoredMoves(fighters, events) {
+    const routes = {
+      blade: {
+        attacks: ["diagonal-cut", "planted-lunge", "thrust", "low-sweep"],
+        twoHits: ["rising-cut", "combo"], threeHits: ["combo-low", "backhand", "finisher"]
+      },
+      shield: {
+        attacks: ["shield-bash", "rising-rim"],
+        twoHits: ["shield-check", "shield-cut"], threeHits: ["shield-check", "combo-rim", "shield-cut"]
+      },
+      spear: {
+        attacks: ["spear-thrust", "spear-sweep"],
+        twoHits: ["spear-jab", "spear-rise"], threeHits: ["spear-jab", "spear-combo-sweep", "spear-rise"],
+        skill: "keep-at-bay"
+      },
+      skirmisher: {
+        attacks: ["quick-jab", "low-slash"],
+        twoHits: ["combo-jab", "combo-rise"], threeHits: ["combo-jab", "combo-cross", "combo-rise"],
+        skill: "slip-strike"
+      }
+    };
+    const moves = new Map();
+    for (const [index, fighter] of fighters.entries()) {
+      if (!A.combatSet(fighter)) continue;
+      const { attacks, twoHits, threeHits, skill = "skill" } = routes[fighter.type];
+      const strikes = events.filter(event => event.actor === index && isStrike(event));
+      let regular = 0;
+      let combo = twoHits;
+      for (const [step, event] of strikes.entries()) {
+        if (event.attackSkill) {
+          moves.set(event, fighter.isDatu ? event.attackSkill : skill);
+        } else if (event.comboStep > 1) {
+          moves.set(event, combo[event.comboStep - 1]);
+        } else if (strikes[step + 1]?.comboStep === 2) {
+          combo = strikes[step + 2]?.comboStep === 3 ? threeHits : twoHits;
+          moves.set(event, combo[0]);
+        } else {
+          moves.set(event, attacks[regular % attacks.length]);
+          regular++;
+        }
+      }
+    }
+    return moves;
+  }
+
+  function planArena(fighters, { events: sourceEvents, units }, size, sideProfile = false, freeRoam = false,
+    walkSpeed = arenaWalkSpeed) {
     const tracks = fighters.map(() => []);
-    const scale = arenaScale(size);
-    const opening = patrolPositions(0, size);
+    const scale = arenaFighterScale;
+    const sidePatrol = sideProfile && !freeRoam;
+    const opening = patrolPositions(0, size, sidePatrol);
     const events = [];
     const strikes = [];
+    const bloodMarks = [];
+    const authoredMoves = sideProfile ? planAuthoredMoves(fighters, sourceEvents) : new Map();
     let cursor = 0;
+    let previousHp = units.map(unit => unit.maxHp);
     for (const source of sourceEvents) {
       const event = { ...source, at: Math.max(cursor, source.at) };
+      const hpBefore = previousHp;
+      previousHp = source.hp;
       events.push(event);
       cursor = event.at;
       if (!isStrike(event)) continue;
       const actor = event.actor;
       const target = strikeTarget(event);
+      event.damage = Math.max(0, hpBefore[target] - event.hp[target]);
+      event.bloodStrength = A.bloodStrength(event, target, hpBefore[target]);
+      const defenseType = fighters[target].type;
+      event.attackClip = authoredMoves.get(source);
+      if (sideProfile && A.combatSet(fighters[target])) {
+        if (event.effect === "dodge" && defenseType === "skirmisher") event.dodgeClip = "dodge-roll";
+        if (event.effect === "block") {
+          if (defenseType === "shield") {
+            event.guardClip = event.defenseSkill ? "shield-hold" : "shield-brace";
+          } else if (defenseType === "spear") {
+            event.guardClip = "spear-parry";
+          } else if (defenseType === "skirmisher") {
+            event.guardClip = "crossed-guard";
+          } else {
+            const low = ["low-sweep", "thrust", "combo-low", "low-slash"].includes(event.attackClip) ||
+              fighters[actor].type === "spear";
+            event.guardClip = low ? "low-parry" : "braced-block";
+          }
+        }
+      }
       const prior = tracks[actor].at(-1);
       const otherPrior = tracks[target].at(-1);
-      const patrol = patrolPositions(event.at, size);
+      const patrol = patrolPositions(event.at, size, sidePatrol);
       const origin = index => {
         const last = tracks[index].at(-1);
         return last ? mixSpot(last, patrol[index], (event.at - last.at - 90) / 1280) : patrol[index];
       };
       const from = origin(actor);
       const to = origin(target);
-      const attackFacing = faceTarget(from, to, prior?.target === target ? prior.facing : undefined);
+      const previousFacing = prior?.target === target ? prior.facing : undefined;
+      const attackFacing = sideProfile ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
+        : faceTarget(from, to, previousFacing);
       const defenseFacing = compass[(compass.indexOf(attackFacing) + 4) % compass.length];
-      const weapon = A.combatContact(fighters[actor], attackFacing, "weapon");
-      const receiver = A.combatContact(fighters[target], defenseFacing, event.effect === "block" ? "guard" : "body");
+      const weapon = A.combatContact(fighters[actor], attackFacing, "weapon", event.attackClip);
+      const guardZone = weapon.y < -34 ? "high" : weapon.y > -17 ? "low" : "center";
+      if (event.effect === "block" && guardZone === "low" && ["olive-rattan", "indigo-clay", "rust-sand"].includes(A.combatSet(fighters[target])?.faction)) {
+        event.guardClip = { blade: "low-parry", shield: "shield-low-brace", spear: "spear-low-parry", skirmisher: "crossed-low-guard" }[defenseType];
+      }
+      const receiver = A.combatContact(fighters[target], defenseFacing,
+        event.effect === "block" ? "guard" : "body", event.guardClip, guardZone);
       const gapX = (weapon.x - receiver.x) * scale;
       const gapY = (weapon.y - receiver.y) * scale;
       const reach = Math.hypot(gapX, gapY) || 1;
-      const sidestep = event.effect === "dodge" ? 15 * scale * (actor % 2 ? -1 : 1) : 0;
-      const missX = -gapY / reach * sidestep;
-      const missY = gapX / reach * sidestep;
+      const roll = event.dodgeClip === "dodge-roll";
+      const sidestep = event.effect === "dodge"
+        ? (sideProfile ? (roll ? 39 : 31) : 19) * scale * (actor % 2 ? -1 : 1) : 0;
+      const missX = sideProfile ? Math.sign(gapX) * Math.abs(sidestep) : -gapY / reach * sidestep;
+      const missY = sideProfile ? 0 : gapX / reach * sidestep;
       const lead = last => Math.max(36, Math.min(760, event.at - (last?.at ?? 0)));
       const attackingLead = lead(prior) * .76;
       const share = attackingLead / (attackingLead + lead(otherPrior) * .24);
       const x = from.x + (to.x - from.x - gapX) * share;
       const y = from.y + (to.y - from.y - gapY) * share;
-      const fit = (first, second, lower, upper) => Math.max(lower - Math.min(first, second),
-        Math.min(0, upper - Math.max(first, second)));
-      const fitX = fit(x, x + gapX + missX, 44, 340);
-      const fitY = fit(y, y + gapY + missY, 82, 197);
-      const launch = { x: x + fitX, y: y + fitY, target, facing: attackFacing };
+      const neighbors = size > 1 && (event.comboStep ?? 1) === 1
+        ? patrol.flatMap((_, index) => index !== actor && index !== target && hpBefore[index] > 0 ? [origin(index)] : [])
+        : [];
+      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, neighbors);
+      const launch = { ...anchor, target, facing: attackFacing };
       const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
-        target: actor, facing: defenseFacing };
+        target: actor, facing: defenseFacing, evadeX: sideProfile ? missX : 0,
+        recovery: event.effect === "dodge" ? (roll ? 340 : 245) : 0 };
       const arrive = (index, previous, spot) => {
         const last = previous ?? opening[index];
         const distance = Math.hypot(last.x - spot.x, last.y - spot.y);
-        return (previous?.at ?? 0) + Math.max(95, 64 + distance / .18);
+        const minimum = sideProfile && previous ? 235 : 95;
+        return (previous?.at ?? 0) + Math.max(minimum, previous?.recovery ?? 0, 64 + distance / walkSpeed);
       };
       // When several blows are scheduled close together, allow the fighters to finish their approach.
-      cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, receive)));
+      const defenderApproach = { x: receive.x - missX, y: receive.y - missY };
+      cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, defenderApproach)));
       event.at = launch.at = receive.at = cursor;
-      event.approach = { launch, receive,
+      const direction = Math.sign(receive.x - launch.x) || (launch.facing.endsWith("west") ? -1 : 1);
+      event.approach = { launch, receive, direction, missX, missY,
         contact: { x: launch.x + weapon.x * scale, y: launch.y + weapon.y * scale } };
+      if (size > 1 && (event.comboStep ?? 1) === 1 && event.assist == null) {
+        let closest = 78;
+        for (let ally = 0; ally < fighters.length; ally++) {
+          if (ally === actor || (ally < size) !== (actor < size) || hpBefore[ally] === 0) continue;
+          const last = tracks[ally].at(-1);
+          if (last && cursor - last.at < 620) continue;
+          const from = origin(ally);
+          const side = from.y < launch.y ? -1 : 1;
+          const x = Math.max(44, Math.min(340, launch.x - direction * 32));
+          const y = Math.max(82, Math.min(197, launch.y + side * 40));
+          const distance = Math.hypot(x - from.x, y - from.y);
+          if (distance >= closest) continue;
+          event.support = { ally, x, y };
+          closest = distance;
+        }
+      }
+      if (event.bloodStrength) {
+        bloodMarks.push({ at: cursor, x: receive.x, y: receive.y, direction, strength: event.bloodStrength });
+      }
       tracks[actor].push(launch);
       tracks[target].push(receive);
       strikes.push(event);
     }
-    return { events, strikes, tracks };
+    for (const track of tracks) track.forEach((spot, index) => {
+      spot.nextContact = track[index + 1]?.at ?? Infinity;
+    });
+    for (const event of A.comboFinishers(strikes)) event.comboFinisher = true;
+    return { events, strikes, tracks, bloodMarks };
   }
 
-  function trackPosition(track, patrol, elapsed) {
+  function trackPosition(track, patrol, elapsed, sideProfile, walkSpeed) {
     let low = 0;
     let high = track.length;
     while (low < high) {
@@ -1180,23 +1750,46 @@
     }
     const before = track[low - 1];
     const next = track[low];
+    const hold = before?.hold ?? 0;
+    if (hold && elapsed < before.at + hold) return before;
     const settle = next ? next.at - Math.min(44, (next.at - (before?.at ?? 0)) / 4) : Infinity;
-    const leave = before ? before.at + 20 : 0;
+    const leave = before ? before.at + hold + 20 : 0;
+    const destination = next?.evadeX ? mixSpot({ x: next.x - next.evadeX, y: next.y }, next,
+      (elapsed - (settle - 135)) / 135) : next;
+    const origin = before ?? patrol;
+    const approachDuration = next ? Math.hypot(next.x - origin.x, next.y - origin.y) / walkSpeed : 0;
     // Closely spaced exchanges share one approach, so a combo stays in range.
-    if (before && next && next.at - before.at <= 1250) {
-      return mixSpot(before, next, (elapsed - leave) / Math.max(1, settle - leave));
+    const plannedGap = next && before ? (next.sourceAt ?? next.at) - (before.sourceAt ?? before.at) : Infinity;
+    if (plannedGap <= Math.max(sideProfile ? 1480 : 1250, approachDuration + 420)) {
+      const travelTime = plannedGap - Math.min(44, plannedGap / 4) - 20;
+      const moveStart = Math.max(leave, settle - travelTime);
+      return mixSpot(before, destination, (elapsed - moveStart) / Math.max(1, settle - moveStart));
     }
-    const roaming = before ? mixSpot(before, patrol, (elapsed - leave) / 720) : patrol;
+    const roaming = before ? mixSpot(before, patrol, (elapsed - leave) / (sideProfile ? 1080 : 910)) : patrol;
     if (!next) return roaming;
-    const approachStart = Math.max(leave, settle - 890);
-    return mixSpot(roaming, next, (elapsed - approachStart) / Math.max(1, settle - approachStart));
+    const approachStart = Math.max(leave, settle - Math.max(sideProfile ? 1270 : 1050, approachDuration));
+    return mixSpot(roaming, destination, (elapsed - approachStart) / Math.max(1, settle - approachStart));
   }
 
   function arenaLayout(elapsed) {
     const nearby = playback.strikes.filter(event => event.at >= elapsed - 780 && event.at <= elapsed + 1000);
     const size = playback.teamSize;
-    const positions = patrolPositions(elapsed, size).map((spot, index) =>
-      playback.downSpots[index] ?? trackPosition(playback.tracks[index], spot, elapsed));
+    const patrol = patrolPositions(elapsed * .90, size, playback.sideProfile && !playback.freeRoam);
+    const cover = patrol.map(() => ({ x: 0, y: 0, weight: 0 }));
+    for (const event of nearby) {
+      if (!event.support || playback.hp[event.actor] <= 0) continue;
+      const { ally, x, y } = event.support;
+      const age = elapsed - event.at;
+      const weight = Math.max(0, 1 - Math.abs(age) / (age < 0 ? 1000 : 780));
+      cover[ally].x += x * weight;
+      cover[ally].y += y * weight;
+      cover[ally].weight += weight;
+    }
+    const positions = patrol.map((spot, index) => {
+      const { x, y, weight } = cover[index];
+      const route = weight ? mixSpot(spot, { x: x / weight, y: y / weight }, Math.min(.62, weight * .62)) : spot;
+      return playback.downSpots[index] ?? trackPosition(playback.tracks[index], route, elapsed, playback.sideProfile, playback.walkSpeed);
+    });
     const targets = positions.map((spot, index) => {
       const first = index < size ? size : 0;
       const opposing = Array.from({ length: size }, (_, offset) => first + offset);
@@ -1208,31 +1801,117 @@
     return { nearby, positions, targets };
   }
 
-  function drawArena(now) {
-    if (!playback.finished) stepPlayback(now);
-    if (playback.finished && (playback.resultAt == null || now - playback.resultAt >= 780)) showCurrentDebrief();
+  function drawGateFade(alpha, width = A.W, height = A.H) {
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, alpha);
+    A.rectangle(ctx, "#17130e", 0, 0, width, height);
+    ctx.restore();
+  }
+
+  function drawArenaDatu(spot = arenaRail, direction = "southwest", walked = 0) {
+    const look = A.datuLooks[state.datu];
+    A.sprite(ctx, spot.x, spot.y, look, {
+      fighter: { look, sprite: "datu-" + state.datu }, direction, walking: walked > 0,
+      time: walked * 17, artScale: arenaDatuScale, smoothArt: true
+    });
+  }
+
+  function drawArenaArrival(now) {
+    const { positions, targets, duration } = playback.arrival;
+    const elapsed = now - (playback.origin - duration);
+    const reducedMotion = reduceMotion();
+    const arch = { x: 192, y: 67 };
+    const artScale = arenaFighterScale;
     A.drawScenery(ctx, "arena", scenery.arena);
-    const report = state.report;
+
+    const figures = playback.fighters.map((fighter, index) => {
+      const destination = positions[index];
+      const comingIn = index < playback.teamSize && !reducedMotion;
+      const start = { x: arch.x + (index % 5 - 2) * 6, y: arch.y };
+      const approach = comingIn ? (elapsed - (index % 5) * 45 - Math.floor(index / 5) * 100) / 1650 : 1;
+      const spot = mixSpot(start, destination, approach);
+      const walking = comingIn && approach > 0 && approach < 1;
+      const face = playback.sideProfile ? faceSide : faceTarget;
+      const direction = walking ? face(start, destination) : face(destination, positions[targets[index]]);
+      return { fighter, spot, walking, direction, approach, start };
+    });
+    const datuAge = elapsed - 320;
+    const inside = { x: 195, y: 84 };
+    const firstLeg = mixSpot(arch, inside, datuAge / 510);
+    const lastLeg = mixSpot(inside, arenaRail, (datuAge - 510) / 760);
+    if (!state.report.datuBout && (reducedMotion || datuAge >= 1270)) drawArenaDatu();
+    else if (!state.report.datuBout && datuAge >= 0) {
+      const steppingInside = datuAge < 510;
+      const spot = steppingInside ? firstLeg : lastLeg;
+      const walked = steppingInside ? Math.hypot(spot.x - arch.x, spot.y - arch.y)
+        : Math.hypot(inside.x - arch.x, inside.y - arch.y) + Math.hypot(spot.x - inside.x, spot.y - inside.y);
+      drawArenaDatu(spot, steppingInside ? "south" : "east", walked);
+    }
+    figures.sort((a, b) => a.spot.y - b.spot.y).forEach(({ fighter, spot, walking, direction, approach, start }) => {
+      if (approach <= 0) return;
+      const distance = Math.hypot(spot.x - start.x, spot.y - start.y);
+      A.sprite(ctx, spot.x, spot.y, fighter.look, {
+        fighter, weapon: fighter.type, direction, motion: (walking ? "battle-walk-" : "battle-idle-") + direction,
+        time: walking ? strideTime(distance, artScale, direction) * .62 : 0,
+        artScale, scale: artScale * 1.8, smoothArt: true
+      });
+    });
+    drawGateFade(1 - elapsed / (reducedMotion ? 160 : 460));
+  }
+
+  function drawArena(now, previewReport = null, crowdMotion = false) {
+    if (!previewReport) {
+      if (playback.arrival && !playback.finished && now < playback.origin) {
+        drawArenaArrival(now);
+        return;
+      }
+      playback.arrival = null;
+      if (!playback.finished) stepPlayback(now);
+      if (playback.finished && (playback.resultAt == null || (now - playback.resultAt) * playback.rate >= damageNumberDuration)) {
+        showCurrentDebrief();
+      }
+    }
+    if (previewReport) {
+      ctx.setTransform(canvas.width / A.W, 0, 0, canvas.height / A.H, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+    }
+    const paintedArena = A.drawScenery(ctx, "arena", scenery.arena);
+    const report = previewReport ?? state.report;
+    if (!previewReport && report.datuFollowed && !report.datuBout) drawArenaDatu();
     const elapsed = playback.elapsed;
+    const sideProfile = playback.sideProfile;
     const teamSize = playback.teamSize;
-    const large = teamSize > 2;
-    const artScale = arenaScale(teamSize);
-    const tail = playback.resultAt == null ? 0 : now - playback.resultAt;
+    const artScale = arenaFighterScale;
+    const tail = playback.resultAt == null ? 0 : (now - playback.resultAt) * (playback.rate ?? 1);
+    const animationTime = elapsed + tail;
     const animating = !playback.finished || (playback.resultAt != null && tail < 760);
     const { nearby, positions, targets } = arenaLayout(elapsed);
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion = reduceMotion();
+    if (paintedArena && crowdMotion && !reducedMotion && !playback.finished) {
+      const lastCheer = Math.max(0, ...playback.downTimes);
+      globalThis.BahaghariArenaAudience?.draw(ctx, elapsed - lastCheer);
+    }
+    A.floorBlood(ctx, playback.bloodMarks, elapsed + tail, artScale);
     const attacks = positions.map(() => null);
     const reactions = positions.map(() => null);
     const upcoming = positions.map(() => null);
+    const staggers = positions.map(() => null);
+    const braces = positions.map(() => null);
+    const evasions = positions.map(() => null);
+    const impactHolds = positions.map(() => null);
     const impacts = [];
     function facing(index, target) {
       const previous = playback.footwork[index];
-      return faceTarget(positions[index], positions[target], previous?.target === target ? previous.goal : undefined);
+      const prior = previous?.target === target ? previous.goal : undefined;
+      return sideProfile ? faceSide(positions[index], positions[target], prior ?? (index < teamSize ? "east" : "west"))
+        : faceTarget(positions[index], positions[target], prior);
     }
     function actionAt(index, action, clip, age, anchor, opponentAnchor, detail) {
       const fighter = playback.fighters[index];
       const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
-      const frame = A.battleFrame(fighter, clip, "southeast", age, reducedMotion);
+      const frame = A.battleFrame(fighter, clip, sideProfile ? anchor.facing : "southeast", age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
       return { pose, clip, age, anchor, opponentAnchor, target: anchor.target, ...detail };
     }
@@ -1245,35 +1924,83 @@
       for (const event of nearby) {
         const actor = event.actor;
         const defender = strikeTarget(event);
-        const age = elapsed + tail - event.at;
-        const { launch, receive, contact } = event.approach;
+        const contactAge = animationTime - event.at;
+        const hold = event.hold ?? 0;
+        const age = contactAge < 0 ? contactAge : Math.max(0, contactAge - hold);
+        if (contactAge >= 0 && contactAge < hold) impactHolds[actor] = impactHolds[defender] = event;
+        const { launch, receive, contact, direction } = event.approach;
+        if (event.effect === "dodge") {
+          const roll = playback.fighters[defender].type === "skirmisher";
+          const footwork = A.dodgeFootwork(age, roll, receive.nextContact - event.at, reducedMotion);
+          if (footwork) {
+            const { missX, missY } = event.approach;
+            const distance = Math.hypot(missX, missY) || 1;
+            evasions[defender] = {
+              anchor: receive, age, release: footwork.release,
+              x: (sideProfile ? direction : missX / distance) * footwork.offset,
+              y: sideProfile ? 0 : missY / distance * footwork.offset
+            };
+          }
+        }
+        if (event.effect === "block" && age >= 0 && age < 160 && !reducedMotion) {
+          braces[defender] = { anchor: receive, age, lean: direction * A.blockRecoil(age, reducedMotion) };
+        }
+        const stagger = A.hitStagger(event, event.bloodStrength, event.comboFinisher, age, reducedMotion);
+        if (stagger && playback.hp[defender] > 0) {
+          const dx = receive.x - launch.x;
+          const dy = receive.y - launch.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          staggers[defender] = sideProfile ? { x: direction * stagger, y: 0 }
+            : { x: dx / distance * stagger, y: dy / distance * stagger };
+        }
         if (age < 0 && age >= -345) {
           if (!upcoming[actor]) upcoming[actor] = { anchor: launch, wait: -age };
           if (!upcoming[defender]) upcoming[defender] = { anchor: receive, wait: -age };
         }
         const reaction = event.defenseSkill ?? (event.attackSkill === "spear" && event.effect === "hit" ? "driveBack" : event.effect);
-        const reactionClip = event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt" : event.effect;
-        const clip = event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher" : event.comboStep === 2 ? "combo" : "attack";
+        const reactionClip = event.guardClip ?? event.dodgeClip ?? (event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt"
+          : sideProfile && event.effect === "block" ? "braced-block"
+          : sideProfile ? "backstep" : event.effect);
+        const clip = event.attackClip ?? (event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher"
+          : event.comboStep === 2 ? "combo" : sideProfile ? "planted-lunge" : "attack");
         const attack = actionAt(actor, event.attackSkill ?? "attack", clip,
-          age, launch, receive, { skill: event.attackSkill, combo: event.comboStep });
-        const react = event.effect !== "hit" || age >= 0
-          ? actionAt(defender, reaction, reactionClip, age, receive, launch, { effect: event.effect }) : null;
+          age, launch, receive, { skill: event.attackSkill, combo: event.comboStep, event });
+        const react = event.effect !== "rally" && (event.effect !== "hit" || age >= 0)
+          ? actionAt(defender, reaction, reactionClip, age, receive, launch, { effect: event.effect, event }) : null;
         if (attack && playback.hp[actor] > 0) setAction(attacks, actor, attack);
         if (react && (playback.hp[defender] > 0 || (event.hp[defender] === 0 && age < 260))) {
           setAction(reactions, defender, react);
         }
-        if (age >= 0 && age < 210 && event.effect !== "dodge") impacts.push({ contact, effect: event.effect, age });
+        if (event.effect !== "rally" && age >= 0 && age < 290) {
+          impacts.push({ contact, effect: event.effect, age, direction, strength: event.bloodStrength });
+        }
+        if (sideProfile && !reducedMotion && event.effect === "dodge" && age >= -72 && age < 145) {
+          impacts.push({ contact: receive, effect: "foot-dust", age: age + 72 });
+        }
       }
     }
-    const figures = positions.map((spot, index) => {
+    // A held impact frame must not keep easing toward a new pose on later draws.
+    const previousFrame = playback.figureFrame;
+    const heldFrame = previousFrame?.time === animationTime &&
+      previousFrame.finished === playback.finished && previousFrame.reducedMotion === reducedMotion;
+    const figures = heldFrame ? previousFrame.figures : positions.map((spot, index) => {
+      const heldImpact = impactHolds[index];
+      const previousFigure = previousFrame?.figures[index];
+      if (heldImpact && previousFigure?.heldImpact === heldImpact && previousFrame.reducedMotion === reducedMotion) {
+        playback.footwork[index].time = animationTime;
+        return previousFigure;
+      }
       const reaction = reactions[index];
       const attack = attacks[index];
+      const evasion = playback.hp[index] > 0 && !(attack?.age >= 0) && !braces[index] && !staggers[index]
+        ? evasions[index] : null;
       const rollingIntoCounter = attack?.skill === "skirmisher" && reaction?.effect === "dodge" && reaction.age >= 330;
       const reactionTakesPriority = reaction && !rollingIntoCounter &&
-        (!attack || reaction.age >= 0 && (attack.age < -64 || reaction.age <= attack.age));
+        (evasion && reaction.effect === "dodge" || !attack || reaction.age >= 0 && (sideProfile && reaction.age < 150 ||
+          attack.age < -64 || reaction.age <= attack.age));
       const action = reactionTakesPriority ? reaction : attack;
       const next = upcoming[index];
-      const lead = next && (!action || (action.age >= 75 && next.anchor.target !== action.target));
+      const lead = !evasion && next && (!action || (action.age >= 75 && next.anchor.target !== action.target));
       const pose = lead ? null : action?.pose;
       const anchor = lead ? next.anchor : action?.anchor;
       const target = anchor?.target ?? targets[index];
@@ -1282,132 +2009,122 @@
       const dy = other.y - spot.y;
       const distance = Math.hypot(dx, dy) || 1;
       const down = playback.hp[index] === 0;
-      const recoil = !down && !lead && reactionTakesPriority && action.age > 0 && action.effect !== "dodge"
+      const stagger = staggers[index];
+      const brace = !down && !stagger ? braces[index] : null;
+      const planted = (brace && brace.age <= 105) || (evasion && evasion.age >= 0 && evasion.release === 0);
+      let recoil = !down && !lead && reactionTakesPriority && action.age > 0 && action.effect === "hit"
         ? Math.min(1, action.age / 66) * Math.min(0, pose?.advance ?? 0) * artScale : 0;
+      if (sideProfile && !reducedMotion && recoil <= 0 && !down && !lead && reactionTakesPriority &&
+        reaction.age >= 0 && reaction.effect === "hit") {
+        const strength = reaction.event.comboStep === 3 || reaction.event.attackSkill ? 15 : 10;
+        const rise = Math.min(1, reaction.age / 42);
+        const settle = Math.max(0, 1 - (reaction.age - 42) / 212);
+        recoil = Math.min(recoil, -strength * rise * Math.min(settle, 1) * artScale);
+      }
       const fallAge = elapsed + tail - (playback.downTimes[index] ?? -Infinity);
       const previous = playback.footwork[index];
-      const dt = Math.max(0, Math.min(66, now - (previous?.now ?? now)));
+      const dt = Math.max(0, Math.min(66, (animationTime - (previous?.time ?? animationTime)) / (playback.rate ?? 1)));
       const vx = previous ? spot.x - previous.x : 0;
       const vy = previous ? spot.y - previous.y : 0;
-      const travel = Math.hypot(vx, vy);
+      const travel = planted ? 0 : Math.hypot(vx, vy);
       const toward = travel ? (vx * dx + vy * dy) / (travel * distance) : 0;
-      const backpedal = toward < -.45;
-      const goal = (down && playback.downFacings[index]) || anchor?.facing || facing(index, target);
+      const plantedFacing = planted ? (brace?.anchor ?? evasion?.anchor)?.facing : null;
+      const goal = (down && playback.downFacings[index]) || plantedFacing || anchor?.facing || facing(index, target);
+      const backpedal = sideProfile ? vx * (goal === "east" ? 1 : -1) < 0 : toward < -.45;
       const contact = down ? 0 : lead ? next.wait : action ? Math.max(0, -action.age) : Infinity;
-      const bearing = turnBearing(previous?.bearing, goal, dt, contact, reducedMotion);
+      const bearing = sideProfile || planted ? compass.indexOf(goal) : turnBearing(previous?.bearing, goal, dt, contact, reducedMotion);
       const direction = compass[Math.round(bearing) % compass.length];
       const turnGap = Math.abs(bearing - compass.indexOf(goal));
       const turning = Math.min(turnGap, compass.length - turnGap) > .07;
-      const stepping = !playback.finished && !reducedMotion && !down;
+      const stepping = !playback.finished && !reducedMotion && !down && !planted;
       const requestedStride = !stepping ? 0 : pose || contact < 140 ? .22 : travel > .09 ? 1 : turning ? .43 : 0;
       const oldStride = previous?.stride ?? 0;
       const stride = oldStride + Math.max(-dt / 125, Math.min(dt / 145, requestedStride - oldStride));
+      const authoredBackpedal = sideProfile && backpedal && A.combatSet(playback.fighters[index]);
+      // Keep the walk cycle from racing during a long approach or retreat.
+      const strideAdvance = Math.min(strideTime(travel, artScale, direction) * .65, dt * 1.1);
       const footTime = (previous?.footTime ?? index * 83) +
-        strideTime(Math.min(travel, 9), artScale, direction) * (backpedal ? -1 : 1) +
-        (turning && travel < .09 ? dt * .46 : 0);
+        strideAdvance * (backpedal && !authoredBackpedal ? -1 : 1) +
+        (!planted && turning && travel < .09 ? dt * .46 : 0);
       const standing = !stepping || stride < .18;
-      const motion = (standing ? "battle-idle-" : stride < .72 ? "battle-step-" : "battle-walk-") + direction;
+      const motion = (standing ? "battle-idle-" : stride < .72 ? "battle-step-"
+        : authoredBackpedal ? "battle-backward-" : "battle-walk-") + direction;
       const onContact = action && !lead && Math.abs(action.age) < 32;
       const snap = !previous || down || reducedMotion || onContact;
       const response = snap ? 1 : 1 - Math.exp(-dt / 33);
-      const shiftX = dx * recoil / distance;
-      const shiftY = dy * recoil / distance;
+      const shiftX = stagger?.x ?? (sideProfile ? (goal === "east" ? 1 : -1) * recoil : dx * recoil / distance);
+      const shiftY = stagger?.y ?? (sideProfile ? 0 : dy * recoil / distance);
       const offsetX = (previous?.offsetX ?? 0) * (1 - response) + shiftX * response;
       const offsetY = (previous?.offsetY ?? 0) * (1 - response) + shiftY * response;
       const inRange = action && Math.max(Math.hypot(action.anchor.x - spot.x, action.anchor.y - spot.y),
         Math.hypot(action.opponentAnchor.x - other.x, action.opponentAnchor.y - other.y)) < 8 * artScale;
-      const useAction = !down && !lead && action && (action.age >= 0 || inRange);
+      const useAction = !down && !lead && action && (action.age >= 0 || inRange || evasion && action.effect === "dodge");
       const frame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
-      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, now, offsetX, offsetY };
+      const deathAge = elapsed + tail - (playback.deaths?.[index] ?? Infinity);
+      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY };
+      const displaced = { x: spot.x + offsetX, y: spot.y + offsetY };
+      let position = brace ? mixSpot(brace.anchor, displaced, (brace.age - 105) / 55) : displaced;
+      if (evasion) {
+        if (evasion.age >= 0) position = mixSpot(evasion.anchor, displaced, evasion.release);
+        position.x = Math.max(44, Math.min(340, position.x + evasion.x));
+        position.y = Math.max(82, Math.min(197, position.y + evasion.y));
+      }
       return {
-        x: spot.x + offsetX,
-        y: spot.y + offsetY,
-        mirror: direction.endsWith("west"), aim: Math.atan2(dy, Math.abs(dx)) * .65, pose, down, direction,
+        ...position, planted, heldImpact, idleTime: (heldImpact?.at ?? elapsed) + index * 110,
+        blockLean: brace?.lean ?? 0,
+        mirror: direction.endsWith("west"), aim: sideProfile ? 0 : Math.atan2(dy, Math.abs(dx)) * .65,
+        pose, down, direction,
         frame, downAge: reducedMotion ? Infinity : fallAge,
-        motion, footTime, standing
+        motion, footTime, standing, action: useAction ? action : null, dead: deathAge >= 0
       };
     });
+    playback.figureFrame = { time: animationTime, finished: playback.finished, reducedMotion, figures };
+    drawRallyCues(figures, animationTime, false);
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
     for (const index of order) {
       const fighter = playback.fighters[index];
       const figure = figures[index];
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
-        ...figure, scale: large ? (teamSize > 6 ? 1 : 1.25) : (teamSize === 2 ? 1.65 : 2), weapon: fighter.type,
-        fighter, artScale,
-        time: figure.standing ? elapsed + index * 110 : figure.footTime,
-        still: reducedMotion || playback.finished,
-        step: !playback.finished && !figure.pose && !reducedMotion
-          ? (Math.sin(elapsed / 130 + index) > 0 ? 1 : -1) : 0
-      });
-    }
-    if (teamSize > 1) {
-      figures.forEach((figure, index) => {
-        if (figure.down) return;
-        const color = index < teamSize ? "#c4d48c" : "#e4aa8c";
-        if (large) {
-          A.rectangle(ctx, "#3e442f", figure.x - 8, figure.y + 4, 16, 3);
-          const fraction = playback.hp[index] / report.units[index].maxHp;
-          A.rectangle(ctx, color, figure.x - 8, figure.y + 4, Math.round(16 * fraction), 3);
-        } else {
-          A.rectangle(ctx, color, figure.x - 5, figure.y + 3, 10, 2);
-        }
+        ...figure, scale: artScale * 1.8, weapon: fighter.type,
+        fighter, artScale, smoothArt: Boolean(previewReport || sideProfile),
+        time: figure.standing ? figure.idleTime : figure.footTime,
+        still: reducedMotion || playback.finished || figure.planted && !figure.frame,
+        step: !playback.finished && !figure.pose && !reducedMotion && !figure.planted && !figure.heldImpact
+          ? (Math.sin(elapsed / 170 + index) > 0 ? 1 : -1) : 0
       });
     }
     for (const event of impacts) {
-      A.combatEffect(ctx, event.effect, event.contact, event.age, artScale, reducedMotion);
-    }
-    if (large) {
-      drawTeamHud(figures, report, elapsed + tail);
-      return;
-    }
-    playback.fighters.forEach((fighter, index) => {
-      const hudX = teamSize === 1 ? (index === 0 ? 25 : 247) : [16, 104, 200, 288][index];
-      const hudWidth = teamSize === 1 ? 112 : 80;
-      const bar = hudWidth - 14;
-      A.rectangle(ctx, "#242c21", hudX, 15, hudWidth, 29);
-      A.rectangle(ctx, "#444735", hudX + 7, 32, bar, 5);
-      const current = playback.hp[index];
-      A.rectangle(ctx, index < teamSize ? "#bec478" : "#d28b6d", hudX + 7, 32,
-        Math.max(0, Math.round(bar * current / report.units[index].maxHp)), 5);
-      ctx.fillStyle = "#f4e9cb";
-      ctx.textAlign = "left";
-      ctx.font = "9px monospace";
-      ctx.fillText(fighter.name, hudX + 7, 27, bar);
-      ctx.fillStyle = "#e4d3ac";
-      ctx.font = "8px monospace";
-      ctx.fillText(M.classes[fighter.type].name, hudX + 7, 53, bar);
-      const cue = playback.skillCues[index];
-      if (cue && elapsed + tail - cue.at < 2050) {
-        A.rectangle(ctx, "#4b3820", hudX, 58, hudWidth, 13);
-        ctx.fillStyle = "#ffe2a0";
-        ctx.fillText(M.skills[cue.type].name, hudX + 7, 67, bar);
+      if (event.effect === "foot-dust") {
+        const { x, y, facing } = event.contact;
+        const drift = event.age / 23;
+        const direction = facing === "east" ? 1 : -1;
+        ctx.save();
+        ctx.globalAlpha = .75 * (1 - event.age / 217);
+        A.rectangle(ctx, "#f4d4a0", x + direction * drift, y, 5, 2);
+        A.rectangle(ctx, "#ebbd85", x + direction * (4 + drift), y - 2, 4, 2);
+        ctx.restore();
+      } else {
+        A.combatEffect(ctx, event.effect, event.contact, event.age, artScale, reducedMotion, event.direction, event.strength);
       }
-    });
+    }
+    A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize);
+    const time = elapsed + tail;
+    playback.damageNumbers = playback.damageNumbers.filter(number => time - number.at < damageNumberDuration);
+    A.drawArenaDamage(ctx, figures, playback.damageNumbers, time, reducedMotion);
+    drawRallyCues(figures, time, true);
+    drawBreakingArc(figures, nearby, animationTime, reducedMotion);
+    if (previewReport) return figures;
+    drawArenaSkillCues(figures, elapsed + tail);
   }
 
-  function drawTeamHud(figures, report, time) {
-    const size = playback.teamSize;
-    for (const [side, x] of [[0, 20], [1, 239]]) {
-      const start = side * size;
-      const hp = playback.hp.slice(start, start + size);
-      const max = report.units.slice(start, start + size).reduce((sum, unit) => sum + unit.maxHp, 0);
-      const fraction = hp.reduce((sum, health) => sum + health, 0) / max;
-      A.rectangle(ctx, "#242c21", x, 15, 125, 31);
-      A.rectangle(ctx, "#444735", x + 7, 33, 111, 5);
-      A.rectangle(ctx, side ? "#d28b6d" : "#bec478", x + 7, 33, Math.round(111 * fraction), 5);
-      ctx.textAlign = "left";
-      ctx.font = "9px monospace";
-      ctx.fillStyle = "#f4e9cb";
-      ctx.fillText((side ? "Rivals" : "Mandirigmas") + "  " + hp.filter(health => health > 0).length + "/" + size,
-        x + 7, 27, 111);
-    }
+  function drawArenaSkillCues(figures, time) {
     playback.skillCues.forEach((cue, index) => {
       if (!cue || time - cue.at >= 1250) return;
       const figure = figures[index];
       const x = Math.min(324, Math.max(10, figure.x));
       const y = Math.max(54, figure.y - 34);
       const name = M.skills[cue.type].name;
-      ctx.font = "7px monospace";
+      ctx.font = cue.type === "rally" || cue.type === "breakingArc" ? "5.5px sans-serif" : "7px monospace";
       const width = Math.ceil(ctx.measureText(name).width) + 6;
       A.rectangle(ctx, "#4b3820", x - width / 2, y - 8, width, 11);
       ctx.fillStyle = "#ffe2a0";
@@ -1416,31 +2133,157 @@
     });
   }
 
+  function drawRallyCues(figures, time, labels) {
+    const rally = playback.strikes.find(event => event.effect === "rally" && event.at <= time &&
+      time < event.at + event.rallyDuration);
+    if (!rally) return;
+    const remaining = rally.at + rally.rallyDuration - time;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, remaining / 350);
+    for (const index of rally.rallyTargets) {
+      if (playback.hp[index] <= 0) continue;
+      const figure = figures[index];
+      if (!labels) {
+        ctx.strokeStyle = "#afeaa0";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(figure.x, figure.y + 1, 12, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const x = figure.x, y = figure.y + 11;
+        A.rectangle(ctx, "#172b1e", x - 21, y - 4, 42, 8);
+        ctx.font = "5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#c4f5b6";
+        ctx.fillText("Rally +15% block", x, y + 2);
+        A.rectangle(ctx, "#93d77f", x - 21, y + 4, 42 * Math.min(1, remaining / rally.rallyDuration), 1);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawBreakingArc(figures, nearby, time, reducedMotion) {
+    for (const event of nearby) {
+      if (event.attackSkill !== "breakingArc") continue;
+      const contactAge = time - event.at;
+      const age = contactAge < 0 ? contactAge : Math.max(0, contactAge - (event.hold ?? 0));
+      if (age < -150 || age >= 230) continue;
+      const fighter = figures[event.actor];
+      const direction = event.approach.direction;
+      ctx.save();
+      ctx.translate(fighter.x, fighter.y - 9);
+      ctx.scale(direction, 1);
+      ctx.globalAlpha = age < 0 ? .35 : .85 * (1 - age / 230);
+      ctx.strokeStyle = age < 0 ? "#c9914f" : "#ffe2a0";
+      ctx.lineWidth = age < 0 || reducedMotion ? 1 : 2.5;
+      ctx.beginPath();
+      const sweep = reducedMotion ? 1 : Math.max(.15, Math.min(1, (age + 150) / 180));
+      ctx.ellipse(8, -2, 34, 13, -.22, -.95, -.95 + sweep * 2.65);
+      ctx.stroke();
+      if (age >= 0 && !reducedMotion) {
+        ctx.strokeStyle = "#bc8549";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(8, 8, 28 + age / 35, 4, 0, -.6, 1.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function frame(now) {
     const dt = Math.min(35, now - previousTime);
     previousTime = now;
-    if (playback) drawArena(now);
+    if (!mainMenu.hidden) {
+      drawMainMenu(now);
+      requestAnimationFrame(frame);
+      return;
+    }
+    const exterior = !playback && villageArea === "village";
+    const viewRatio = exterior && viewport.clientHeight
+      ? Math.max(A.W / A.villageHeight, Math.min(A.villageWidth / A.H, viewport.clientWidth / viewport.clientHeight))
+      : A.W / A.H;
+    if (viewRatio !== lastViewRatio) {
+      campaignView.style.setProperty("--campaign-ratio", viewRatio);
+      lastViewRatio = viewRatio;
+    }
+    const viewWidth = Math.max(A.W, A.H * viewRatio);
+    const viewHeight = Math.max(A.H, A.W / viewRatio);
+    const density = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(canvas.clientWidth * density);
+    const height = Math.round(canvas.clientHeight * density);
+    if (width > 0 && (canvas.width !== width || canvas.height !== height)) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(canvas.width / viewWidth, 0, 0, canvas.height / viewHeight, 0, 0);
+    ctx.imageSmoothingEnabled = Boolean(playback);
+    if (playback && screen !== "opening") drawArena(now, null, preferences?.crowd);
     else {
-      drawVillage(now, dt);
-      if (state?.phase === "muster") stepMuster(dt);
-      if (state?.phase === "returning") stepHomecoming(dt);
+      drawVillage(now, dt, viewWidth, viewHeight);
+      if (screen !== "opening") {
+        if (musterTravel?.fade) drawGateFade(musterTravel.fade, viewWidth, viewHeight);
+        if (state?.phase === "muster") stepMuster(dt);
+        if (state?.phase === "returning") stepHomecoming(dt);
+      }
     }
     requestAnimationFrame(frame);
   }
 
   function interact() {
     if (!nearest || screen || state?.phase !== "village") return;
-    if (nearest.action === "enter") enterPlace(nearest.id);
+    if (nearest.action === "enter") enterPlace(nearest.id, nearest);
     else if (nearest.action === "exit") leavePlace();
     else if (nearest.action === "service") openService(villageArea);
+    else if (nearest.fighter === state.offer?.fighter) showRequests();
     else if (nearest.fighter) showFighter(nearest.fighter);
   }
 
   function canWalkVillage() {
-    return !screen && ["village", "muster", "returning"].includes(state?.phase);
+    return !screen && !openCampaignPanel() && !musterTravel?.follower && ["village", "muster", "returning"].includes(state?.phase);
+  }
+
+  if (previewCanvas) {
+    globalThis.BahaghariArenaPreview = function (fighters, report, { sideProfile = false } = {}) {
+      const teamSize = fighters.length / 2;
+      A.preloadCombat(fighters);
+      const choreography = planArena(fighters, report, teamSize, sideProfile);
+      const timing = arenaImpactTiming(choreography, teamSize, sideProfile);
+      const duration = choreography.endAt ?? choreography.events.at(-1).at;
+      const finishTime = duration + timing.holdTime;
+      function reset() {
+        playback = {
+          ...choreography, duration, teamSize, fighters, sideProfile, walkSpeed: arenaWalkSpeed, index: 0, elapsed: 0,
+          hp: report.units.map(unit => unit.maxHp), finished: false,
+          damageNumbers: [],
+          skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
+          downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), deaths: fighters.map(() => null),
+          footwork: fighters.map(() => null)
+        };
+      }
+      reset();
+      return {
+        reset, rate: arenaBoutRate, duration: finishTime + damageNumberDuration,
+        draw(displayTime, { crowdMotion = false } = {}) {
+          const time = timing.timeAt(displayTime);
+          const cues = [];
+          advancePlayback(Math.min(time, duration), event => {
+            if (isStrike(event) && event.effect !== "rally" && time - event.at < 120) cues.push(soundCue(event));
+          });
+          playback.finished = displayTime >= finishTime;
+          if (playback.finished) playback.resultAt = duration;
+          return {
+            figures: drawArena(time, report, crowdMotion), hp: playback.hp,
+            exchange: choreography.events[playback.index - 1], cues
+          };
+        }
+      };
+    };
+    return;
   }
 
   window.addEventListener("keydown", event => {
+    if (openCampaignPanel()) return;
     if (event.key === "Escape" && state?.phase === "village") {
       if (screen) closeDialog();
       else leavePlace();
@@ -1478,49 +2321,103 @@
   get("last-bout").addEventListener("click", () => {
     if (state?.phase === "village" && state.lastBout) showDebrief(state.lastBout);
   });
-  get("map-toggle").addEventListener("click", () => {
-    const nav = get("map-links");
-    nav.hidden = !nav.hidden;
-    get("map-toggle").setAttribute("aria-expanded", String(!nav.hidden));
+  const campaignShell = get("campaign-shell");
+  const viewport = get("viewport");
+  const campaignView = get("campaign-view");
+  let lastViewRatio;
+  function openCampaignPanel() {
+    return campaignShell.querySelector(".campaign-panel[open]");
+  }
+  function closeCampaignPanel() {
+    openCampaignPanel()?.close();
+  }
+  campaignShell.querySelectorAll("[data-campaign-panel]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (!state || screen === "opening") return;
+      keys.clear();
+      get("location-prompt").hidden = true;
+      get(button.dataset.campaignPanel).showModal();
+    });
+  });
+  campaignShell.querySelectorAll("[data-campaign-close]").forEach(button => {
+    button.addEventListener("click", closeCampaignPanel);
   });
   document.querySelectorAll("[data-place]").forEach(button => button.addEventListener("click", () => enterPlace(button.dataset.place)));
-  get("reset").addEventListener("click", () => {
-    if (!window.confirm("Start a new campaign and replace this browser’s save?")) return;
-    playback = null;
-    try {
-      localStorage.removeItem(saveKey);
-    } catch {
-      // A blocked save cannot be removed from this page.
-    }
-    state = null;
-    musterTravel = null;
-    homecomingTravel = null;
-    placeDatu("village", { x: 171, y: 137 });
-    villagersById.clear();
-    assignmentNotice = null;
-    get("resources").hidden = true;
-    get("map-toggle").hidden = false;
-    get("room-controls").hidden = true;
-    get("reset").hidden = true;
-    get("prepare").disabled = true;
-    get("last-bout").hidden = true;
-    get("settlement").textContent = "A settlement on the river";
-    get("scene-title").textContent = "Riverbend";
-    get("scene-detail").textContent = "Choose your Datu to enter the village.";
-    get("rival-label").textContent = "The first challenge";
-    get("rivalry-number").textContent = "Rivalry";
-    get("grievance").textContent = "Seven days of one-on-one bouts.";
-    get("days").replaceChildren();
-    get("day-label").textContent = "Day 1 of 7";
-    get("score").textContent = "0 wins · 0 losses";
-    get("roster-count").textContent = "";
-    get("roster").innerHTML = '<p class="empty">Your three starting fighters will appear here.</p>';
-    get("save-status").textContent = "";
-    chooseDatu();
-  });
+  const mainMenu = get("main-menu");
+  const menuCanvas = get("menu-figures");
+  const menuContext = menuCanvas.getContext("2d");
+  const menuContinue = get("menu-continue");
+  const menuNew = get("menu-new");
+  let campaignReady = false;
+  let pausedScreen = "";
+  let menuOpenedAt = 0;
+  let lastMenuDraw = -Infinity;
 
-  if (!state) chooseDatu();
-  else {
+  function drawMainMenu(now) {
+    if (now - lastMenuDraw < 150) return;
+    lastMenuDraw = now;
+    menuContext.setTransform(2, 0, 0, 2, 0, 0);
+    menuContext.clearRect(0, 0, A.W, A.H);
+    A.drawStagingBench(menuContext, { x: 294, y: 174, mirror: true, fallback: false });
+    const datu = state?.datu ?? 0;
+    const look = A.datuLooks[datu];
+    A.sprite(menuContext, 267, 172, look, {
+      fighter: { sprite: "datu-" + datu, look }, direction: "southwest", artScale: .85, smoothArt: true, still: true
+    });
+    const fighters = state ? campaignCombatants(state.roster).filter(fighter => !fighter.dead && !fighter.departed).slice(0, 2)
+      : campaignCombatants(["blade", "shield"].map((type, index) => ({
+        id: index + 1, type, look: { ...A.datuLooks[0], gear: 0 }
+      })));
+    fighters.forEach((fighter, index) => {
+      if (!A.sheetReady(fighter)) return;
+      const direction = index ? "west" : "east";
+      A.sprite(menuContext, index ? 223 : 182, 81 + index * 5, fighter.look, {
+        fighter, weapon: fighter.type, direction, artScale: .48, smoothArt: true, still: true
+      });
+    });
+  }
+
+  function showMainMenu() {
+    closeCampaignPanel();
+    if (screen !== "opening" && screen !== "main-menu") {
+      pausedScreen = screen;
+      menuOpenedAt = performance.now();
+    }
+    keys.clear();
+    sound?.stop();
+    campaignShell.hidden = true;
+    mainMenu.hidden = false;
+    screen = "main-menu";
+    menuContinue.hidden = !state;
+    menuNew.classList.toggle("menu-primary", !state);
+    get("menu-save").textContent = state ? [state.settlement, "Rivalry " + state.rivalry, "Day " + state.day].join(" · ") : "";
+    (state ? menuContinue : menuNew).focus({ preventScroll: true });
+    scrollTo(0, 0);
+  }
+
+  function showCampaign() {
+    mainMenu.hidden = true;
+    campaignShell.hidden = false;
+    if (preferences?.fullscreen) globalThis.DangalMenu.enterFullscreen();
+  }
+
+  function resumeCampaign() {
+    if (!state) return;
+    showCampaign();
+    screen = pausedScreen;
+    if (campaignReady) {
+      if (playback && !playback.finished) {
+        const pausedFor = performance.now() - menuOpenedAt;
+        playback.origin += pausedFor;
+        if (state.report.startedAt) state.report.startedAt += pausedFor;
+        save();
+      }
+      (screen ? overlay.querySelector(".dialog, button") ?? canvas : canvas).focus({ preventScroll: true });
+      return;
+    }
+    campaignReady = true;
+    overlay.hidden = true;
+    overlay.replaceChildren();
     if (state.phase === "village") M.ensureRivalLineup(state);
     save();
     if (state.phase === "bout") startPlayback();
@@ -1529,6 +2426,25 @@
     else renderHud();
     if (state.phase === "forfeit") showForfeit();
     if (state.phase === "summary") showSummary();
+    if (!screen) canvas.focus({ preventScroll: true });
   }
+
+  function beginNewCampaign() {
+    if (state && !window.confirm("Replace this campaign after choosing a new Datu?")) return;
+    closeCampaignPanel();
+    showCampaign();
+    campaignReady = false;
+    pausedScreen = "";
+    playback = musterTravel = homecomingTravel = null;
+    placeDatu("village", A.villageSpawn);
+    villagersById.clear();
+    chooseDatu();
+  }
+
+  menuContinue.addEventListener("click", resumeCampaign);
+  menuNew.addEventListener("click", beginNewCampaign);
+  get("reset").addEventListener("click", beginNewCampaign);
+  get("back-to-menu").addEventListener("click", showMainMenu);
+  showMainMenu();
   requestAnimationFrame(frame);
 })();

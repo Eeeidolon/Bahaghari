@@ -7956,6 +7956,546 @@
               "file": "shield-combat-northeast.png",
               "size": 120,
               "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ],
+              "mirror": true
             }
           }
         },
@@ -15866,6 +16406,546 @@
               ],
               "file": "shield-combat-northeast.png",
               "size": 120,
+              "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "shield-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ],
               "mirror": true
             }
           }
@@ -23785,6 +24865,546 @@
               "file": "spear-combat-northeast.png",
               "size": 120,
               "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ],
+              "mirror": true
             }
           }
         },
@@ -31695,6 +33315,546 @@
               ],
               "file": "spear-combat-northeast.png",
               "size": 120,
+              "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "spear-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ],
               "mirror": true
             }
           }
@@ -39614,6 +41774,546 @@
               "file": "blade-combat-northeast.png",
               "size": 120,
               "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ],
+              "mirror": true
             }
           }
         },
@@ -47524,6 +50224,546 @@
               ],
               "file": "blade-combat-northeast.png",
               "size": 120,
+              "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "blade-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ],
               "mirror": true
             }
           }
@@ -55443,6 +58683,546 @@
               "file": "skirmisher-combat-northeast.png",
               "size": 120,
               "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 120,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 240,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 360,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 480,
+                  "y": 0,
+                  "durationMs": 43
+                },
+                {
+                  "x": 600,
+                  "y": 0,
+                  "durationMs": 42
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "durationMs": 53
+                },
+                {
+                  "x": 840,
+                  "y": 0,
+                  "durationMs": 52
+                },
+                {
+                  "x": 960,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1080,
+                  "y": 0,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1200,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1320,
+                  "y": 0,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1440,
+                  "y": 0,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1560,
+                  "y": 0,
+                  "durationMs": 33
+                },
+                {
+                  "x": 0,
+                  "y": 120,
+                  "durationMs": 32
+                },
+                {
+                  "x": 120,
+                  "y": 120,
+                  "durationMs": 48
+                },
+                {
+                  "x": 240,
+                  "y": 120,
+                  "durationMs": 47
+                },
+                {
+                  "x": 360,
+                  "y": 120,
+                  "durationMs": 53
+                },
+                {
+                  "x": 480,
+                  "y": 120,
+                  "durationMs": 52
+                },
+                {
+                  "x": 600,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 720,
+                  "y": 120,
+                  "durationMs": 45
+                },
+                {
+                  "x": 840,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 960,
+                  "y": 120,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1080,
+                  "y": 120,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1200,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1320,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1440,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 120,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 240,
+                  "durationMs": 28
+                },
+                {
+                  "x": 120,
+                  "y": 240,
+                  "durationMs": 27
+                },
+                {
+                  "x": 240,
+                  "y": 240,
+                  "durationMs": 33
+                },
+                {
+                  "x": 360,
+                  "y": 240,
+                  "durationMs": 32
+                },
+                {
+                  "x": 480,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 600,
+                  "y": 240,
+                  "durationMs": 40
+                },
+                {
+                  "x": 720,
+                  "y": 240,
+                  "durationMs": 48
+                },
+                {
+                  "x": 840,
+                  "y": 240,
+                  "durationMs": 47
+                },
+                {
+                  "x": 960,
+                  "y": 240,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1080,
+                  "y": 240,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1200,
+                  "y": 240,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1320,
+                  "y": 240,
+                  "durationMs": 70
+                },
+                {
+                  "x": 1440,
+                  "y": 240,
+                  "durationMs": 80
+                },
+                {
+                  "x": 1560,
+                  "y": 240,
+                  "durationMs": 105
+                },
+                {
+                  "x": 0,
+                  "y": 360,
+                  "durationMs": 140
+                },
+                {
+                  "x": 120,
+                  "y": 360,
+                  "durationMs": 160
+                }
+              ],
+              "mirror": true
             }
           }
         },
@@ -63353,6 +67133,546 @@
               ],
               "file": "skirmisher-combat-northeast.png",
               "size": 120,
+              "mirror": true
+            },
+            "planted-lunge-east": {
+              "label": "Planted lunge · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ]
+            },
+            "planted-lunge-west": {
+              "label": "Planted lunge · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 240,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 360,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 480,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 600,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 720,
+                  "y": 360,
+                  "durationMs": 43
+                },
+                {
+                  "x": 840,
+                  "y": 360,
+                  "durationMs": 42
+                },
+                {
+                  "x": 960,
+                  "y": 360,
+                  "durationMs": 53
+                },
+                {
+                  "x": 1080,
+                  "y": 360,
+                  "durationMs": 52
+                },
+                {
+                  "x": 1200,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1320,
+                  "y": 360,
+                  "durationMs": 40
+                },
+                {
+                  "x": 1440,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 1560,
+                  "y": 360,
+                  "durationMs": 55
+                },
+                {
+                  "x": 0,
+                  "y": 480,
+                  "durationMs": 120
+                }
+              ],
+              "mirror": true
+            },
+            "braced-block-east": {
+              "label": "Braced block · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "braced-block-west": {
+              "label": "Braced block · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 4,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 120,
+                  "y": 480,
+                  "durationMs": 33
+                },
+                {
+                  "x": 240,
+                  "y": 480,
+                  "durationMs": 32
+                },
+                {
+                  "x": 360,
+                  "y": 480,
+                  "durationMs": 48
+                },
+                {
+                  "x": 480,
+                  "y": 480,
+                  "durationMs": 47
+                },
+                {
+                  "x": 600,
+                  "y": 480,
+                  "durationMs": 53
+                },
+                {
+                  "x": 720,
+                  "y": 480,
+                  "durationMs": 52
+                },
+                {
+                  "x": 840,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 960,
+                  "y": 480,
+                  "durationMs": 45
+                },
+                {
+                  "x": 1080,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1200,
+                  "y": 480,
+                  "durationMs": 50
+                },
+                {
+                  "x": 1320,
+                  "y": 480,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "backstep-east": {
+              "label": "Quick backstep · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ]
+            },
+            "backstep-west": {
+              "label": "Quick backstep · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 6,
+              "hold": false,
+              "frames": [
+                {
+                  "x": 1440,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 1560,
+                  "y": 480,
+                  "durationMs": 30
+                },
+                {
+                  "x": 0,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 120,
+                  "y": 600,
+                  "durationMs": 30
+                },
+                {
+                  "x": 240,
+                  "y": 600,
+                  "durationMs": 28
+                },
+                {
+                  "x": 360,
+                  "y": 600,
+                  "durationMs": 27
+                },
+                {
+                  "x": 480,
+                  "y": 600,
+                  "durationMs": 33
+                },
+                {
+                  "x": 600,
+                  "y": 600,
+                  "durationMs": 32
+                },
+                {
+                  "x": 720,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 840,
+                  "y": 600,
+                  "durationMs": 40
+                },
+                {
+                  "x": 960,
+                  "y": 600,
+                  "durationMs": 48
+                },
+                {
+                  "x": 1080,
+                  "y": 600,
+                  "durationMs": 47
+                },
+                {
+                  "x": 1200,
+                  "y": 600,
+                  "durationMs": 100
+                }
+              ],
+              "mirror": true
+            },
+            "death-east": {
+              "label": "Death and settle · east",
+              "mode": "battle",
+              "direction": "east",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ]
+            },
+            "death-west": {
+              "label": "Death and settle · west",
+              "mode": "battle",
+              "direction": "west",
+              "file": "skirmisher-combat-profile.png",
+              "size": 120,
+              "loop": false,
+              "impactFrame": 0,
+              "hold": true,
+              "frames": [
+                {
+                  "x": 1320,
+                  "y": 600,
+                  "durationMs": 60
+                },
+                {
+                  "x": 1440,
+                  "y": 600,
+                  "durationMs": 65
+                },
+                {
+                  "x": 1560,
+                  "y": 600,
+                  "durationMs": 70
+                },
+                {
+                  "x": 0,
+                  "y": 720,
+                  "durationMs": 80
+                },
+                {
+                  "x": 120,
+                  "y": 720,
+                  "durationMs": 105
+                },
+                {
+                  "x": 240,
+                  "y": 720,
+                  "durationMs": 140
+                },
+                {
+                  "x": 360,
+                  "y": 720,
+                  "durationMs": 160
+                }
+              ],
               "mirror": true
             }
           }

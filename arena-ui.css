@@ -1,0 +1,83 @@
+.arena-page {
+  --arena-ink: #f5e5bd;
+  --arena-metal: #685338;
+  --arena-line: #3c382b;
+  --arena-gold: #efc684;
+  background: radial-gradient(ellipse at 50% -12rem, #383324 0%, #181b14 44%, #10130f 80%);
+  color: var(--arena-ink);
+  overflow: hidden;
+}
+
+.arena-page .duel-shell { max-width: none; padding: 0; }
+
+.arena-page .duel-arena {
+  width: 100%; height: 100dvh; overflow: hidden;
+  display: grid;
+  grid-template: "stage" minmax(0, 1fr) "result" auto "controls" auto / minmax(0, 1fr);
+  background: #151a14;
+}
+.duel-health-accessible {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.arena-clock {
+  display: flex; align-items: center; gap: .45rem; margin-left: auto;
+  padding: .38rem .54rem; border: 1px solid #594c32; border-radius: 5px; background: #151812;
+}
+#duel-phase { font-size: .57rem; font-weight: 750; letter-spacing: .13em; color: #d3c4a1; text-transform: uppercase; }
+.arena-clock[data-phase="live"] #duel-phase { color: #ddc476; }
+#duel-time { font: 700 1rem/1.1 var(--font-ui); font-variant-numeric: tabular-nums; color: #f5e4bb; }
+
+.arena-page .duel-controls {
+  grid-area: controls;
+  gap: .55rem; padding: .45rem .85rem; border-block: 1px solid var(--arena-line); background: #171a14;
+}
+.arena-page .room-controls button { padding: .34rem .65rem; min-height: 2rem; font-size: .82rem; }
+.arena-page .room-controls .primary { min-width: 5.25rem; background: linear-gradient(180deg, #f0cf97, #c89452); color: #241b10; border-color: #b48246; }
+.arena-page .room-controls .primary:hover { background: #f4d19b; }
+.arena-page .duel-stage-area { grid-area: stage; display: grid; place-items: center; container-type: size; overflow: hidden; }
+.arena-page .duel-stage {
+  width: min(100cqw, calc(100cqh * var(--arena-ratio)));
+  box-shadow: inset 0 0 0 1px #c69b574f;
+}
+.arena-page .duel-stage::after {
+  content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 32px #261a1842; pointer-events: none;
+}
+.arena-page .duel-cue {
+  z-index: 1; border-radius: 3px; border-color: #836748; background: #181913ed;
+  box-shadow: 0 2px 5px #120b08a0; padding: .21em .48em;
+}
+.arena-page .duel-cue[data-effect="block"] { border-color: #92adbc; }
+.arena-page .duel-cue[data-effect="dodge"] { border-color: #91ad7c; }
+.arena-summary { grid-area: result; min-width: 0; background: #1a1c14; border-top: 1px solid var(--arena-metal); }
+.arena-summary p { margin: 0; padding: .53rem .85rem; font-size: .82rem; color: #d6c9a6; }
+.arena-summary .duel-result { border: 0; color: var(--arena-gold); }
+.duel-options {
+  width: min(calc(100% - 1.25rem), 37rem); max-height: calc(100dvh - 1.25rem);
+  padding: clamp(.6rem, 2.5vh, 1rem); border: 1px solid var(--arena-metal); border-radius: 6px;
+  color: var(--arena-ink); background: #191c15;
+}
+.duel-options::backdrop { background: #080b08b8; }
+.duel-options header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .45rem; }
+.duel-options header button { padding: .15rem .55rem; font-size: 1.1rem; }
+.duel-options .duel-modes a[aria-current="page"] { border-color: #8f6d43; background: #473821; color: #ffe0a5; }
+.duel-settings, .duel-appearances { display: flex; flex-wrap: wrap; gap: .35rem .75rem; font-size: .83rem; }
+.duel-settings input { accent-color: var(--accent); }
+.duel-appearances label { display: grid; gap: .14rem; margin-top: .45rem; }
+.duel-appearances select { color: var(--ink); background: var(--panel); border: 1px solid var(--border); padding: .18rem; }
+.arena-page .duel-inspector { padding: .45rem 0 0; margin-top: .45rem; border-top: 1px solid var(--arena-line); }
+.arena-page .duel-inspector summary { color: #dfcda5; font-size: .86rem; }
+.arena-page #duel-move-canvas {
+  width: min(384px, 100%, 55dvh); border: 1px solid #454237; border-radius: 4px;
+  background: radial-gradient(ellipse at 50% 70%, #363b2b, #1d231c 75%);
+}
+
+@media (max-width: 460px) {
+  .arena-clock { padding-inline: .3rem; }
+  .arena-page .duel-controls { padding-inline: .42rem; }
+}
+@media (max-height: 480px) {
+  .arena-page .duel-controls { padding-block: .25rem; }
+  .arena-page .arena-summary p { padding-block: .3rem; }
+  .arena-page .duel-move-controls { margin-block: .3rem; }
+  .arena-page #duel-move-canvas { width: min(384px, 100%, max(6rem, calc((100dvh - 14rem) * 1.74))); }
+}
