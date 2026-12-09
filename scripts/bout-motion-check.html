@@ -7,7 +7,7 @@
 <p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
 <pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
 <script src="weapon-ranges.js?v=2" defer></script>
-<script src="game-model.js?v=35" defer></script>
+<script src="game-model.js?v=36" defer></script>
 <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
 <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
@@ -18,7 +18,7 @@
 <script src="art/sprites/unified/library.js?v=8" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
 <script src="pixel-art.js?v=84" defer></script>
-<script src="game.js?v=109" defer></script>
+<script src="game.js?v=110" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -34,6 +34,11 @@ addEventListener("DOMContentLoaded",async()=>{
   const passiveCounts={steadyGuard:0,keepDistance:0,relentlessPressure:0,exploitOpening:0};
   for(const event of report.events)for(const proc of event.traits??[])passiveCounts[proc.id]++;
   if(Object.values(passiveCounts).some(n=>!n))throw Error('A class passive never activated');
+  let focusChanges=0;const focusByActor=[];let focusHp=report.units.map(u=>u.maxHp);
+  for(const e of report.events){if(['hit','block','dodge'].includes(e.effect)){
+   if(focusByActor[e.actor]!=null&&focusByActor[e.actor]!==e.focusTarget){if(focusHp[focusByActor[e.actor]]>0)throw Error('Living focus abandoned');focusChanges++;}
+   focusByActor[e.actor]=e.focusTarget;
+  }focusHp=e.hp;}
   const movementProfiles=Object.fromEntries(types.map((type,i)=>[type,{movement:report.units[i].movement,windup:report.units[i].windup,recovery:report.units[i].recovery}]));
   if(!(movementProfiles.skirmisher.movement>movementProfiles.blade.movement&&movementProfiles.blade.movement>movementProfiles.shield.movement&&movementProfiles.spear.recovery>movementProfiles.blade.recovery))throw Error('Class speeds collapsed to a shared value');
   let previousHp=report.units.map(unit=>unit.maxHp),blocks=0;
@@ -119,7 +124,7 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const fraction of[0,.25,.5,.75,1]){const view=largePreview.draw(largePreview.duration*fraction);if(view.figures.length!==20||view.figures.some(f=>!Number.isFinite(f.x)||!Number.isFinite(f.y)))throw Error('10v10 class choreography failed');}
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,stationaryCases,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,stationaryCases,focusChanges,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

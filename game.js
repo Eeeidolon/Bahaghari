@@ -1714,10 +1714,12 @@
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
+      launch.focusTarget=source.focusTarget??target;
       launch.heldRange=withinReach;launch.approachOrigin={x:from.x,y:from.y};
       if(event.weaponRange?.lunge){const direction=attackFacing==='west'?-1:1;
         launch.preparation={x:launch.x-direction*event.weaponRange.lunge,y:launch.y};
       }
+      if(!event.attackSkill&&fighters[actor].type==='spear'&&event.effect==='dodge')launch.recovery*=1.2;
       if(event.missedLunge)launch.recovery+=event.exposedFor;
       const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
         role:'receive',target: actor, facing: defenseFacing, evadeX: sideProfile ? missX : 0,
@@ -1751,6 +1753,8 @@
         let closest = 78;
         for (let ally = 0; ally < fighters.length; ally++) {
           if (ally === actor || (ally < size) !== (actor < size) || hpBefore[ally] === 0) continue;
+          const commitment=tracks[ally].findLast(spot=>spot.role==='attack')?.focusTarget;
+          if(commitment!=null&&hpBefore[commitment]>0)continue;
           const last = tracks[ally].at(-1);
           if (last && cursor - last.at < 620) continue;
           const from = origin(ally);
@@ -1846,6 +1850,10 @@
       const first = index < size ? size : 0;
       const opposing = Array.from({ length: size }, (_, offset) => first + offset);
       const active = opposing.filter(other => playback.hp[other] > 0);
+      const track=playback.tracks[index];
+      const intent=track.findLast(s=>s.role==='attack'&&s.at<=elapsed)??track.find(s=>s.role==='attack');
+      const focus=intent?.focusTarget??intent?.target;
+      if(active.includes(focus))return focus;
       return (active.length ? active : opposing).sort((a, b) =>
         Math.hypot(positions[a].x - spot.x, positions[a].y - spot.y) -
         Math.hypot(positions[b].x - spot.x, positions[b].y - spot.y))[0];
@@ -1981,8 +1989,8 @@
       if(action==='attack'&&!detail.skill){
         const unit=playback.units?.[index]??M.stats(fighter,M.stances.balanced),bank=A.combatSet(fighter)?.bank[clip+'-'+anchor.facing];
         if(bank){const lead=bank.frames.slice(0,bank.impactFrame).reduce((n,f)=>n+f.durationMs,0),total=bank.frames.reduce((n,f)=>n+f.durationMs,0);
-          const recovery=(unit.recovery??1050)*(fighter.type==='spear'&&detail.event?.effect==='dodge'?1.2:1)+(detail.event?.exposedFor??0);
-          artAge=age<0?age*lead/(unit.windup??500):age*(total-lead)/recovery;
+          const recovery=detail.event?.approach?.launch.recovery??((unit.recovery??1050)*(fighter.type==='spear'&&detail.event?.effect==='dodge'?1.2:1)+(detail.event?.exposedFor??0));
+          artAge=age<0?age*lead/(detail.event?.approach?.launch.windup??unit.windup??500):age*(total-lead)/recovery;
         }
       }
       const pose = A.combatPose(fighter.type, action, detail.combo ? artAge * 1.25 : artAge, reducedMotion);

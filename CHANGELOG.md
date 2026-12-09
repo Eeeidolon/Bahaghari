@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Quicker combat and persistent group targets
+
+- Shortened all four classes' base attack windups/recovery by about 30% and attack intervals by about 22%. Kept every class's movement speed and the shared playback rate unchanged, so walking does not speed up. Attack animation clocks now follow each planned exchange's actual windup/recovery, including shortened combo beats and missed-attack recovery.
+- Added persistent model focus: fighters keep a living, reachable target until it falls or becomes invalid. Removed the score penalty for continuing against the previous opponent. Reactive specials may strike another attacker without replacing the main focus. Idle facing follows combat focus instead of the nearest enemy, and committed fighters avoid support-movement detours while their own target remains alive.
+- Preserved class speed ordering, traits, once-per-bout skills, wide weapon contact/body spacing, successful blocks preventing all damage, approved fallen poses, Datu positions and campaign saves. Updated model/game cache revisions and the documented class timing table.
+- Validation: new 480-bout group focus regression covered 89,004 strikes, target acquisition after falls, no abandonment of living focus, reactive specials and unchanged walking speeds. Existing 2,608 class/team bouts, 450 weapon-range bouts, 512 damage/mercy bouts, production caption regression, pose transitions and packed sprite tests (including 416 spacing checks) passed. Browser regression passed 10,848 samples, 90 weapon-contact/minimum-gap checks, eight stationary cases, eight focus changes only after falls, all passives, 10v10 rendering and fallen/Datu checks. A real 4v4 completed at 1:04 with no warnings/errors; visually reviewed combat and body spacing.
+
 ## 2026-12-09 — Fix Quick Battle freezing and increase body spacing
 
 - Fixed the actual Quick Battle frame-loop exception: newer attack clips such as close spear jabs and knife lunges have no legacy move definition, but caption rendering dereferenced their label unconditionally. Captions now resolve native profile names first, then optional legacy labels, then a safe generic label. Added a regression that executes the production caption function for every native profile, legacy-only clips, unknown clips and skills.

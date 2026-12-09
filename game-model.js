@@ -70,10 +70,10 @@
   const MAX_TEAM_SIZE = 10;
   const OPPONENT_BALANCE = 2;
   const classes = {
-    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 2430, reach: 17, pressure: .04, movement: .78, windup: 650, recovery: 1050 },
-    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 2510, reach: 32, pressure: .02, movement: 1, windup: 720, recovery: 1380 },
-    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 2220, reach: 21, pressure: .09, movement: 1, windup: 500, recovery: 1050 },
-    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1950, reach: 15, pressure: .16, movement: 1.2, windup: 350, recovery: 800 }
+    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 1900, reach: 17, pressure: .04, movement: .78, windup: 455, recovery: 735 },
+    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 1960, reach: 32, pressure: .02, movement: 1, windup: 500, recovery: 965 },
+    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 1730, reach: 21, pressure: .09, movement: 1, windup: 350, recovery: 735 },
+    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1520, reach: 15, pressure: .16, movement: 1.2, windup: 245, recovery: 560 }
   };
   const classTraits = {
     shield: { id: 'steadyGuard', name: 'Steady Guard', description: 'Blocking a combo strike ends that combo and forces recovery. Movement slows while guarding.' },
@@ -353,7 +353,7 @@
     const rallyUntil = fighters.map(() => 0);
     const attacksBlocked = fighters.map(() => 0);
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
-    const recentTargets = fighters.map(() => null);
+    const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null);
     const engagedUntil = fighters.map(() => 0);
     const exchangeWindow = size === 1 ? 380 : 620;
     const followups = [];
@@ -385,10 +385,14 @@
 
     function targetFor(actor) {
       const enemies = enemiesOf(actor);
-      const available = enemies.filter(index => engagedUntil[index] <= at);
-      const candidates = available.length ? available : enemies;
-      if (candidates.length < 2) return candidates[0];
       const positions = teamArenaPositions(at, size);
+      const reachable=index=>positions[index]&&Number.isFinite(positions[index].x)&&Number.isFinite(positions[index].y);
+      const focus=focusTargets[actor];
+      // An open arena has no impassable cells: living opponents retain focus.
+      if(enemies.includes(focus)&&reachable(focus))return focus;
+      const available = enemies.filter(index => reachable(index)&&engagedUntil[index] <= at);
+      const candidates = available.length ? available : enemies;
+      if (candidates.length < 2) return focusTargets[actor]=candidates[0];
       const from = positions[actor];
       let chosen = candidates[0];
       let best = Infinity;
@@ -396,15 +400,14 @@
         const nearbyAllies = recentTargets.filter((focus, ally) =>
           actor !== ally && hp[ally] > 0 && focus?.target === index && at - focus.at < 1900).length;
         const score = teamSupport
-          ? 8 * hp[index] / units[index].maxHp + nearbyAllies * 5 +
-            Number(recentTargets[actor]?.target === index) * 7 - (threatenedAlly(actor, index) !== null ? 24 : 0)
+          ? 8 * hp[index] / units[index].maxHp + nearbyAllies * 5 - (threatenedAlly(actor, index) !== null ? 24 : 0)
           : Math.hypot(from.x - positions[index].x, from.y - positions[index].y) +
             18 * hp[index] / units[index].maxHp + nearbyAllies * 20;
         if (score >= best) continue;
         chosen = index;
         best = score;
       }
-      return chosen;
+      return focusTargets[actor]=chosen;
     }
 
     function result(winner, outcome) {
@@ -412,6 +415,7 @@
     }
 
     function strike(actor, target, attackSkill = null, comboStep = 1) {
+      focusTargets[actor]??=target;
       const previousRange=spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
       let stepBack=0;
@@ -438,7 +442,7 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
-        traits:[],guardPenalty,
+        traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,
         ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})

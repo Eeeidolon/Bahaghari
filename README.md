@@ -52,10 +52,10 @@ Passives react to combat behavior rather than the opposing class. They apply to 
 
 | Class | Passive | Base windup | Movement | Recovery |
 | --- | --- | --- | --- | --- |
-| Shield | Steady Guard ends an enemy combo when a combo strike is blocked; guarding slows movement. | 650ms | 0.78× | 1050ms |
-| Spear | Keep Your Distance pushes back a clean approach hit when there is space; a dodge against its thrust leaves longer recovery. | 720ms | 1.00× | 1380ms |
-| Blade | Relentless Pressure reduces the same target’s block chance by 4 points per consecutive blocked strike, capped at 12; resets on hit, dodge, target switch or 3.6s disengagement. Clean hits maintain forward pressure. | 500ms | 1.00× | 1050ms |
-| Skirmisher | Exploit Opening grants 1.1s of faster closing movement and earlier readiness after a dodge; taking a clean hit ends it. | 350ms | 1.20× | 800ms |
+| Shield | Steady Guard ends an enemy combo when a combo strike is blocked; guarding slows movement. | 455ms | 0.78× | 735ms |
+| Spear | Keep Your Distance pushes back a clean approach hit when there is space; a dodge against its thrust leaves longer recovery. | 500ms | 1.00× | 965ms |
+| Blade | Relentless Pressure reduces the same target’s block chance by 4 points per consecutive blocked strike, capped at 12; resets on hit, dodge, target switch or 3.6s disengagement. Clean hits maintain forward pressure. | 350ms | 1.00× | 735ms |
+| Skirmisher | Exploit Opening grants 1.1s of faster closing movement and earlier readiness after a dodge; taking a clean hit ends it. | 245ms | 1.20× | 560ms |
 
 Personal speed, stance, fatigue and injury affect timing; level-based speed growth is capped. The model retains class attack cadence while separating recovery/readiness, and the renderer maps windup/recovery around the same exact impact instant. Fighters enter weapon range before windup. Pushback respects arena edges and nearby bodies. Successful blocks always prevent all damage, including Guard Break.
 
@@ -72,3 +72,5 @@ Blade and knife lunges take a visible forward step. When dodged, blade lunges ad
 Run `node scripts/check-weapon-ranges.cjs` for spacing, crowded-jab, reach and missed-lunge recovery checks. The browser motion regression also checks selected attack poses, physical lunge steps, contact geometry, visible recovery and a minimum 24-unit horizontal body spacing at ordinary contacts. Unified contacts use the defender’s front rather than centre, and short knife strikes use the more extended painted pose.
 
 Run `node scripts/check-quick-battle-labels.cjs` for the actual Quick Battle caption function, including newer attack clips that have no entry in the legacy sprite move list. This prevents missing display labels from stopping the frame loop.
+
+Group fighters retain a living, reachable opponent rather than changing targets to chase lower HP or help another ally. Reactive special attacks can answer another attacker without changing the fighter’s main focus. Idle facing follows that focus. Attack cadence and recovery are quicker; movement speed, the shared playback rate and weapon spacing are unchanged. Run `node scripts/check-target-focus.cjs` for retained targets, retargeting after falls, reactive skills and combat-versus-walking speed checks.
