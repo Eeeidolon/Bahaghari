@@ -2,6 +2,13 @@
   "use strict";
   const weaponRanges=typeof module==='object'&&module.exports?require('./weapon-ranges.js'):root.BahaghariWeaponRanges;
 
+  function selectCombatTarget(actor,current,enemies,positions,margin=3){
+    const from=positions[actor],distance=index=>Math.hypot(from.x-positions[index].x,from.y-positions[index].y);
+    const nearest=enemies.reduce((best,index)=>best==null||distance(index)<distance(best)?index:best,null);
+    const previousDistance=enemies.includes(current)?distance(current):Infinity,nearestDistance=nearest==null?Infinity:distance(nearest);
+    const target=nearest==null?null:previousDistance<=nearestDistance+margin?current:nearest;
+    return{target,nearest,distance:target==null?Infinity:distance(target),nearestDistance,previousDistance,margin};
+  }
   const WEEK = 20;
   const teamColors = {
     indigo: { name: "Indigo", hue: 225, cloth: 1 },
@@ -353,7 +360,8 @@
     const rallyUntil = fighters.map(() => 0);
     const attacksBlocked = fighters.map(() => 0);
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
-    const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null);
+    const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null),focusChoices=fighters.map(()=>null);
+    const combatPositions=(size===1?arenaPositions(0):teamArenaPositions(0,size)).map(p=>({...p}));
     const engagedUntil = fighters.map(() => 0);
     const exchangeWindow = size === 1 ? 380 : 620;
     const followups = [];
@@ -371,11 +379,27 @@
       if(detail?.weaponRange?.stepBack)notes.push('Makes room before the thrust.');
       if(detail?.weaponProfile==='spearCloseJab')notes.push('Uses a weaker close jab without room for a full thrust.');
       if(detail?.missedLunge)notes.push('The missed lunge leaves a longer recovery.');
+      if(['hit','block','dodge'].includes(effect)&&root.BahaghariPlaceContact){
+        const placed=root.BahaghariPlaceContact({fighters,units,positions:combatPositions,focusTargets,beforeHp:events.at(-1)?.hp??units.map(u=>u.maxHp),event:{at,actor,target,effect,hp:hp.slice(),...detail}});
+        placed.forEach((p,i)=>{combatPositions[i]={x:p.x,y:p.y};});detail.arenaPositions=placed.map(p=>({x:p.x,y:p.y}));detail.contactPlan=placed.contactPlan;
+      }else if(['hit','block','dodge'].includes(effect)){
+        const from=combatPositions[actor],to=combatPositions[target],sign=Math.sign(to.x-from.x)||(actor<size?1:-1);
+        const art=root.BahaghariArt,profile=detail?.weaponProfile?weaponRanges.profiles[detail.weaponProfile]:null;
+        const clip=profile?.clip??({spear:'keep-at-bay',blade:'skill',skirmisher:'slip-strike',shield:'skill'}[fighters[actor].type]);
+        const heading=sign>0?'east':'west',opposite=sign>0?'west':'east';
+        const weapon=art?.combatContact(fighters[actor],heading,'weapon',clip),receiver=art?.combatContact(fighters[target],opposite,'body');
+        const dx=weapon?(weapon.x-receiver.x)*.64:sign*((detail?.weaponRange?.contact??units[actor].reach)+12.8),dy=weapon?(weapon.y-receiver.y)*.64:0;
+        const occupied=focusTargets[target]!=null&&focusTargets[target]!==actor&&hp[focusTargets[target]]>0;
+        const share=!occupied&&Math.hypot(to.x-from.x,to.y-from.y)>Math.hypot(dx,dy)? .5:1;
+        const x=from.x+(to.x-from.x-dx)*share,y=from.y+(to.y-from.y-dy)*share;
+        const fitX=Math.max(44-Math.min(0,dx),Math.min(340-Math.max(0,dx),x)),fitY=Math.max(82-Math.min(0,dy),Math.min(197-Math.max(0,dy),y));
+        combatPositions[actor]={x:fitX,y:fitY};combatPositions[target]={x:fitX+dx,y:fitY+dy};
+      }
       events.push({ at, actor, target, effect, text:text+(notes.length?' '+notes.join(' '):''), hp: hp.slice(), ...detail });
     };
 
     function threatenedAlly(actor, enemy) {
-      if (!teamSupport || size < 2) return null;
+      if (!teamSupport || size < 2 || focusTargets[actor]!=null&&hp[focusTargets[actor]]>0) return null;
       const threat = recentTargets[enemy];
       if (!threat || at - threat.at > 1650 || threat.target === actor ||
         side(threat.target) !== side(actor) || hp[threat.target] <= 0) return null;
@@ -384,19 +408,10 @@
     }
 
     function targetFor(actor) {
-      const enemies = enemiesOf(actor);
-      const positions = teamArenaPositions(at, size);
-      const reachable=index=>positions[index]&&Number.isFinite(positions[index].x)&&Number.isFinite(positions[index].y);
-      const focus=focusTargets[actor];
-      // An open arena has no impassable cells: living opponents retain focus.
-      if(enemies.includes(focus)&&reachable(focus))return focus;
-      // Newly free fighters may join an existing engagement. Busy enemies remain
-      // candidates, so the nearest ally can receive help without changing focus.
-      const candidates=enemies.filter(reachable);
-      const from=positions[actor];
-      const chosen=candidates.reduce((best,index)=>best==null||Math.hypot(from.x-positions[index].x,from.y-positions[index].y)<Math.hypot(from.x-positions[best].x,from.y-positions[best].y)?index:best,null);
-      focusSelectedAt[actor]=at;
-      return focusTargets[actor]=chosen;
+      const enemies=enemiesOf(actor),focus=focusTargets[actor];
+      const choice=selectCombatTarget(actor,focus,enemies,combatPositions);
+      if(choice.target!==focus){focusSelectedAt[actor]=at;focusChoices[actor]=choice;}
+      return focusTargets[actor]=choice.target;
     }
 
     function result(winner, outcome) {
@@ -431,7 +446,7 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
-        traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],
+        traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],focusChoice:focusChoices[actor],
         ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})
@@ -956,7 +971,7 @@
     return true;
   }
 
-  const api = { WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
+  const api = { selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };

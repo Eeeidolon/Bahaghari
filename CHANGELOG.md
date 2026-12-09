@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Body avoidance and closer-threat targeting in group bouts
+
+- Added arena navigation with detour routes around bodies, route-length approach timing, collision separation, swept head-on crossing checks, boundary yielding and fixed fallen obstacles. Contact pairs retain their weapon offset while other fighters clear the lane. Group contact slots can reposition around a blocker without collapsing weapon spacing; recovery and lane-clearing movement are scheduled before impact.
+- Shared collision-adjusted contact positions and facing between simulation and choreography, replacing the old orbit-based distance estimate for target decisions. Fighters finish their current action, then may change to an enemy more than three arena units closer; nearly equal threats retain the current focus. This lets a solo fighter answer a nearer enemy in a 2v1 without rapid one-pixel target flipping.
+- Removed decorative support movement and disabled occupied-fighter assistance. Free fighters can still acquire an enemy already fighting an ally, but no one leaves a living engagement just to provide help. Preserved skills, zero-damage blocks, class timing, guard footwork, fallen poses, Datu sides and existing saves. Added navigation tests and updated model/renderer cache revisions.
+- Validation: navigation tests cover four routes/13 obstacle segments, boundaries, swept crossing, crowded rigid contact pairs and fixed fallen blockers. The 480 group-bout focus tests covered 82,678 strikes, nearer-threat changes, distance ties, retargeting after falls and no occupied assistance. Existing 2,608 class/team bouts, 450 range bouts, 512 damage/mercy bouts, caption regression, transition and packed-sprite checks passed. Final browser regression passed 14,840 fighter samples, 124 exact/minimum-gap weapon contacts, 863 active-guard samples, six detour routes, 50 occupied defenses, a walking-continuity bound, and all fallen/Datu cases. Full 10v10 playback passed 1,521 sampled frames; standing/fallen body separation stayed above 19.98 arena units in both group fixtures. A playable 2v2 completed at 0:35 with no warnings/errors; visually reviewed group combat.
+
 ## 2026-12-09 — Meet approaching enemies and maintain an active guard
 
 - Free opponents split the remaining approach distance, with both visibly walking before contact. Already occupied defenders keep their current engagement and defend against newcomers instead of walking away to greet them. Shared approaches respect previous recovery and retain weapon-specific contact spacing; initial approaches now start from their recorded origins rather than a moving patrol point.

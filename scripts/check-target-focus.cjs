@@ -14,17 +14,19 @@ for(const size of[2,4,10])for(const teamSupport of[false,true])for(let seed=1;se
  const last=[];let hp=r.units.map(u=>u.maxHp);
  for(const e of r.events){if(['hit','block','dodge'].includes(e.effect)){
   attacks++;const focus=e.focusTarget;
-  if(e.focusSelectedAt===e.at&&last[e.actor]!==focus){
-   const positions=M.teamArenaPositions(e.at,size),from=positions[e.actor];
-   const candidates=fighters.map((_,i)=>i).filter(i=>(i<size)!==(e.actor<size)&&hp[i]>0);
-   const distance=i=>Math.hypot(from.x-positions[i].x,from.y-positions[i].y);
-   assert(distance(focus)<=Math.min(...candidates.map(distance))+.00001,'New focus was not the nearest living enemy');nearestChecks++;
+  if(e.focusChoice&&last[e.actor]!==focus){
+   assert(e.focusChoice.distance<=e.focusChoice.nearestDistance+e.focusChoice.margin+.00001,'New focus not near the closest threat');nearestChecks++;
    if(last.some((target,ally)=>ally!==e.actor&&(ally<size)===(e.actor<size)&&hp[ally]>0&&target===focus))helpJoined++;
   }
-  if(last[e.actor]!=null&&focus!==last[e.actor]){assert.equal(hp[last[e.actor]],0,'Living focus was abandoned');changes++;}
+  if(last[e.actor]!=null&&focus!==last[e.actor]){
+   if(hp[last[e.actor]]>0)assert(e.focusChoice&&e.focusChoice.previousDistance-e.focusChoice.nearestDistance>e.focusChoice.margin,'Living focus changed without a clearly closer threat');changes++;
+  }
+  assert.equal(e.assist,undefined,'Occupied fighter helped an ally');
   if(e.target!==focus){assert(e.attackSkill,'Ordinary attack left its focus');retaliations++;}
   last[e.actor]=focus;
  }hp=e.hp;}
 }
 assert(nearestChecks>100&&helpJoined>0,'Nearest-target/help coverage missing');
-console.log('PASS: 480 group bouts; nearest enemies selected, helping allies retain their target; living targets retained, new targets acquired after falls, reactive specials remain separate, attacks/recovery faster and walking unchanged. '+JSON.stringify({attacks,changes,retaliations,nearestChecks,helpJoined}));
+assert.equal(M.selectCombatTarget(0,2,[1,2],[{x:0,y:0},{x:10,y:0},{x:30,y:0}]).target,1,'Solo fighter ignored nearer attacker');
+assert.equal(M.selectCombatTarget(0,1,[1,2],[{x:0,y:0},{x:10,y:0},{x:9,y:0}]).target,1,'Equidistant threats cause jitter');
+console.log('PASS: 480 group bouts; nearest enemies selected, helping allies retain their target; targets retained unless a closer threat appears, new targets acquired after falls, reactive specials remain separate, attacks/recovery faster and walking unchanged. '+JSON.stringify({attacks,changes,retaliations,nearestChecks,helpJoined}));

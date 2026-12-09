@@ -957,6 +957,7 @@
       launch.sourceAt = receive.sourceAt = event.sourceAt;
       for(const spot of[launch,receive])for(const key of['boostUntil','guardUntil'])if(spot[key])spot[key]+=delay;
       launch.at = receive.at = event.at;
+      for(const spot of event.avoidances??[]){spot.sourceAt=event.sourceAt;spot.at=event.at;}
       launch.hold = receive.hold = hold;
       delays[event.actor] = delays[target] = delay + hold;
       lastHoldEnd = Math.max(lastHoldEnd, event.at + hold);
@@ -970,7 +971,7 @@
       at: event.at, x: event.approach.receive.x, y: event.approach.receive.y,
       direction: event.approach.direction, strength: event.bloodStrength
     }));
-    for (const track of choreography.tracks) track.forEach((spot, index) => {
+    for (const track of choreography.tracks) track.sort((a,b)=>a.at-b.at).forEach((spot, index) => {
       spot.nextContact = track[index + 1]?.at ?? Infinity;
     });
     choreography.endAt = Math.max(lastHoldEnd, choreography.events.at(-1).at);
@@ -1556,20 +1557,21 @@
     const maxY = 197 - Math.max(0, dy);
     const fit = (x, y) => ({ x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) });
     const origin = fit(x, y);
-    if (!neighbors.length) return origin;
+    if (!neighbors.length||neighbors.every(other=>Math.min(Math.hypot(origin.x-other.x,origin.y-other.y),Math.hypot(origin.x+dx-other.x,origin.y+dy-other.y))>=22)) return origin;
 
     // Move both contact anchors together so weapons still meet at the authored point.
     let best = origin;
     let bestCost = Infinity;
-    for (const shiftY of [0, -16, 16, -32, 32]) {
-      for (const shiftX of [0, -20, 20, -40, 40]) {
+    for (const shiftY of [0, -20, 20, -40, 40, -60, 60, -80, 80]) {
+      for (const shiftX of [0, -20, 20, -40, 40, -60, 60, -80, 80]) {
         const spot = fit(origin.x + shiftX, origin.y + shiftY);
         if(forwardLimit&&forwardLimit.direction*(spot.x-forwardLimit.x)>.01)continue;
         let cost = Math.hypot(spot.x - origin.x, spot.y - origin.y) * .024;
         for (const other of neighbors) {
           const gap = Math.min(Math.hypot((spot.x - other.x) / 28, (spot.y - other.y) / 38),
             Math.hypot((spot.x + dx - other.x) / 28, (spot.y + dy - other.y) / 38));
-          cost += Math.max(0, 1 - gap) ** 2 * 4;
+          cost += Math.max(0,1-gap)**2*4;
+          if(Math.min(Math.hypot(spot.x-other.x,spot.y-other.y),Math.hypot(spot.x+dx-other.x,spot.y+dy-other.y))<21)cost+=1000;
         }
         if (cost < bestCost) {
           best = spot;
@@ -1625,13 +1627,13 @@
     return moves;
   }
 
-  function planArena(fighters, { events: sourceEvents, units }, size, sideProfile = false, freeRoam = false,
+  function planArena(fighters, { events: sourceEvents, units, origins, initialHp, initialFocus }, size, sideProfile = false, freeRoam = false,
     walkSpeed = arenaWalkSpeed) {
     const directional = fighters.every(fighter => A.combatSet(fighter)?.eightDirections && A.combatSet(fighter)?.boutDirections !== 2);
     const tracks = fighters.map(() => []);
     const scale = arenaFighterScale;
     const sidePatrol = sideProfile && !freeRoam;
-    const opening = patrolPositions(0, size, sidePatrol);
+    const opening = origins??patrolPositions(0, size, sidePatrol);
     const events = [];
     const strikes = [];
     const bloodMarks = [];
@@ -1641,7 +1643,7 @@
     const comboStarts=new Set(),lastStrike=[];
     for(const event of sourceEvents)if(isStrike(event)){if(event.comboStep>1&&lastStrike[event.actor])comboStarts.add(lastStrike[event.actor]);lastStrike[event.actor]=event;}
     let cursor = 0;
-    let previousHp = units.map(unit => unit.maxHp);
+    let previousHp = initialHp??units.map(unit => unit.maxHp);
     for (const source of sourceEvents) {
       const event = { ...source, at: Math.max(cursor, source.at) };
       const hpBefore = previousHp;
@@ -1656,7 +1658,7 @@
       event.damage = Math.max(0, hpBefore[target] - event.hp[target]);
       event.bloodStrength = A.bloodStrength(event, target, hpBefore[target]);
       const defenseType = fighters[target].type;
-      event.attackClip = event.weaponProfile ? M.weaponRanges.profiles[event.weaponProfile].clip : authoredMoves.get(source);
+      event.attackClip = source.contactPlan?.attackClip ?? (event.weaponProfile ? M.weaponRanges.profiles[event.weaponProfile].clip : authoredMoves.get(source));
       if (sideProfile && A.combatSet(fighters[target])) {
         if (event.effect === "dodge" && defenseType === "skirmisher") event.dodgeClip = "dodge-roll";
         if (event.effect === "block") {
@@ -1684,14 +1686,15 @@
       const from = origin(actor);
       const to = origin(target);
       const previousFacing = prior?.target === target ? prior.facing : undefined;
-      const attackFacing = sideProfile && !directional ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
-        : faceTarget(from, to, previousFacing);
-      const defenseFacing = compass[(compass.indexOf(attackFacing) + 4) % compass.length];
+      const attackFacing = source.contactPlan?.attackFacing ?? (sideProfile && !directional ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
+        : faceTarget(from, to, previousFacing));
+      const defenseFacing = source.contactPlan?.defenseFacing??compass[(compass.indexOf(attackFacing) + 4) % compass.length];
       const weapon = A.combatContact(fighters[actor], attackFacing, "weapon", event.attackClip);
       const guardZone = weapon.y < -34 ? "high" : weapon.y > -17 ? "low" : "center";
       if (event.effect === "block" && guardZone === "low" && ["olive-rattan", "indigo-clay", "rust-sand"].includes(A.combatSet(fighters[target])?.faction)) {
         event.guardClip = { blade: "low-parry", shield: "shield-low-brace", spear: "spear-low-parry", skirmisher: "crossed-low-guard" }[defenseType];
       }
+      if(source.contactPlan?.guardClip)event.guardClip=source.contactPlan.guardClip;
       const receiver = A.combatContact(fighters[target], defenseFacing,
         event.effect === "block" ? "guard" : "body", event.guardClip, guardZone);
       const gapX = (weapon.x - receiver.x) * scale;
@@ -1704,44 +1707,58 @@
       const missY = sideProfile ? 0 : gapX / reach * sidestep;
       const directionToTarget=Math.sign(gapX)||1;
       const withinReach=directionToTarget*(to.x-from.x)<=Math.abs(gapX)+.01;
-      const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget;
+      const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
       const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
       const mutualApproach=!defenderEngaged&&(!withinReach||Math.abs(to.y-from.y-gapY)>8);
       // Free opponents share the approach. An occupied defender keeps their
       // own engagement rather than walking away to greet a newcomer.
       const share=mutualApproach ? .5 : 1;
       const x=from.x+(to.x-from.x-gapX)*share,y=from.y+(to.y-from.y-gapY)*share;
-      const forwardLimit=withinReach?{direction:directionToTarget,x:from.x}:null;
+      const forwardLimit=withinReach&&size===1?{direction:directionToTarget,x:from.x}:null;
       const neighbors = size > 1 && (event.comboStep ?? 1) === 1
-        ? patrol.flatMap((_, index) => index !== actor && index !== target && hpBefore[index] > 0 ? [origin(index)] : [])
+        ? patrol.flatMap((_, index) => index !== actor && index !== target ? [origin(index)] : [])
         : [];
-      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, defenderEngaged?[]:neighbors,forwardLimit);
+      const anchor = source.arenaPositions?.[actor]??arenaContactSpot(x, y, gapX + missX, gapY + missY, neighbors,forwardLimit);
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
       launch.focusTarget=source.focusTarget??target;
       launch.mutualApproach=mutualApproach;launch.defenderEngaged=defenderEngaged;
+      launch.crowdAdjustment=Math.hypot(anchor.x-x,anchor.y-y)>.01;
       launch.heldRange=withinReach;launch.approachOrigin={x:from.x,y:from.y};
       if(event.weaponRange?.lunge){const direction=attackFacing==='west'?-1:1;
         launch.preparation={x:launch.x-direction*event.weaponRange.lunge,y:launch.y};
       }
       if(!event.attackSkill&&fighters[actor].type==='spear'&&event.effect==='dodge')launch.recovery*=1.2;
       if(event.missedLunge)launch.recovery+=event.exposedFor;
-      const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
+      const receive = { x: source.arenaPositions?.[target]?.x??launch.x + gapX + missX, y: source.arenaPositions?.[target]?.y??launch.y + gapY + missY,
         role:'receive',target: actor, facing: defenseFacing, mutualApproach,approachOrigin:{x:to.x,y:to.y},evadeX: sideProfile ? missX : 0,
         recovery: event.effect === "dodge" ? (roll ? 280 : 350) : event.effect==='block'?Math.min(600,(units[target].recovery??1050)*.45):0,
         boostUntil:openingUntil[target],guardUntil:event.effect==='block'&&fighters[target].type==='shield'?event.at+480:0 };
+      const navigation=globalThis.BahaghariNavigation;
+      if(size>1){
+        launch.route=navigation.route(from,launch.preparation??launch,[...neighbors,to]);
+        receive.route=navigation.route(to,{x:receive.x-missX,y:receive.y-missY},[...neighbors,from]);
+      }
       const arrive = (index, previous, spot) => {
         const last = previous ?? opening[index];
         const destination=spot.preparation??spot;
-        const distance = Math.hypot(last.x - destination.x, last.y - destination.y);
+        const distance = spot.route?navigation.length(spot.route):Math.hypot(last.x - destination.x, last.y - destination.y);
         const minimum = sideProfile && previous ? 235 : 95;
         const boost=openingUntil[index]>event.at?1.2:1;
         return (previous?.at ?? 0) + Math.max(minimum,(index===actor||spot.mutualApproach?previous?.recovery??0:0)+distance/(walkSpeed*movement[index]*boost)+(spot.windup??64));
       };
+      const avoidancePlans=[];
+      if(source.arenaPositions)for(let i=0;i<fighters.length;i++){
+        if(i===actor||i===target||hpBefore[i]<=0)continue;
+        const from=origin(i),to=source.arenaPositions[i];if(Math.hypot(to.x-from.x,to.y-from.y)<.05)continue;
+        const avoidance={...to,role:'avoid',mutualApproach:true,route:globalThis.BahaghariNavigation.route(from,to,source.arenaPositions.filter((_,n)=>n!==i)),approachOrigin:from};
+        avoidancePlans.push({index:i,spot:avoidance,arrival:arrive(i,tracks[i].at(-1),avoidance)});
+      }
+      // Leave time for nearby fighters to clear the contact lane as well.
       // When several blows are scheduled close together, allow the fighters to finish their approach.
-      const defenderApproach = { x: receive.x - missX, y: receive.y - missY,mutualApproach };
-      cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, defenderApproach)));
+      const defenderApproach = { x: receive.x - missX, y: receive.y - missY,mutualApproach,route:receive.route };
+      cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, defenderApproach),...avoidancePlans.map(p=>p.arrival)));
       event.at = launch.at = receive.at = cursor;
       for(const proc of event.traits??[])if(proc.id==='exploitOpening')openingUntil[proc.owner]=cursor+proc.duration;
       launch.boostUntil=openingUntil[actor];receive.boostUntil=openingUntil[target];
@@ -1755,27 +1772,10 @@
         for(const other of neighbors){const x=other.x-receive.x,y=other.y-receive.y,along=x*dx+y*dy;if(along>0&&Math.abs(x*dy-y*dx)<12)room=Math.min(room,along-12);}
         if(room>=8){const amount=Math.min(room,event.pushback.distance);receive.pushback={x:dx*amount,y:dy*amount,duration:event.pushback.duration};receive.recovery=Math.max(receive.recovery,event.pushback.duration);}
       }
-      if (size > 1 && (event.comboStep ?? 1) === 1 && event.assist == null) {
-        let closest = 78;
-        for (let ally = 0; ally < fighters.length; ally++) {
-          if (ally === actor || (ally < size) !== (actor < size) || hpBefore[ally] === 0) continue;
-          const commitment=tracks[ally].findLast(spot=>spot.role==='attack')?.focusTarget;
-          if(commitment!=null&&hpBefore[commitment]>0)continue;
-          const last = tracks[ally].at(-1);
-          if (last && cursor - last.at < 620) continue;
-          const from = origin(ally);
-          const side = from.y < launch.y ? -1 : 1;
-          const x = Math.max(44, Math.min(340, launch.x - direction * 32));
-          const y = Math.max(82, Math.min(197, launch.y + side * 40));
-          const distance = Math.hypot(x - from.x, y - from.y);
-          if (distance >= closest) continue;
-          event.support = { ally, x, y };
-          closest = distance;
-        }
-      }
       if (event.bloodStrength) {
         bloodMarks.push({ at: cursor, x: receive.x, y: receive.y, direction, strength: event.bloodStrength });
       }
+      for(const {index,spot}of avoidancePlans){spot.at=cursor;tracks[index].push(spot);(event.avoidances??=[]).push(spot);}
       tracks[actor].push(launch);
       tracks[target].push(receive);
       strikes.push(event);
@@ -1786,6 +1786,14 @@
     for (const event of A.comboFinishers(strikes)) event.comboFinisher = true;
     return { events, strikes, tracks, bloodMarks };
   }
+
+  globalThis.BahaghariPlaceContact=function({fighters,units,positions,focusTargets,beforeHp,event}){
+    const plan=planArena(fighters,{events:[event],units,origins:positions,initialHp:beforeHp,initialFocus:focusTargets},fighters.length/2,true,true);
+    const strike=plan.strikes[0];if(!strike)return positions;
+    const {launch,receive}=strike.approach,points=positions.map(p=>({...p}));points[event.actor]={x:launch.x,y:launch.y};points[event.target]={x:receive.x,y:receive.y};
+    const resolved=globalThis.BahaghariNavigation.separate(points,{fixed:event.hp.map(hp=>hp<=0),pairs:event.effect==='dodge'?[]:[[event.actor,event.target]],previous:positions});
+    resolved.contactPlan={attackClip:strike.attackClip,guardClip:strike.guardClip,attackFacing:launch.facing,defenseFacing:receive.facing};return resolved;
+  };
 
   function trackPosition(track, patrol, elapsed, sideProfile, walkSpeed) {
     let low = 0;
@@ -1814,20 +1822,26 @@
     const destination = next?.preparation??(next?.evadeX ? mixSpot({ x: next.x - next.evadeX, y: next.y }, next,
       (elapsed - (settle - 135)) / 135) : next);
     const origin = before ?? next?.approachOrigin ?? patrol;
-    const approachDuration = next ? Math.hypot(next.x - origin.x, next.y - origin.y) / walkSpeed : 0;
+    const approachDuration = next ? (next.route?globalThis.BahaghariNavigation.length(next.route):Math.hypot(next.x-origin.x,next.y-origin.y))/walkSpeed : 0;
+    const travel=progress=>{
+      if(!next?.route)return mixSpot(origin,destination,progress);
+      const t=Math.max(0,Math.min(1,progress)),point=globalThis.BahaghariNavigation.sample(next.route,t*t*(3-2*t));
+      if(next.evadeX)point.x+=destination.x-next.route.at(-1).x;
+      return point;
+    };
     // Closely spaced exchanges share one approach, so a combo stays in range.
     const plannedGap = next && before ? (next.sourceAt ?? next.at) - (before.sourceAt ?? before.at) : Infinity;
     if (plannedGap <= Math.max(sideProfile ? 1480 : 1250, approachDuration + 420)) {
       const travelTime = plannedGap - Math.min(next.windup??44, plannedGap*.6) - Math.max(20,recovery);
       const moveStart = Math.max(leave, settle - travelTime);
-      return mixSpot(before, destination, (elapsed - moveStart) / Math.max(1, settle - moveStart));
+      return travel((elapsed - moveStart) / Math.max(1, settle - moveStart));
     }
     // An engaged fighter holds their last position until a new target, dodge,
     // pushback or attack-specific spacing actually requires movement.
     const roaming = before ?? origin;
     if (!next) return roaming;
     const approachStart = Math.max(leave, settle - Math.max(sideProfile ? 1270 : 1050, approachDuration));
-    return mixSpot(roaming, destination, (elapsed - approachStart) / Math.max(1, settle - approachStart));
+    return next.route?travel((elapsed-approachStart)/Math.max(1,settle-approachStart)):mixSpot(roaming,destination,(elapsed-approachStart)/Math.max(1,settle-approachStart));
   }
 
   function arenaLayout(elapsed) {
@@ -1836,19 +1850,8 @@
     const nearby = playback.strikes.filter(event => event.at >= elapsed - lookback && event.at <= elapsed + lookahead);
     const size = playback.teamSize;
     const patrol = patrolPositions(elapsed * .90, size, playback.sideProfile && !playback.freeRoam);
-    const cover = patrol.map(() => ({ x: 0, y: 0, weight: 0 }));
-    for (const event of nearby) {
-      if (!event.support || playback.hp[event.actor] <= 0) continue;
-      const { ally, x, y } = event.support;
-      const age = elapsed - event.at;
-      const weight = Math.max(0, 1 - Math.abs(age) / (age < 0 ? 1000 : 780));
-      cover[ally].x += x * weight;
-      cover[ally].y += y * weight;
-      cover[ally].weight += weight;
-    }
     const positions = patrol.map((spot, index) => {
-      const { x, y, weight } = cover[index];
-      const route = weight ? mixSpot(spot, { x: x / weight, y: y / weight }, Math.min(.62, weight * .62)) : spot;
+      const route = spot;
       const movement=playback.units?.[index]?.movement??M.stats(playback.fighters[index],M.stances.balanced).movement;
       return playback.downSpots[index] ?? trackPosition(playback.tracks[index], route, elapsed, playback.sideProfile, playback.walkSpeed*movement);
     });
@@ -2061,7 +2064,7 @@
           setAction(reactions, defender, react);
         }
         if (event.effect !== "rally" && age >= 0 && age < 290) {
-          impacts.push({ contact, effect: event.effect, age, direction, strength: event.bloodStrength });
+          impacts.push({ actor, contact, effect: event.effect, age, direction, strength: event.bloodStrength });
         }
         if (sideProfile && !reducedMotion && event.effect === "dodge" && age >= -72 && age < 145) {
           impacts.push({ contact: receive, effect: "foot-dust", age: age + 72 });
@@ -2184,6 +2187,12 @@
         motion, footTime, standing, action: useAction ? action : null, dead: deathAge >= 0
       };
     });
+    if(teamSize>1&&!heldFrame){
+      const pairs=playback.strikes.filter(e=>e.effect!=='dodge'&&Math.abs(animationTime-e.at)<40&&!figures[e.actor].down&&!figures[strikeTarget(e)].down).map(e=>[e.actor,strikeTarget(e)]);
+      const resolved=globalThis.BahaghariNavigation.separate(figures,{fixed:figures.map(f=>f.down),pairs,previous:previousFrame?.figures});
+      figures.forEach((f,i)=>{f.collisionOffset={x:resolved[i].x-f.x,y:resolved[i].y-f.y};f.x=resolved[i].x;f.y=resolved[i].y;});
+      for(const impact of impacts)if(impact.actor!=null){const offset=figures[impact.actor].collisionOffset;impact.contact={x:impact.contact.x+offset.x,y:impact.contact.y+offset.y};}
+    }
     playback.figureFrame = { time: animationTime, finished: playback.finished, reducedMotion, figures };
     drawRallyCues(figures, animationTime, false);
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
