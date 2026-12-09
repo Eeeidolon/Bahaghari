@@ -18,7 +18,7 @@
 <script src="art/sprites/unified/library.js?v=8" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
 <script src="pixel-art.js?v=84" defer></script>
-<script src="game.js?v=110" defer></script>
+<script src="game.js?v=111" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -46,12 +46,15 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const event of report.events){if(event.effect==="block"){if(JSON.stringify(event.hp)!==JSON.stringify(previousHp))throw Error("Blocked attack reduced HP");blocks++;}previousHp=event.hp.slice();}
   const preview=BahaghariArenaPreview(fighters,report,{sideProfile:true});
   const bounds=fighters.map(()=>({min:Infinity,max:-Infinity})),facings=new Set(),classes=new Set(),actions=new Set();
-  let samples=0,blends=0;const pushes=new Set,ranged=new Set;
+  let samples=0,blends=0,guardSamples=0,guardSteps=0,mutualApproaches=0,occupiedDefenses=0;const pushes=new Set,ranged=new Set;
   for(let time=0;time<=preview.duration;time+=32){
    const view=preview.draw(time);
    const exchange=view.exchange;
    if(exchange?.weaponProfile&&!ranged.has(exchange)){
-    ranged.add(exchange);const {launch,receive}=exchange.approach,p=M.weaponRanges.profiles[exchange.weaponProfile];
+    ranged.add(exchange);
+    if(exchange.approach.launch.mutualApproach)mutualApproaches++;
+    if(exchange.approach.launch.defenderEngaged){occupiedDefenses++;if(exchange.approach.launch.mutualApproach)throw Error('Occupied defender abandoned their engagement');}
+    const {launch,receive}=exchange.approach,p=M.weaponRanges.profiles[exchange.weaponProfile];
     if(launch.heldRange&&(launch.facing==='east'?1:-1)*(launch.x-launch.approachOrigin.x)>.01)throw Error('Fighter advanced while already in range');
     if(Math.abs(receive.x-launch.x)<24)throw Error('Attack crowds the defender: '+exchange.attackClip);
     if(exchange.attackClip!==p.clip)throw Error('Attack profile/pose mismatch');
@@ -67,6 +70,8 @@ addEventListener("DOMContentLoaded",async()=>{
    view.figures.forEach((figure,i)=>{
     if(!["east","west"].includes(figure.direction))throw Error("Non-side facing: "+figure.direction);
     facings.add(figure.direction);classes.add(fighters[i].type);samples++;
+    if(figure.guardActive){guardSamples++;if(figure.down||figure.action||Math.abs(figure.guardFootwork.x)>.751||Math.abs(figure.guardFootwork.y)>.401)throw Error('Invalid guard footwork');}
+    if(figure.guardStep)guardSteps++;
     if(!figure.down){bounds[i].min=Math.min(bounds[i].min,figure.y);bounds[i].max=Math.max(bounds[i].max,figure.y);}
     if(figure.transitionFrom&&figure.transitionAlpha>0&&figure.transitionAlpha<1)blends++;
     if(figure.action)actions.add(figure.action.clip);
@@ -114,9 +119,25 @@ addEventListener("DOMContentLoaded",async()=>{
    const events=[2000,6500,11000].map(at=>({at,actor,target:1-actor,effect:'block',hp:units.map(u=>u.maxHp),text:'Hold-range regression',weaponProfile:profile}));
    const still=BahaghariArenaPreview(pair,{events,units,duration:11000},{sideProfile:true});
    const a=still.draw(4100).figures,b=still.draw(4600).figures;
-   for(let i=0;i<2;i++)if(Math.hypot(a[i].x-b[i].x,a[i].y-b[i].y)>.05)throw Error('Engaged '+types[type]+' drifts between attacks');
+   for(let i=0;i<2;i++)if(Math.hypot(a[i].x-a[i].guardFootwork.x-b[i].x+b[i].guardFootwork.x,a[i].y-a[i].guardFootwork.y-b[i].y+b[i].guardFootwork.y)>.05)throw Error('Engaged '+types[type]+' drifts between attacks');
+   for(let i=0;i<2;i++)if(!a[i].guardActive||!b[i].guardActive)throw Error('Idle guard missing for '+types[type]);
+   if(Math.abs(a[0].x-a[1].x)<24||Math.abs(b[0].x-b[1].x)<24)throw Error('Guard footwork crowds the opponent');
    stationaryCases++;
   }
+  let mutualCases=0;
+  for(let type=0;type<4;type++)for(const actor of[0,1]){
+   const pair=[fighters[type],fighters[type+4]],units=pair.map(f=>M.stats(f,M.stances.balanced));
+   const profile={blade:'bladeCut',shield:'shieldBash',spear:'spearThrust',skirmisher:'knifeJab'}[types[type]];
+   const events=[{at:2500,actor,target:1-actor,effect:'block',hp:units.map(u=>u.maxHp),text:'Meet halfway',weaponProfile:profile}];
+   const mutual=BahaghariArenaPreview(pair,{events,units,duration:2500},{sideProfile:true});
+   const start=mutual.draw(0).figures,middle=mutual.draw(1500).figures;
+   const e=mutual.draw(mutual.duration).exchange,{launch,receive}=e.approach;
+   for(let i=0;i<2;i++)if(Math.hypot(middle[i].x-start[i].x,middle[i].y-start[i].y)<1)throw Error('Free fighter waited for the enemy instead of approaching');
+   if(!launch.mutualApproach)throw Error('Free defender did not approach');
+   const a=Math.hypot(launch.x-launch.approachOrigin.x,launch.y-launch.approachOrigin.y),b=Math.hypot(receive.x-receive.approachOrigin.x,receive.y-receive.approachOrigin.y);
+   if(a<1||b<1||Math.abs(a-b)>.01)throw Error('Opponents did not share approach distance equally');mutualCases++;
+  }
+  if(!guardSamples||!guardSteps||!mutualApproaches||!occupiedDefenses)throw Error('Missing active guard/approach/occupied-defense coverage');
   const datuPreview=BahaghariArenaPreview(fighters, {...report,datuBout:true},{sideProfile:true});
   if(datuPreview.draw(0).spectators.length)throw Error("Fighting Datus duplicated as spectators");
   const largeFighters=Array.from({length:20},(_,i)=>({...fighters[(i<10?0:4)+i%4],id:i+1,name:'Large team '+i}));
@@ -125,7 +146,7 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const fraction of[0,.25,.5,.75,1]){const view=largePreview.draw(largePreview.duration*fraction);if(view.figures.length!==20||view.figures.some(f=>!Number.isFinite(f.x)||!Number.isFinite(f.y)))throw Error('10v10 class choreography failed');}
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,stationaryCases,focusChanges,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,guardSamples,guardSteps,mutualApproaches,occupiedDefenses,mutualCases,weaponContacts:ranged.size,stationaryCases,focusChanges,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

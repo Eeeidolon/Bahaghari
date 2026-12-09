@@ -2,6 +2,12 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Meet approaching enemies and maintain an active guard
+
+- Free opponents split the remaining approach distance, with both visibly walking before contact. Already occupied defenders keep their current engagement and defend against newcomers instead of walking away to greet them. Shared approaches respect previous recovery and retain weapon-specific contact spacing; initial approaches now start from their recorded origins rather than a moving patrol point.
+- Added eased, small guard-weight shifts and occasional short step animations while idle within range. Shifts move away from the opponent, remain bounded, and stop for attacks, reactions, falls, finished bouts and reduced-motion mode. Main target locks, nearest-target acquisition, ally assistance, faster combat timing, walking speeds and saved campaigns remain intact. Bumped the renderer cache revision.
+- Validation: browser regression passed 9,504 fighter samples, 499 active-guard samples, 60 guard-step samples, 29 shared approaches, 40 occupied defenses, eight explicit halfway/mid-approach cases across all classes and both facings, 80 exact/minimum-gap weapon contacts, eight in-range no-drift cases, 10v10 rendering, all passives, 24 fallen outcomes and Datu sides. A real 4v4 completed at 1:09 with no warnings/errors; visually reviewed combat. Existing 480 nearest-target/ally-focus bouts, 512 damage/block/mercy bouts, production caption regression, transition and syntax checks passed.
+
 ## 2026-12-09 — Nearest enemy acquisition and help without opponent swaps
 
 - New targets are selected by proximity instead of ally-assistance, HP or crowd scores. Already engaged enemies remain eligible, allowing a newly free fighter to help an ally against the same opponent. Persistent focus keeps the receiving ally on its living target; assistance does not cause a chain of opponent exchanges. Existing reactive skills and faster combat timing remain intact.

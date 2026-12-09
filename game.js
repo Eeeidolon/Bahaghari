@@ -1702,19 +1702,25 @@
         ? (sideProfile ? (roll ? 39 : 31) : 19) * scale * (actor % 2 ? -1 : 1) : 0;
       const missX = sideProfile ? Math.sign(gapX) * Math.abs(sidestep) : -gapY / reach * sidestep;
       const missY = sideProfile ? 0 : gapX / reach * sidestep;
-      // Keep an engaged target planted and close only the missing weapon distance.
-      const x=to.x-gapX,y=to.y-gapY;
       const directionToTarget=Math.sign(gapX)||1;
       const withinReach=directionToTarget*(to.x-from.x)<=Math.abs(gapX)+.01;
+      const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget;
+      const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
+      const mutualApproach=!defenderEngaged&&(!withinReach||Math.abs(to.y-from.y-gapY)>8);
+      // Free opponents share the approach. An occupied defender keeps their
+      // own engagement rather than walking away to greet a newcomer.
+      const share=mutualApproach ? .5 : 1;
+      const x=from.x+(to.x-from.x-gapX)*share,y=from.y+(to.y-from.y-gapY)*share;
       const forwardLimit=withinReach?{direction:directionToTarget,x:from.x}:null;
       const neighbors = size > 1 && (event.comboStep ?? 1) === 1
         ? patrol.flatMap((_, index) => index !== actor && index !== target && hpBefore[index] > 0 ? [origin(index)] : [])
         : [];
-      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, neighbors,forwardLimit);
+      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, defenderEngaged?[]:neighbors,forwardLimit);
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
       launch.focusTarget=source.focusTarget??target;
+      launch.mutualApproach=mutualApproach;launch.defenderEngaged=defenderEngaged;
       launch.heldRange=withinReach;launch.approachOrigin={x:from.x,y:from.y};
       if(event.weaponRange?.lunge){const direction=attackFacing==='west'?-1:1;
         launch.preparation={x:launch.x-direction*event.weaponRange.lunge,y:launch.y};
@@ -1722,7 +1728,7 @@
       if(!event.attackSkill&&fighters[actor].type==='spear'&&event.effect==='dodge')launch.recovery*=1.2;
       if(event.missedLunge)launch.recovery+=event.exposedFor;
       const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
-        role:'receive',target: actor, facing: defenseFacing, evadeX: sideProfile ? missX : 0,
+        role:'receive',target: actor, facing: defenseFacing, mutualApproach,approachOrigin:{x:to.x,y:to.y},evadeX: sideProfile ? missX : 0,
         recovery: event.effect === "dodge" ? (roll ? 280 : 350) : event.effect==='block'?Math.min(600,(units[target].recovery??1050)*.45):0,
         boostUntil:openingUntil[target],guardUntil:event.effect==='block'&&fighters[target].type==='shield'?event.at+480:0 };
       const arrive = (index, previous, spot) => {
@@ -1731,10 +1737,10 @@
         const distance = Math.hypot(last.x - destination.x, last.y - destination.y);
         const minimum = sideProfile && previous ? 235 : 95;
         const boost=openingUntil[index]>event.at?1.2:1;
-        return (previous?.at ?? 0) + Math.max(minimum,(index===actor?previous?.recovery??0:0)+distance/(walkSpeed*movement[index]*boost)+(spot.windup??64));
+        return (previous?.at ?? 0) + Math.max(minimum,(index===actor||spot.mutualApproach?previous?.recovery??0:0)+distance/(walkSpeed*movement[index]*boost)+(spot.windup??64));
       };
       // When several blows are scheduled close together, allow the fighters to finish their approach.
-      const defenderApproach = { x: receive.x - missX, y: receive.y - missY };
+      const defenderApproach = { x: receive.x - missX, y: receive.y - missY,mutualApproach };
       cursor = Math.ceil(Math.max(cursor, arrive(actor, prior, launch), arrive(target, otherPrior, defenderApproach)));
       event.at = launch.at = receive.at = cursor;
       for(const proc of event.traits??[])if(proc.id==='exploitOpening')openingUntil[proc.owner]=cursor+proc.duration;
@@ -1802,12 +1808,12 @@
     if(before?.boostUntil>elapsed)walkSpeed*=1.2;
     if(before?.guardUntil>elapsed)walkSpeed*=.65;
     const settle = next ? next.at - Math.min(next.windup??44, (next.at - (before?.at ?? 0))*.6) : Infinity;
-    const recovery=next?.role==='receive'?0:before?.recovery??0;
+    const recovery=next?.role==='receive'&&!next.mutualApproach?0:before?.recovery??0;
     const leave = before ? before.at + hold + Math.max(20,recovery) : 0;
     if(next?.preparation&&elapsed>=settle)return mixSpot(next.preparation,next,(elapsed-settle)/Math.max(1,next.at-settle));
     const destination = next?.preparation??(next?.evadeX ? mixSpot({ x: next.x - next.evadeX, y: next.y }, next,
       (elapsed - (settle - 135)) / 135) : next);
-    const origin = before ?? patrol;
+    const origin = before ?? next?.approachOrigin ?? patrol;
     const approachDuration = next ? Math.hypot(next.x - origin.x, next.y - origin.y) / walkSpeed : 0;
     // Closely spaced exchanges share one approach, so a combo stays in range.
     const plannedGap = next && before ? (next.sourceAt ?? next.at) - (before.sourceAt ?? before.at) : Infinity;
@@ -1818,7 +1824,7 @@
     }
     // An engaged fighter holds their last position until a new target, dodge,
     // pushback or attack-specific spacing actually requires movement.
-    const roaming = before ?? patrol;
+    const roaming = before ?? origin;
     if (!next) return roaming;
     const approachStart = Math.max(leave, settle - Math.max(sideProfile ? 1270 : 1050, approachDuration));
     return mixSpot(roaming, destination, (elapsed - approachStart) / Math.max(1, settle - approachStart));
@@ -2129,8 +2135,14 @@
       const footTime = (previous?.footTime ?? index * 83) +
         strideAdvance * (backpedal && !authoredBackpedal ? -1 : 1) +
         (!planted && turning && travel < .09 ? dt * .46 : 0);
-      const standing = !stepping || stride < .18;
-      const motion = (standing ? "battle-idle-" : stride < .72 ? "battle-step-"
+      const unit=playback.units?.[index]??M.stats(playback.fighters[index],M.stances.balanced);
+      const guardActive=stepping&&!action&&!lead&&!evasion&&!stagger&&travel<.09&&playback.hp[target]>0&&distance<=unit.reach+18;
+      const guardWeight=guardActive?Math.min(1,(previous?.guardWeight??0)+dt/220):0;
+      const guardPhase=(animationTime+index*271)%2600;
+      const guardStep=guardActive&&guardPhase>=1700&&guardPhase<2100;
+      const guardFootwork=guardActive?{x:(goal==='east'?-1:1)*(.375+.375*Math.sin(animationTime/440+index))*guardWeight,y:.4*Math.sin(animationTime/520+index*1.3)*guardWeight}:{x:0,y:0};
+      const standing = !stepping || stride < .18&&!guardStep;
+      const motion = (standing ? "battle-idle-" : guardStep||stride < .72 ? "battle-step-"
         : authoredBackpedal ? "battle-backward-" : "battle-walk-") + direction;
       const onContact = action && !lead && Math.abs(action.age) < 32;
       const snap = !previous || down || reducedMotion || onContact;
@@ -2144,7 +2156,7 @@
       const useAction = !down && !lead && action && (action.age >= 0 || inRange || evasion && action.effect === "dodge");
       const actionFrame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.artAge??action.age, reducedMotion) : null;
       const frame = !down && A.combatSet(playback.fighters[index])?.unified
-        ? actionFrame ?? A.motionFrame(playback.fighters[index], motion, standing ? elapsed + index * 110 : footTime, reducedMotion)
+        ? actionFrame ?? A.motionFrame(playback.fighters[index], motion, guardStep?animationTime:standing ? elapsed + index * 110 : footTime, reducedMotion)
         : actionFrame;
       const stateKey = useAction ? action.clip + ":" + (action.event?.at ?? action.anchor.target)
         : standing ? "idle" : authoredBackpedal ? "backward" : "walking";
@@ -2153,8 +2165,8 @@
         recovery: !useAction
       });
       const deathAge = elapsed + tail - (playback.deaths?.[index] ?? Infinity);
-      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY, transition };
-      const displaced = { x: spot.x + offsetX, y: spot.y + offsetY };
+      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY, guardWeight,transition };
+      const displaced = { x: spot.x + offsetX + guardFootwork.x, y: spot.y + offsetY + guardFootwork.y };
       let position = brace ? mixSpot(brace.anchor, displaced, (brace.age - 105) / 55) : displaced;
       if (evasion) {
         if (evasion.age >= 0) position = mixSpot(evasion.anchor, displaced, evasion.release);
@@ -2162,7 +2174,7 @@
         position.y = Math.max(82, Math.min(197, position.y + evasion.y));
       }
       return {
-        ...position, planted, heldImpact, idleTime: (heldImpact?.at ?? elapsed) + index * 110,
+        ...position, guardFootwork,guardActive,guardStep,planted, heldImpact, idleTime: (heldImpact?.at ?? elapsed) + index * 110,
         blockLean: brace?.lean ?? 0,
         mirror: direction.endsWith("west"), aim: sideProfile ? 0 : Math.atan2(dy, Math.abs(dx)) * .65,
         pose, down, direction,
