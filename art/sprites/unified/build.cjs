@@ -1,6 +1,7 @@
 "use strict";
 // Reproducible production packing/rigging of the approved ImageGen artwork.
 const fs=require("node:fs"),path=require("node:path"),zlib=require("node:zlib"),vm=require("node:vm");
+const {createHash}=require('node:crypto');
 const {decode}=require("../mandirigmas/build-village.cjs");
 const fallen=require('./fallen.cjs');
 const DIR=__dirname,S=224,PX=96,PY=152;
@@ -54,7 +55,7 @@ function recolor(input,faction,grounded=false){
  for(let i=0;i<pixels.length;i+=4){if(!pixels[i+3])continue;const r=pixels[i],g=pixels[i+1],b=pixels[i+2],high=Math.max(r,g,b),low=Math.min(r,g,b),delta=high-low;
   const hue=delta?(((high===r?(g-b)/delta:high===g?(b-r)/delta+2:(r-g)/delta+4)+6)%6)*60:0;
   const x=(i/4)%S-PX,y=Math.floor(i/4/S)-PY;
-  const clothRegion=grounded?r<=g*1.04&&b>=r:Math.abs(x)<24&&y<-27&&y>-74;
+  const clothRegion=grounded?r<=g*1.3&&b>=r*.9&&b>=g*.95:Math.abs(x)<24&&y<-27&&y>-74;
   const neutralCloth=clothRegion&&high>35&&high<160&&delta/high<.26;
   if(!neutralCloth&&!(delta>=7&&hue>=185&&hue<=290))continue;const light=r*.3+g*.59+b*.11;
   const color=faction==="visitor"?[1.12,1,.8]:faction==="olive-rattan"?[.92,1.12,.5]:[1.4,.7,.45];for(let c=0;c<3;c++)pixels[i+c]=clamp(Math.round(light*color[c]),0,255);
@@ -104,8 +105,18 @@ function trim(pixels){let l=S,t=S,r=-1,b=-1;for(let y=0;y<S;y++)for(let x=0;x<S;
  return {width,height,rgba,pivotX:PX-l,pivotY:PY-t};
 }
 function pack(name,groups,faction){
- let x=0,y=0,rowH=0;const tiles=[];const bank={};
- for(const [action,frames]of Object.entries(groups)){bank[action]=frames.map((pixels,index)=>{const grounded=/^(downed|death)-/.test(action)||action.startsWith('fall-')&&index>=2;const tile=trim(recolor(pixels,faction,grounded));if(x+tile.width>1536){x=0;y+=rowH+2;rowH=0;}const frame={x,y,width:tile.width,size:tile.height,pivotX:tile.pivotX,pivotY:tile.pivotY};tiles.push({...tile,x,y});x+=tile.width+2;rowH=Math.max(rowH,tile.height);return frame;});}
+ let x=0,y=0,rowH=0;const tiles=[];const bank={},shared=new Map();
+ const authoredFall=groups['fall-east']?.length===fallen.collapseDurations.length;
+ for(const [action,frames]of Object.entries(groups)){bank[action]=frames.map((pixels,index)=>{
+  const grounded=/^(downed|death)-/.test(action)||action.startsWith('fall-')&&index>=2;
+  // Side-facing falls share body/gear paintings across unused compass views.
+  // Reuse identical packed tiles instead of increasing decoded texture memory.
+  const signature=authoredFall&&/^(fall|death|downed)-/.test(action)?Number(grounded)+createHash('sha256').update(pixels).digest('hex'):null;
+  if(signature&&shared.has(signature))return shared.get(signature);
+  const tile=trim(recolor(pixels,faction,grounded));if(x+tile.width>1536){x=0;y+=rowH+2;rowH=0;}
+  const frame={x,y,width:tile.width,size:tile.height,pivotX:tile.pivotX,pivotY:tile.pivotY};tiles.push({...tile,x,y});x+=tile.width+2;rowH=Math.max(rowH,tile.height);
+  if(signature)shared.set(signature,frame);return frame;
+ });}
  const width=1536,height=y+rowH,rgba=Buffer.alloc(width*height*4);for(const tile of tiles)for(let yy=0;yy<tile.height;yy++)tile.rgba.copy(rgba,((tile.y+yy)*width+tile.x)*4,yy*tile.width*4,(yy+1)*tile.width*4);
  const file=name+".png";png(path.join(DIR,file),width,height,rgba);return{file:"../unified/"+file,frames:bank};
 }
@@ -142,6 +153,7 @@ function villageGroups(bases,walk){const groups={};for(let v=0;v<5;v++)for(const
  groups.rest=[rig(bases[0],0,"rest",1),rig(bases[0],0,"rest",1)];groups.drill=Array.from({length:4},(_,i)=>rig(bases[2],2,"drill",i/4));groups.work=Array.from({length:4},(_,i)=>rig(bases[1],1,"work",i/4));return groups;}
 function main(){
  const metadata={characters:{},views,pixelDensity:2};
+ const collapse=board('mandirigma-collapse',6,4);
  for(const type of types){
   const village=board(type+"-village",6,4),walking=board(type+"-battle-walk",6,4),action=board(type+"-battle-actions",6,4),directional=board(type+"-directional-actions",5,4);
   for(const [variant,offset]of [["a",0],["b",2]]){
@@ -150,9 +162,9 @@ function main(){
    const vw=Array.from({length:6},(_,i)=>extract(village,offset,i,vs)),cw=Array.from({length:6},(_,i)=>extract(walking,offset,i,cs));
    const actions=Array.from({length:12},(_,i)=>extract(action,offset+Math.floor(i/6),i%6,as));
    const ds=scaleFor(directional,offset,2,type),db={type,attacks:views.map((_,v)=>extract(directional,offset,v,ds)),blocks:views.map((_,v)=>extract(directional,offset+1,v,ds))};
-   const vg=villageGroups(vb,vw),cg=fallen.apply(createGroups(cb,cw,actions,db),type,variant,cb,rig,views);
-   for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type)}};}
-   const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type)}};
+   const vg=villageGroups(vb,vw),cg=fallen.apply(createGroups(cb,cw,actions,db),type,variant,cb,rig,views,collapse);
+   for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};}
+   const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};
   }
  }
  const datu=board("datu-village",5,3),datuCombat=board("datu-battle-walk",5,3),datuActions=board("datu-battle-actions",6,3);

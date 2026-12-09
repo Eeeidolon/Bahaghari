@@ -13,11 +13,11 @@
 <script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
-<script src="art/sprites/unified/frames.js?v=3" defer></script>
-<script src="art/sprites/unified/library.js?v=4" defer></script>
+<script src="art/sprites/unified/frames.js?v=4" defer></script>
+<script src="art/sprites/unified/library.js?v=5" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
-<script src="pixel-art.js?v=81" defer></script>
-<script src="game.js?v=103" defer></script>
+<script src="pixel-art.js?v=82" defer></script>
+<script src="game.js?v=104" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -25,8 +25,8 @@ addEventListener("DOMContentLoaded",async()=>{
   const A=BahaghariArt,M=Bahaghari,types=["blade","shield","spear","skirmisher"];
   const fighters=Array.from({length:8},(_,i)=>({id:i+1,name:"Test "+(i+1),type:types[i%4],level:1,speed:1,personality:0,fatigue:0,injury:null,stance:"balanced",look:{skin:1,hair:0,cloth:0,face:0,gear:0,detail:0,animationSet:`${i<4?"olive-rattan":"indigo-clay"}-${types[i%4]}-a`}}));
   A.preloadCombat(fighters);
-  await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=20";await image.decode();}));
-  await Promise.all([0,1,2].map(async id=>{const image=new Image();image.src='art/sprites/mandirigmas/'+BahaghariUnifiedSprites.villageFor({sprite:'datu-'+id})['idle-south'].file+'?v=20';await image.decode();}));
+  await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=21";await image.decode();}));
+  await Promise.all([0,1,2].map(async id=>{const image=new Image();image.src='art/sprites/mandirigmas/'+BahaghariUnifiedSprites.villageFor({sprite:'datu-'+id})['idle-south'].file+'?v=21';await image.decode();}));
   await new Promise(requestAnimationFrame);
   let seed=12345;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   const report=M.simulate(fighters.slice(0,4),fighters.slice(4),Array(4).fill("balanced"),rng,{teamSupport:true});
@@ -54,13 +54,21 @@ addEventListener("DOMContentLoaded",async()=>{
   if(final.spectators[0].x===final.spectators[1].x)throw Error("Datus overlap at the rail");
   if(JSON.stringify(final.hp)!==JSON.stringify(report.events.at(-1).hp))throw Error("Final knockout state differs from simulation");
   if(final.figures.some(figure=>figure.transitionFrom))throw Error("Finished bout retained a blend");
-  const fallenCases=[];
+  const fallenCases=[];let collapseSamples=0;
   for(let type=0;type<4;type++)for(const outcome of["spared","fatal","killed"])for(const victim of[0,1]){
    const actor=1-victim,pair=[fighters[type],fighters[type+4]],units=pair.map(f=>M.stats(f,M.stances.balanced)),hp=units.map((u,i)=>i===victim?0:u.maxHp);
    const events=[{at:1000,actor,target:victim,effect:"hit",hp:hp.slice(),text:"Knockout test"}];
    if(outcome!=="fatal")events.push({at:1000,actor,target:victim,effect:"down",hp:hp.slice(),text:"Downed"});
    events.push({at:1000,actor,target:victim,effect:outcome,hp:hp.slice(),text:outcome});
    const casePreview=BahaghariArenaPreview(pair,{events,units,duration:1000},{sideProfile:true});
+   const collapseClip=A.combatSet(pair[victim]).bank[(outcome==='spared'?'fall':'death')+'-east'];
+   if(collapseClip.frames.length!==23||collapseClip.frames.reduce((sum,f)=>sum+f.durationMs,0)!==900)throw Error('Approved natural-fall clip missing');
+   let previousAge=-1;
+   for(const offset of[80,350,700]){
+    const falling=casePreview.draw(casePreview.duration-A.damageNumberDuration+offset).figures[victim];
+    if(!falling.down||falling.downAge<=previousAge||falling.downAge>=900)throw Error('Collapse did not progress before resting');
+    previousAge=falling.downAge;collapseSamples++;
+   }
    const caseView=casePreview.draw(casePreview.duration),corpse=caseView.figures[victim];
    if(!corpse.down||corpse.dead!==(outcome!=="spared"))throw Error("Wrong fallen state: "+types[type]+" "+outcome);
    if(outcome!=="spared"&&!Number.isFinite(corpse.deathAge))throw Error("Death event not tracked");
@@ -73,7 +81,7 @@ addEventListener("DOMContentLoaded",async()=>{
   if(datuPreview.draw(0).spectators.length)throw Error("Fighting Datus duplicated as spectators");
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,fallenCases,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

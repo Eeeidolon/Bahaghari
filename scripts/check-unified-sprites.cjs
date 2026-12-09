@@ -54,6 +54,15 @@ for(const[id,character]of Object.entries(metadata)){
  }
  const breathing=set.bank["downed-east"],corpse=set.bank["death-east"];
  if(!character.datu){
+  for(const action of['fall','death']){
+   const collapse=set.bank[action+'-east'];
+   assert.equal(collapse.frames.reduce((sum,f)=>sum+f.durationMs,0),900,'Approved fall timing changed: '+id+action);
+   assert.equal(collapse.frames.length,23,'Missing connecting or equipment-drop frames: '+id+action);
+   assert(new Set(collapse.frames.map(frame=>hash(pixels(collapse.file,frame)))).size>=8,'Fall still switches between too few poses: '+id+action);
+   assert(collapse.frames[0].pivotY>collapse.frames[10].pivotY&&collapse.frames[10].pivotY>collapse.frames.at(-1).pivotY,'Body does not progressively lower to the ground: '+id+action);
+   if(action==='fall')assert.equal(hash(pixels(collapse.file,collapse.frames.at(-1))),hash(pixels(breathing.file,breathing.frames[0])),'Collapse does not join the approved breathing pose: '+id);
+   else assert.equal(hash(pixels(collapse.file,collapse.frames.at(-1))),hash(pixels(collapse.file,collapse.frames.at(-2))),'Corpse moves after settling: '+id);
+  }
   assert(breathing.frames[0].width>breathing.frames[0].size*1.5,"Downed silhouette is not grounded: "+id);
   assert(corpse.frames.at(-1).width>corpse.frames.at(-1).size*1.5,"Dead silhouette is not grounded: "+id);
   assert.equal(set.bank['death-west'].mirror,true,"Dead feet direction does not mirror: "+id);
@@ -96,14 +105,17 @@ for(const type of["blade","shield","spear","skirmisher"]){
  const source=pixels(a.file,a.frames["idle-south"][0]),olive=pixels(b.file,b.frames["idle-south"][0]);
  let changed=0;for(let i=0;i<source.length;i+=4)if(source[i]!==olive[i]||source[i+1]!==olive[i+1]||source[i+2]!==olive[i+2])changed++;
  assert(changed>100,"Faction cloth colors indistinguishable: "+type);
- for(const variant of['a','b'])for(const action of['downed-east','death-east']){
+ for(const variant of['a','b'])for(const action of['downed-east','fall-east','death-east']){
   const original=metadata[`indigo-clay-${type}-${variant}`].combat;
   for(const faction of['olive-rattan','rust-sand']){
    const colored=metadata[`${faction}-${type}-${variant}`].combat;
-   const source=pixels(original.file,original.frames[action].at(-1)),target=pixels(colored.file,colored.frames[action].at(-1));
+   const stages=action==='downed-east'?[-1]:[6,12,18,22];
+   for(const stage of stages){
+   const source=pixels(original.file,original.frames[action].at(stage)),target=pixels(colored.file,colored.frames[action].at(stage));
    assert.equal(source.length,target.length,'Palette shifted fallen anatomy');
    let changed=0;for(let i=0;i<source.length;i+=4)if(source[i]!==target[i]||source[i+1]!==target[i+1]||source[i+2]!==target[i+2])changed++;
-   assert(changed>100,`Fallen outfit lost faction palette: ${faction} ${type} ${variant} ${action}`);
+   assert(changed>100,`Fallen outfit lost faction palette: ${faction} ${type} ${variant} ${action} stage ${stage}`);
+   }
   }
  }
 }

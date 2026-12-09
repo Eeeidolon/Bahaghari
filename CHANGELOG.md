@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Natural falls into approved downed and dead poses
+
+- Applied the approved unarmed connecting poses to all four Mandirigma classes, both looks, all factions and neutral recruits. Knees buckle and the body lowers through hip/shoulder contact before reaching the exact approved resting sprite. Fatal falls recoil backward onto the back, with feet toward the last attacker.
+- Added class-specific gravity-eased equipment drops and 23 animation samples over 900ms. Preserved living chest breathing, motionless corpses, reduced motion, immediate knockout/mercy, all attack/impact timings, combat rules, campaign saves and both Datu spectators.
+- Corrected faction palettes for the warm indigo shades in the new intermediate poses. Reused identical packed tiles across directional clips so the added animation does not inflate atlas memory. Saved the approved ImageGen sheet and prompt and updated cache revisions and rebuild documentation.
+- Validation: sprite/renderer checks passed for 42 appearances, 77 textures, 3,752 directional clips, 30,710 frame checks and 5,432 draws; checked progressive body lowering, 900ms fall timing, transitions into breathing/resting poses and faction palettes throughout the fall. Existing 512-bout rules and transition checks passed. Browser regression passed a complete deterministic 4v4 bout, 24 class/outcome/attacker-side cases, 72 intermediate-collapse samples and both Datu spectator checks; browser logs were clear. Visually reviewed the integrated collapses, class equipment and corrected faction colors.
+
 ## 2026-12-09 — Approved grounded poses and rival Datu spectator
 
 - Replaced rotated-standing fallen art with the approved side-lying downed and supine dead poses for all four Mandirigma classes, both looks, all three factions and neutral recruit appearances. Kept class-specific dropped weapons/shields and restrained blood patches, with consistent body scale and separate palettes for grounded clothing.

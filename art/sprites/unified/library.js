@@ -66,7 +66,10 @@
    let connected = !definition.loop && !["fall","death"].includes(action) ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
    if(action==="fall"||action==="death"){
     const duration=definition.sequence.reduce((sum,[,ms])=>sum+ms,0);
-    connected={frames:paintings.map((frame,i)=>({...frame,durationMs:Math.round((i+1)*duration/paintings.length)-Math.round(i*duration/paintings.length)})),impactFrame:0,sourceImpactFrame:definition.impactFrame??0};
+    const authored=c.collapseDurations;
+    if(authored&&authored.length!==paintings.length)throw Error('Collapse timing/frame mismatch: '+id);
+    connected={frames:paintings.map((frame,i)=>({...frame,durationMs:authored?.[i]??Math.round((i+1)*duration/paintings.length)-Math.round(i*duration/paintings.length)})),impactFrame:0,sourceImpactFrame:definition.impactFrame??0};
+    if(authored)connected.sequence=authored.map((ms,i)=>[i,ms]);
    }
    if (connected.frames) frames=connected.frames;
    combat[move+"-"+direction]=clip(c.file,frames,{...definition,...connected,contact,guard,direction});
