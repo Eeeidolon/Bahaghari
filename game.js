@@ -1549,7 +1549,7 @@
     return { x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease };
   }
 
-  function arenaContactSpot(x, y, dx, dy, neighbors = []) {
+  function arenaContactSpot(x, y, dx, dy, neighbors = [], forwardLimit = null) {
     const minX = 44 - Math.min(0, dx);
     const maxX = 340 - Math.max(0, dx);
     const minY = 82 - Math.min(0, dy);
@@ -1564,6 +1564,7 @@
     for (const shiftY of [0, -16, 16, -32, 32]) {
       for (const shiftX of [0, -20, 20, -40, 40]) {
         const spot = fit(origin.x + shiftX, origin.y + shiftY);
+        if(forwardLimit&&forwardLimit.direction*(spot.x-forwardLimit.x)>.01)continue;
         let cost = Math.hypot(spot.x - origin.x, spot.y - origin.y) * .024;
         for (const other of neighbors) {
           const gap = Math.min(Math.hypot((spot.x - other.x) / 28, (spot.y - other.y) / 38),
@@ -1678,7 +1679,7 @@
       const origin = index => {
         const last = tracks[index].at(-1);
         const departed=last?.pushback?{...last,x:last.x+last.pushback.x,y:last.y+last.pushback.y}:last;
-        return last ? mixSpot(departed, patrol[index], (event.at - last.at - 90) / (1280/movement[index])) : patrol[index];
+        return departed ?? opening[index];
       };
       const from = origin(actor);
       const to = origin(target);
@@ -1701,19 +1702,19 @@
         ? (sideProfile ? (roll ? 39 : 31) : 19) * scale * (actor % 2 ? -1 : 1) : 0;
       const missX = sideProfile ? Math.sign(gapX) * Math.abs(sidestep) : -gapY / reach * sidestep;
       const missY = sideProfile ? 0 : gapX / reach * sidestep;
-      const lead = last => Math.max(36, Math.min(760, event.at - (last?.at ?? 0)));
-      const attackingLead = lead(prior) * .76;
-      const pressureStep=event.effect==='hit'&&!fighters[actor].isDatu&&fighters[actor].type==='blade' ? .86 : .76;
-      const share = attackingLead / (attackingLead + lead(otherPrior) * (1-pressureStep));
-      const x = from.x + (to.x - from.x - gapX) * share;
-      const y = from.y + (to.y - from.y - gapY) * share;
+      // Keep an engaged target planted and close only the missing weapon distance.
+      const x=to.x-gapX,y=to.y-gapY;
+      const directionToTarget=Math.sign(gapX)||1;
+      const withinReach=directionToTarget*(to.x-from.x)<=Math.abs(gapX)+.01;
+      const forwardLimit=withinReach?{direction:directionToTarget,x:from.x}:null;
       const neighbors = size > 1 && (event.comboStep ?? 1) === 1
         ? patrol.flatMap((_, index) => index !== actor && index !== target && hpBefore[index] > 0 ? [origin(index)] : [])
         : [];
-      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, neighbors);
+      const anchor = arenaContactSpot(x, y, gapX + missX, gapY + missY, neighbors,forwardLimit);
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
+      launch.heldRange=withinReach;launch.approachOrigin={x:from.x,y:from.y};
       if(event.weaponRange?.lunge){const direction=attackFacing==='west'?-1:1;
         launch.preparation={x:launch.x-direction*event.weaponRange.lunge,y:launch.y};
       }
@@ -1811,7 +1812,9 @@
       const moveStart = Math.max(leave, settle - travelTime);
       return mixSpot(before, destination, (elapsed - moveStart) / Math.max(1, settle - moveStart));
     }
-    const roaming = before ? mixSpot(before, patrol, (elapsed - leave) / ((sideProfile ? 1080 : 910)*arenaWalkSpeed/walkSpeed)) : patrol;
+    // An engaged fighter holds their last position until a new target, dodge,
+    // pushback or attack-specific spacing actually requires movement.
+    const roaming = before ?? patrol;
     if (!next) return roaming;
     const approachStart = Math.max(leave, settle - Math.max(sideProfile ? 1270 : 1050, approachDuration));
     return mixSpot(roaming, destination, (elapsed - approachStart) / Math.max(1, settle - approachStart));

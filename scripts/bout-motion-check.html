@@ -18,7 +18,7 @@
 <script src="art/sprites/unified/library.js?v=7" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
 <script src="pixel-art.js?v=83" defer></script>
-<script src="game.js?v=107" defer></script>
+<script src="game.js?v=108" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -46,6 +46,7 @@ addEventListener("DOMContentLoaded",async()=>{
    const exchange=view.exchange;
    if(exchange?.weaponProfile&&!ranged.has(exchange)){
     ranged.add(exchange);const {launch,receive}=exchange.approach,p=M.weaponRanges.profiles[exchange.weaponProfile];
+    if(launch.heldRange&&(launch.facing==='east'?1:-1)*(launch.x-launch.approachOrigin.x)>.01)throw Error('Fighter advanced while already in range');
     if(exchange.attackClip!==p.clip)throw Error('Attack profile/pose mismatch');
     if(p.lunge){if(!launch.preparation||Math.abs(Math.hypot(launch.x-launch.preparation.x,launch.y-launch.preparation.y)-p.lunge)>.01)throw Error('Lunge has no physical forward step');}
     if(exchange.missedLunge&&launch.recovery<report.units[exchange.actor].recovery+exchange.exposedFor)throw Error('Missed lunge lost visible recovery');
@@ -99,6 +100,16 @@ addEventListener("DOMContentLoaded",async()=>{
    if(corpse.direction!==towardAttacker)throw Error("Fallen facing lost last attacker: "+types[type]+outcome+victim);
    fallenCases.push(types[type]+":"+outcome+":"+towardAttacker);
   }
+  let stationaryCases=0;
+  for(let type=0;type<4;type++)for(const actor of[0,1]){
+   const pair=[fighters[type],fighters[type+4]],units=pair.map(f=>M.stats(f,M.stances.balanced));
+   const profile={blade:'bladeCut',shield:'shieldBash',spear:'spearThrust',skirmisher:'knifeJab'}[types[type]];
+   const events=[2000,6500,11000].map(at=>({at,actor,target:1-actor,effect:'block',hp:units.map(u=>u.maxHp),text:'Hold-range regression',weaponProfile:profile}));
+   const still=BahaghariArenaPreview(pair,{events,units,duration:11000},{sideProfile:true});
+   const a=still.draw(4100).figures,b=still.draw(4600).figures;
+   for(let i=0;i<2;i++)if(Math.hypot(a[i].x-b[i].x,a[i].y-b[i].y)>.05)throw Error('Engaged '+types[type]+' drifts between attacks');
+   stationaryCases++;
+  }
   const datuPreview=BahaghariArenaPreview(fighters, {...report,datuBout:true},{sideProfile:true});
   if(datuPreview.draw(0).spectators.length)throw Error("Fighting Datus duplicated as spectators");
   const largeFighters=Array.from({length:20},(_,i)=>({...fighters[(i<10?0:4)+i%4],id:i+1,name:'Large team '+i}));
@@ -107,7 +118,7 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const fraction of[0,.25,.5,.75,1]){const view=largePreview.draw(largePreview.duration*fraction);if(view.figures.length!==20||view.figures.some(f=>!Number.isFinite(f.x)||!Number.isFinite(f.y)))throw Error('10v10 class choreography failed');}
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,stationaryCases,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

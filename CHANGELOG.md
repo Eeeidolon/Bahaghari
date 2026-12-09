@@ -2,6 +2,12 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Stop advancing once the target is in reach
+
+- Removed combat patrol drift between exchanges and the repeated translation of both fighters toward each other. Attackers now close only the distance needed for the selected weapon contact; engaged targets stay planted, and crowd adjustments cannot advance an already-in-range attacker.
+- Fighters hold their last combat position until an approach, target change, dodge, pushback or attack-specific spacing requires movement. Preserved deliberate lunges, spear spacing, exact weapon contacts, class timing, passive/skill rules, falls and saved campaigns. Bumped the game script revision.
+- Validation: browser regression passed 14,224 fighter samples, 91 weapon-contact checks, eight stationary-position cases (all four classes, both facings), in-range forward-motion assertions, physical lunges/recovery, four legal pushbacks, 10v10 rendering, 24 fallen outcomes and Datu spectator checks. Browser logs were clear. The 450 seeded weapon-range bouts, 512 damage/block/mercy bouts, syntax and transition checks passed.
+
 ## 2026-12-09 — Per-attack weapon spacing and committed lunges
 
 - Added separate ordinary-attack profiles and painted contact points: close shield bashes/short cuts, long spear thrusts and compact jabs, medium blade cuts/stepping thrusts, and close knife strikes/lunges. Full thrusts require spacing; spears make room when possible and use a 65%-damage close jab when crowded. Class base reach now follows spear > blade > shield > knives.
