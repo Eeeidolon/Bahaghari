@@ -2,6 +2,7 @@
 // Reproducible production packing/rigging of the approved ImageGen artwork.
 const fs=require("node:fs"),path=require("node:path"),zlib=require("node:zlib"),vm=require("node:vm");
 const {decode}=require("../mandirigmas/build-village.cjs");
+const fallen=require('./fallen.cjs');
 const DIR=__dirname,S=224,PX=96,PY=152;
 const views=["south","southeast","east","northeast","north"];
 const vectors=[[0,.73],[.71,.54],[1,0],[.71,-.54],[0,-.73]];
@@ -48,12 +49,13 @@ function extract(source,row,col,scale){
  return rgba;
 }
 function scaleFor(source,row,col,type){const f=source.cells[row][col];return (type==="spear"?114:100)/(f.b-f.t+1);}
-function recolor(input,faction){
+function recolor(input,faction,grounded=false){
  const pixels=Buffer.from(input);if(faction==="indigo-clay"||!faction)return pixels;
  for(let i=0;i<pixels.length;i+=4){if(!pixels[i+3])continue;const r=pixels[i],g=pixels[i+1],b=pixels[i+2],high=Math.max(r,g,b),low=Math.min(r,g,b),delta=high-low;
   const hue=delta?(((high===r?(g-b)/delta:high===g?(b-r)/delta+2:(r-g)/delta+4)+6)%6)*60:0;
   const x=(i/4)%S-PX,y=Math.floor(i/4/S)-PY;
-  const neutralCloth=Math.abs(x)<24&&y<-27&&y>-74&&high>35&&high<160&&delta/high<.26;
+  const clothRegion=grounded?r<=g*1.04&&b>=r:Math.abs(x)<24&&y<-27&&y>-74;
+  const neutralCloth=clothRegion&&high>35&&high<160&&delta/high<.26;
   if(!neutralCloth&&!(delta>=7&&hue>=185&&hue<=290))continue;const light=r*.3+g*.59+b*.11;
   const color=faction==="visitor"?[1.12,1,.8]:faction==="olive-rattan"?[.92,1.12,.5]:[1.4,.7,.45];for(let c=0;c<3;c++)pixels[i+c]=clamp(Math.round(light*color[c]),0,255);
  }return pixels;
@@ -103,7 +105,7 @@ function trim(pixels){let l=S,t=S,r=-1,b=-1;for(let y=0;y<S;y++)for(let x=0;x<S;
 }
 function pack(name,groups,faction){
  let x=0,y=0,rowH=0;const tiles=[];const bank={};
- for(const [action,frames]of Object.entries(groups)){bank[action]=frames.map(pixels=>{const tile=trim(recolor(pixels,faction));if(x+tile.width>1536){x=0;y+=rowH+2;rowH=0;}const frame={x,y,width:tile.width,size:tile.height,pivotX:tile.pivotX,pivotY:tile.pivotY};tiles.push({...tile,x,y});x+=tile.width+2;rowH=Math.max(rowH,tile.height);return frame;});}
+ for(const [action,frames]of Object.entries(groups)){bank[action]=frames.map((pixels,index)=>{const grounded=/^(downed|death)-/.test(action)||action.startsWith('fall-')&&index>=2;const tile=trim(recolor(pixels,faction,grounded));if(x+tile.width>1536){x=0;y+=rowH+2;rowH=0;}const frame={x,y,width:tile.width,size:tile.height,pivotX:tile.pivotX,pivotY:tile.pivotY};tiles.push({...tile,x,y});x+=tile.width+2;rowH=Math.max(rowH,tile.height);return frame;});}
  const width=1536,height=y+rowH,rgba=Buffer.alloc(width*height*4);for(const tile of tiles)for(let yy=0;yy<tile.height;yy++)tile.rgba.copy(rgba,((tile.y+yy)*width+tile.x)*4,yy*tile.width*4,(yy+1)*tile.width*4);
  const file=name+".png";png(path.join(DIR,file),width,height,rgba);return{file:"../unified/"+file,frames:bank};
 }
@@ -148,7 +150,7 @@ function main(){
    const vw=Array.from({length:6},(_,i)=>extract(village,offset,i,vs)),cw=Array.from({length:6},(_,i)=>extract(walking,offset,i,cs));
    const actions=Array.from({length:12},(_,i)=>extract(action,offset+Math.floor(i/6),i%6,as));
    const ds=scaleFor(directional,offset,2,type),db={type,attacks:views.map((_,v)=>extract(directional,offset,v,ds)),blocks:views.map((_,v)=>extract(directional,offset+1,v,ds))};
-   const vg=villageGroups(vb,vw),cg=createGroups(cb,cw,actions,db);
+   const vg=villageGroups(vb,vw),cg=fallen.apply(createGroups(cb,cw,actions,db),type,variant,cb,rig,views);
    for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type)}};}
    const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type)}};
   }

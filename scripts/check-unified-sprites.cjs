@@ -53,6 +53,11 @@ for(const[id,character]of Object.entries(metadata)){
   const contact=context.BahaghariArt.combatContact(fighter,direction,"weapon","attack");assert(Number.isFinite(contact.x)&&Number.isFinite(contact.y));
  }
  const breathing=set.bank["downed-east"],corpse=set.bank["death-east"];
+ if(!character.datu){
+  assert(breathing.frames[0].width>breathing.frames[0].size*1.5,"Downed silhouette is not grounded: "+id);
+  assert(corpse.frames.at(-1).width>corpse.frames.at(-1).size*1.5,"Dead silhouette is not grounded: "+id);
+  assert.equal(set.bank['death-west'].mirror,true,"Dead feet direction does not mirror: "+id);
+ }
  assert(new Set(breathing.frames.map(frame=>hash(pixels(breathing.file,frame)))).size>1,"Downed breathing frozen: "+id);
  assert.notEqual(hash(pixels(breathing.file,breathing.frames[0])),hash(pixels(corpse.file,corpse.frames.at(-1))),"Dead pose matches live downed pose: "+id);
  const drawLife=(dead,breathTime,reducedMotion=false)=>render(fighter,{direction:"east",weapon:fighter.type,down:true,dead,downAge:10000,deathAge:10000,breathTime,reducedMotion,still:true},set.file).slice(1,5);
@@ -91,6 +96,16 @@ for(const type of["blade","shield","spear","skirmisher"]){
  const source=pixels(a.file,a.frames["idle-south"][0]),olive=pixels(b.file,b.frames["idle-south"][0]);
  let changed=0;for(let i=0;i<source.length;i+=4)if(source[i]!==olive[i]||source[i+1]!==olive[i+1]||source[i+2]!==olive[i+2])changed++;
  assert(changed>100,"Faction cloth colors indistinguishable: "+type);
+ for(const variant of['a','b'])for(const action of['downed-east','death-east']){
+  const original=metadata[`indigo-clay-${type}-${variant}`].combat;
+  for(const faction of['olive-rattan','rust-sand']){
+   const colored=metadata[`${faction}-${type}-${variant}`].combat;
+   const source=pixels(original.file,original.frames[action].at(-1)),target=pixels(colored.file,colored.frames[action].at(-1));
+   assert.equal(source.length,target.length,'Palette shifted fallen anatomy');
+   let changed=0;for(let i=0;i<source.length;i+=4)if(source[i]!==target[i]||source[i+1]!==target[i+1]||source[i+2]!==target[i+2])changed++;
+   assert(changed>100,`Fallen outfit lost faction palette: ${faction} ${type} ${variant} ${action}`);
+  }
+ }
 }
 for(const name of["index.html","duel.html","sprite-preview.html"]){
  const html=fs.readFileSync(path.join(root,name),"utf8");

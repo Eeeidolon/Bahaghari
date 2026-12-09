@@ -2,6 +2,14 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Approved grounded poses and rival Datu spectator
+
+- Replaced rotated-standing fallen art with the approved side-lying downed and supine dead poses for all four Mandirigma classes, both looks, all three factions and neutral recruit appearances. Kept class-specific dropped weapons/shields and restrained blood patches, with consistent body scale and separate palettes for grounded clothing.
+- Downed survivors have partly open eyes, an injury-clutching hand and subtle chest breathing; their heads, feet and equipment stay grounded. Dead fighters remain still after the victim reaction, with the entire pose mirrored so their feet point toward the last damaging attacker. Existing collapse durations, combat pacing, zero-damage blocks, immediate mercy and saves are preserved.
+- Added the rival Datu watching from the opposite arena rail during entry, combat and results, using the enemy faction's appearance. Both Datus watch Quick Battle too; Datu bouts omit spectators to avoid duplicating fighting leaders.
+- Saved ImageGen source sheets and exact prompts, updated the reproducible packer and documentation, and bumped texture/script cache revisions.
+- Validation: 42-appearance sprite/renderer checks passed across 77 textures, 3,752 directional clips, 19,670 frame checks and 5,432 draws, including all grounded faction palettes, live breathing, still corpses and reduced motion. Existing 512-bout rules and transition tests passed. Browser regression completed a deterministic 4v4 bout with 16,552 fighter samples, 803 blends, 42 zero-damage blocks and 24 class/outcome/attacker-side cases; checked both spectators and their absence in Datu bouts. Visually inspected faction-colored grounded poses and both Datus in a playable 4v4 bout; browser logs were clear.
+
 ## 2026-12-09 — Distinct fallen states and zero-damage blocks
 
 - Separated collapse, downed breathing and death animations for all fighting appearances. Survivors breathe subtly after settling; dead victims react and remain motionless in a distinct relaxed pose. Added DOWN/DEAD markers and respected reduced-motion settings.

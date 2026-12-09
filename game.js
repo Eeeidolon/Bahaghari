@@ -26,6 +26,7 @@
   const compass = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
   const position = { ...A.villageSpawn, mirror: false, back: false, direction: "south", walkTime: 0 };
   const arenaRail = { x: 226, y: 77 };
+  const rivalArenaRail = { x: 158, y: 77 };
   const arenaFighterScale = .64;
   const arenaDatuScale = .60;
   const arenaBoutRate = .78;
@@ -1816,12 +1817,26 @@
     ctx.restore();
   }
 
-  function drawArenaDatu(spot = arenaRail, direction = "southwest", walked = 0) {
-    const look = A.datuLooks[state.datu];
+  function drawArenaDatu(spot = arenaRail, direction = "southwest", walked = 0, appearance = state?.datu ?? 0, now = 0) {
+    const look = A.datuLooks[appearance];
     A.sprite(ctx, spot.x, spot.y, look, {
-      fighter: { look, sprite: "datu-" + state.datu }, direction, walking: walked > 0,
-      time: walked * 17, artScale: arenaDatuScale, smoothArt: true
+      fighter: { look, sprite: "datu-" + appearance }, direction, walking: walked > 0,
+      time: walked ? walked * 17 : reduceMotion() ? 0 : now, artScale: arenaDatuScale, smoothArt: true
     });
+  }
+
+  function drawArenaSpectators(report, now, includePlayer = true) {
+    // Leaders fighting in a Datu bout must not also appear in the audience.
+    if (report.datuBout || playback.fighters.some(fighter => fighter.isDatu)) return [];
+    const factions = ["olive-rattan", "indigo-clay", "rust-sand"];
+    const own = state?.datu ?? Math.max(0, factions.indexOf(playback.fighters[0]?.faction));
+    const enemyFaction = state?.enemyFaction ?? report.opponents?.[0]?.faction ?? playback.fighters[playback.teamSize]?.faction;
+    const rival = factions.indexOf(enemyFaction);
+    const enemy = rival >= 0 ? rival : (own + 1) % 3;
+    const spectators = [{role:"rival", appearance:enemy, ...rivalArenaRail, direction:"southeast"}];
+    if (includePlayer) spectators.push({role:"player", appearance:own, ...arenaRail, direction:"southwest"});
+    for (const watcher of spectators) drawArenaDatu(watcher, watcher.direction, 0, watcher.appearance, now);
+    return spectators;
   }
 
   function drawArenaArrival(now) {
@@ -1831,6 +1846,7 @@
     const arch = { x: 192, y: 67 };
     const artScale = arenaFighterScale;
     A.drawScenery(ctx, "arena", scenery.arena);
+    drawArenaSpectators(state.report, now, false);
 
     const figures = playback.fighters.map((fighter, index) => {
       const destination = positions[index];
@@ -1886,7 +1902,7 @@
     }
     const paintedArena = A.drawScenery(ctx, "arena", scenery.arena);
     const report = previewReport ?? state.report;
-    if (!previewReport && report.datuFollowed && !report.datuBout) drawArenaDatu();
+    playback.spectators = drawArenaSpectators(report, now, Boolean(previewReport || report.datuFollowed));
     const elapsed = playback.elapsed;
     const sideProfile = playback.sideProfile && !playback.fighters.every(fighter => A.combatSet(fighter)?.eightDirections && A.combatSet(fighter)?.boutDirections !== 2);
     const teamSize = playback.teamSize;
@@ -2292,7 +2308,7 @@
           playback.finished = displayTime >= finishTime;
           if (playback.finished) playback.resultAt = duration;
           return {
-            figures: drawArena(time, report, crowdMotion), hp: playback.hp,
+            figures: drawArena(time, report, crowdMotion), hp: playback.hp, spectators: playback.spectators,
             exchange: choreography.events[playback.index - 1], cues
           };
         }
