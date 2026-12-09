@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-10 — Spread team-fight contact positions
+
+- Give each multi-fighter attack pair a nearby open contact pocket based on the positions of other standing fighters. The attacker and defender shift together so weapon contact stays aligned, reducing visual pileups without adding circling or body-avoidance detours.
+- Keep 1v1 positioning unchanged, and preserve direct approaches, walking speed, hit pauses, and combat timing in team bouts.
+- Validation: `node --check game.js`, `node --check main-menu.js`, `node scripts/check-target-focus.cjs` (480 bouts), `node scripts/check-bout-rules.cjs` (512 bouts), `git diff --check`, and browser 4v4 bout-motion regression passed. A local 4v4 playthrough confirmed the team-fight behavior.
+- The in-progress Quick Battle randomizer and its related local UI edits remain excluded from this push.
+
 ## 2026-12-10 — Direct engagement and team support spacing
 
 - Fighters open without a random first-attack delay, select the nearest living enemy, and approach directly after their current action or recovery. Teammates can join an ally's fight from distinct angles around the target, reducing single-point bunching.

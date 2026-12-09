@@ -1551,13 +1551,14 @@
   }
 
   function arenaContactSpot(x, y, dx, dy, neighbors = [], forwardLimit = null) {
+    const contactClearance = 24;
     const minX = 44 - Math.min(0, dx);
     const maxX = 340 - Math.max(0, dx);
     const minY = 82 - Math.min(0, dy);
     const maxY = 197 - Math.max(0, dy);
     const fit = (x, y) => ({ x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) });
     const origin = fit(x, y);
-    if (!neighbors.length||neighbors.every(other=>Math.min(Math.hypot(origin.x-other.x,origin.y-other.y),Math.hypot(origin.x+dx-other.x,origin.y+dy-other.y))>=22)) return origin;
+    if (!neighbors.length||neighbors.every(other=>Math.min(Math.hypot(origin.x-other.x,origin.y-other.y),Math.hypot(origin.x+dx-other.x,origin.y+dy-other.y))>=contactClearance)) return origin;
 
     // Move both contact anchors together so weapons still meet at the authored point.
     let best = origin;
@@ -1568,10 +1569,10 @@
         if(forwardLimit&&forwardLimit.direction*(spot.x-forwardLimit.x)>.01)continue;
         let cost = Math.hypot(spot.x - origin.x, spot.y - origin.y) * .024;
         for (const other of neighbors) {
-          const gap = Math.min(Math.hypot((spot.x - other.x) / 28, (spot.y - other.y) / 38),
-            Math.hypot((spot.x + dx - other.x) / 28, (spot.y + dy - other.y) / 38));
+          const gap = Math.min(Math.hypot((spot.x - other.x) / 35, (spot.y - other.y) / 48),
+            Math.hypot((spot.x + dx - other.x) / 35, (spot.y + dy - other.y) / 48));
           cost += Math.max(0,1-gap)**2*4;
-          if(Math.min(Math.hypot(spot.x-other.x,spot.y-other.y),Math.hypot(spot.x+dx-other.x,spot.y+dy-other.y))<21)cost+=1000;
+          if(Math.min(Math.hypot(spot.x-other.x,spot.y-other.y),Math.hypot(spot.x+dx-other.x,spot.y+dy-other.y))<contactClearance)cost+=1000;
         }
         if (cost < bestCost) {
           best = spot;
@@ -1708,13 +1709,15 @@
       const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
       const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
       const mutualApproach=!defenderEngaged&&(!withinReach||Math.abs(to.y-from.y-gapY)>8);
-      // Give support attackers distinct direct approach angles around an active
-      // engagement, without routing around bodies or forcing exact overlap.
+      // Keep team-fight contact pairs in separate nearby pockets. Shifting the
+      // attacker and receiver together preserves the authored weapon contact,
+      // while the approach remains a straight line with no body detours.
       const share=mutualApproach ? .5 : defenderEngaged ? .72 : 1;
       const x=from.x+(to.x-from.x-gapX)*share,y=from.y+(to.y-from.y-gapY)*share;
       const forwardLimit=withinReach&&size===1?{direction:directionToTarget,x:from.x}:null;
-      // Crowd members do not displace a fighter from a direct attack lane.
-      const anchor = source.arenaPositions?.[actor]??arenaContactSpot(x, y, gapX + missX, gapY + missY, [],forwardLimit);
+      const occupied = size > 1 ? opening.filter((_, index) => index !== actor && index !== target &&
+        (initialHp?.[index] ?? units[index].maxHp) > 0) : [];
+      const anchor = source.arenaPositions?.[actor]??arenaContactSpot(x, y, gapX + missX, gapY + missY, occupied,forwardLimit);
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
