@@ -2,6 +2,12 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Nearest enemy acquisition and help without opponent swaps
+
+- New targets are selected by proximity instead of ally-assistance, HP or crowd scores. Already engaged enemies remain eligible, allowing a newly free fighter to help an ally against the same opponent. Persistent focus keeps the receiving ally on its living target; assistance does not cause a chain of opponent exchanges. Existing reactive skills and faster combat timing remain intact.
+- Recorded focus acquisition time for regression checks and updated the deterministic browser fixture to cover all four passives under the new nearest-target matchups. Updated the model cache revision and targeting documentation.
+- Validation: 480 group bouts covered 78,708 strikes, 3,176 nearest-target selections, 518 joins to an ally's existing engagement, retained living targets and reacquisition after falls. Existing 2,608 class/team bouts, 450 range bouts and 512 damage/mercy bouts passed. Browser regression passed 9,264 fighter samples, 82 exact/minimum-gap contacts, eight stationary cases, seven focus changes only after falls, all class passives, 10v10 rendering and fallen/Datu checks; logs were clear.
+
 ## 2026-12-09 — Quicker combat and persistent group targets
 
 - Shortened all four classes' base attack windups/recovery by about 30% and attack intervals by about 22%. Kept every class's movement speed and the shared playback rate unchanged, so walking does not speed up. Attack animation clocks now follow each planned exchange's actual windup/recovery, including shortened combo beats and missed-attack recovery.

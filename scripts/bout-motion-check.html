@@ -7,7 +7,7 @@
 <p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
 <pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
 <script src="weapon-ranges.js?v=2" defer></script>
-<script src="game-model.js?v=36" defer></script>
+<script src="game-model.js?v=37" defer></script>
 <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
 <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
@@ -29,7 +29,8 @@ addEventListener("DOMContentLoaded",async()=>{
   await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=22";await image.decode();}));
   await Promise.all([0,1,2].map(async id=>{const image=new Image();image.src='art/sprites/mandirigmas/'+BahaghariUnifiedSprites.villageFor({sprite:'datu-'+id})['idle-south'].file+'?v=22';await image.decode();}));
   await new Promise(requestAnimationFrame);
-  let seed=12345;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  // Nearest-target fixture covering all four passives.
+  let seed=12346;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   const report=M.simulate(fighters.slice(0,4),fighters.slice(4),Array(4).fill("balanced"),rng,{teamSupport:true});
   const passiveCounts={steadyGuard:0,keepDistance:0,relentlessPressure:0,exploitOpening:0};
   for(const event of report.events)for(const proc of event.traits??[])passiveCounts[proc.id]++;

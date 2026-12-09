@@ -74,3 +74,5 @@ Run `node scripts/check-weapon-ranges.cjs` for spacing, crowded-jab, reach and m
 Run `node scripts/check-quick-battle-labels.cjs` for the actual Quick Battle caption function, including newer attack clips that have no entry in the legacy sprite move list. This prevents missing display labels from stopping the frame loop.
 
 Group fighters retain a living, reachable opponent rather than changing targets to chase lower HP or help another ally. Reactive special attacks can answer another attacker without changing the fighter’s main focus. Idle facing follows that focus. Attack cadence and recovery are quicker; movement speed, the shared playback rate and weapon spacing are unchanged. Run `node scripts/check-target-focus.cjs` for retained targets, retargeting after falls, reactive skills and combat-versus-walking speed checks.
+
+When acquiring a new target, a fighter chooses the nearest living enemy, including enemies already fighting an ally. Once chosen, that opponent stays their focus until it falls or becomes invalid. A free fighter can therefore join an ally against the same enemy without making that ally leave or trade opponents.

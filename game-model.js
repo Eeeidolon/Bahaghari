@@ -353,7 +353,7 @@
     const rallyUntil = fighters.map(() => 0);
     const attacksBlocked = fighters.map(() => 0);
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
-    const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null);
+    const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null);
     const engagedUntil = fighters.map(() => 0);
     const exchangeWindow = size === 1 ? 380 : 620;
     const followups = [];
@@ -390,23 +390,12 @@
       const focus=focusTargets[actor];
       // An open arena has no impassable cells: living opponents retain focus.
       if(enemies.includes(focus)&&reachable(focus))return focus;
-      const available = enemies.filter(index => reachable(index)&&engagedUntil[index] <= at);
-      const candidates = available.length ? available : enemies;
-      if (candidates.length < 2) return focusTargets[actor]=candidates[0];
-      const from = positions[actor];
-      let chosen = candidates[0];
-      let best = Infinity;
-      for (const index of candidates) {
-        const nearbyAllies = recentTargets.filter((focus, ally) =>
-          actor !== ally && hp[ally] > 0 && focus?.target === index && at - focus.at < 1900).length;
-        const score = teamSupport
-          ? 8 * hp[index] / units[index].maxHp + nearbyAllies * 5 - (threatenedAlly(actor, index) !== null ? 24 : 0)
-          : Math.hypot(from.x - positions[index].x, from.y - positions[index].y) +
-            18 * hp[index] / units[index].maxHp + nearbyAllies * 20;
-        if (score >= best) continue;
-        chosen = index;
-        best = score;
-      }
+      // Newly free fighters may join an existing engagement. Busy enemies remain
+      // candidates, so the nearest ally can receive help without changing focus.
+      const candidates=enemies.filter(reachable);
+      const from=positions[actor];
+      const chosen=candidates.reduce((best,index)=>best==null||Math.hypot(from.x-positions[index].x,from.y-positions[index].y)<Math.hypot(from.x-positions[best].x,from.y-positions[best].y)?index:best,null);
+      focusSelectedAt[actor]=at;
       return focusTargets[actor]=chosen;
     }
 
@@ -442,7 +431,7 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
-        traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,
+        traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],
         ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})
