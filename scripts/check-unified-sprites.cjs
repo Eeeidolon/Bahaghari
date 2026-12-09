@@ -10,7 +10,7 @@ vm.runInContext(fs.readFileSync(path.join(root,"pixel-art.js"),"utf8"),context);
 const library=context.BahaghariUnifiedSprites,metadata=context.BahaghariUnifiedFrames.characters;
 const directions=["south","southeast","east","northeast","north","northwest","west","southwest"];
 const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
-let clips=0,frames=0,draws=0;
+let clips=0,frames=0,draws=0,spacingChecks=0;
 const decoded=new Map();
 function pixels(file,frame){
  if(!decoded.has(file))decoded.set(file,decode(path.resolve(root,"art/sprites/mandirigmas",file)));
@@ -35,6 +35,11 @@ for(const[id,character]of Object.entries(metadata)){
  for(const name of["rest","drill","work"]){const clip=village[name];for(const frame of clip.frames)pixels(clip.file,frame);render(fighter,{direction:"east",resting:name==="rest",drill:name==="drill",working:name==="work",time:120},clip.file);}
  if(!character.combat)continue;
  const set=library.setFor(fighter);assert(set?.eightDirections,id);assert.equal(set.boutDirections,2);
+ if(!character.datu)for(const profile of Object.values(context.BahaghariWeaponRanges.profiles).filter(p=>p.type===fighter.type))for(const direction of ['east','west'])for(const kind of ['body','guard']){
+  const opposite=direction==='east'?'west':'east',A=context.BahaghariArt;
+  const weapon=A.combatContact(fighter,direction,'weapon',profile.clip),receiver=A.combatContact(fighter,opposite,kind,kind==='guard'?'block':undefined);
+  assert(Math.abs(weapon.x-receiver.x)*.64>=24,'Crowded contact: '+id+' '+profile.clip+' '+direction+' '+kind);spacingChecks++;
+ }
  for(const [move,clip]of Object.entries(set.bank))if(!clip.loop){
   assert(clip.frames.every(frame=>frame.durationMs>0),"Invalid pose duration: "+id+move);
   assert.equal(clip.frames.reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.reduce((sum,[,ms])=>sum+ms,0),"Move length changed: "+id+move);
@@ -130,4 +135,4 @@ for(let seed=0;seed<12;seed++){
  const state=model.createCampaign(0,rng);
  for(const fighter of state.roster){assert(library.setFor(fighter));assert(library.villageFor(fighter));}
 }
-console.log(`PASS: 42 identities, ${decoded.size} packed textures, ${clips} eight-direction clips, ${frames} frame checks, ${draws} actual renderer calls; saved identity, pixels, contact data, and fresh campaign coverage.`);
+console.log(`PASS (${spacingChecks} body-spacing checks): 42 identities, ${decoded.size} packed textures, ${clips} eight-direction clips, ${frames} frame checks, ${draws} actual renderer calls; saved identity, pixels, contact data, and fresh campaign coverage.`);

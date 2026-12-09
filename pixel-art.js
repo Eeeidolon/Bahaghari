@@ -983,6 +983,9 @@
   function combatContact(fighter, direction, kind, clip, zone = "center") {
     const mirrored = direction.endsWith("west");
     const source = direction.replace(/west$/, "east");
+    // Contact the front of the visible defender, rather than walking the
+    // weapon tip all the way into their centre. This also keeps short moves readable.
+    if(kind==='body'&&combatSet(fighter)?.unified)return{x:mirrored?-20:20,y:-25};
     const move = combatSet(fighter)?.bank[clip + "-" + source];
     const contact = kind === "guard" ? move?.guard?.[zone] ?? move?.contact : move?.contact;
     if (contact) return { x: contact[0] * (mirrored ? -1 : 1), y: contact[1] };

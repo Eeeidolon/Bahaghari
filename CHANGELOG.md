@@ -2,6 +2,12 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Fix Quick Battle freezing and increase body spacing
+
+- Fixed the actual Quick Battle frame-loop exception: newer attack clips such as close spear jabs and knife lunges have no legacy move definition, but caption rendering dereferenced their label unconditionally. Captions now resolve native profile names first, then optional legacy labels, then a safe generic label. Added a regression that executes the production caption function for every native profile, legacy-only clips, unknown clips and skills.
+- Moved unified hit contact to the defender's forward body edge instead of centre, moved guard contact slightly outward, and selected a more extended existing knife-strike painting. Ordinary attacks retain at least 24 arena units of horizontal body spacing while preserving exact weapon contact, separate class reach, lunges, stationary engagement, zero-damage blocks and existing skills. Updated affected script cache revisions.
+- Validation: observed the reported label exception in the user's live Quick Battle logs. A real local 4v4 completed uninterrupted in 1:17 with a knockout result and no warnings/errors. Visually reviewed fighting distance. The browser regression passed 14,672 fighter samples, 93 exact/minimum-gap weapon contacts, eight stationary cases, 10v10 rendering, passive/lunge/recovery checks, fallen outcomes and Datu sides. Packed-sprite tests passed 416 spacing checks across all class/faction/visitor appearances, both looks and both bout directions. Caption regression, 450 range bouts, 512 block/mercy bouts, 2,608 class/team bouts, syntax and transition checks passed.
+
 ## 2026-12-09 — Stop advancing once the target is in reach
 
 - Removed combat patrol drift between exchanges and the repeated translation of both fighters toward each other. Attackers now close only the distance needed for the selected weapon contact; engaged targets stay planted, and crowd adjustments cannot advance an already-in-range attacker.

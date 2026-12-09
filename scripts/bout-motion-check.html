@@ -6,7 +6,7 @@
 <h1>Bout motion regression check</h1>
 <p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
 <pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
-<script src="weapon-ranges.js?v=1" defer></script>
+<script src="weapon-ranges.js?v=2" defer></script>
 <script src="game-model.js?v=35" defer></script>
 <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
 <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
@@ -15,10 +15,10 @@
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
 <script src="art/sprites/unified/frames.js?v=6" defer></script>
-<script src="art/sprites/unified/library.js?v=7" defer></script>
+<script src="art/sprites/unified/library.js?v=8" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
-<script src="pixel-art.js?v=83" defer></script>
-<script src="game.js?v=108" defer></script>
+<script src="pixel-art.js?v=84" defer></script>
+<script src="game.js?v=109" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -47,6 +47,7 @@ addEventListener("DOMContentLoaded",async()=>{
    if(exchange?.weaponProfile&&!ranged.has(exchange)){
     ranged.add(exchange);const {launch,receive}=exchange.approach,p=M.weaponRanges.profiles[exchange.weaponProfile];
     if(launch.heldRange&&(launch.facing==='east'?1:-1)*(launch.x-launch.approachOrigin.x)>.01)throw Error('Fighter advanced while already in range');
+    if(Math.abs(receive.x-launch.x)<24)throw Error('Attack crowds the defender: '+exchange.attackClip);
     if(exchange.attackClip!==p.clip)throw Error('Attack profile/pose mismatch');
     if(p.lunge){if(!launch.preparation||Math.abs(Math.hypot(launch.x-launch.preparation.x,launch.y-launch.preparation.y)-p.lunge)>.01)throw Error('Lunge has no physical forward step');}
     if(exchange.missedLunge&&launch.recovery<report.units[exchange.actor].recovery+exchange.exposedFor)throw Error('Missed lunge lost visible recovery');

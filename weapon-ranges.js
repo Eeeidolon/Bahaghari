@@ -13,7 +13,7 @@
   bladeSweep:{name:'Low blade cut',type:'blade',clip:'low-sweep',min:0,max:20,damage:1,family:'attack',stage:4},
   bladeLunge:{name:'Lunging thrust',type:'blade',clip:'planted-lunge',min:0,max:26,lunge:6,missRecovery:480,damage:1.08,family:'attack',stage:3},
   bladeThrust:{name:'Stepping thrust',type:'blade',clip:'thrust',min:0,max:24,lunge:5,missRecovery:400,damage:1,family:'attack',stage:3},
-  knifeJab:{name:'Close knife strike',type:'skirmisher',clip:'quick-jab',min:0,max:15,damage:1,family:'attack',stage:2},
+  knifeJab:{name:'Close knife strike',type:'skirmisher',clip:'quick-jab',min:0,max:15,damage:1,family:'attack',stage:4},
   knifeCut:{name:'Low knife cut',type:'skirmisher',clip:'low-slash',min:0,max:17,damage:1,family:'attack',stage:4},
   knifeLunge:{name:'Knife lunge',type:'skirmisher',clip:'knife-lunge',min:0,max:21,lunge:4,missRecovery:360,damage:1.05,family:'attack',stage:4}
  };

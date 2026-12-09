@@ -402,7 +402,10 @@
     if (age < (fullTeams ? 0 : 80) && event.assist !== undefined) return "Helps " + fighters[event.assist].name;
     if (age < 0 && event.switchTarget) return "Targets " + fighters[event.target].name;
     if (event.attackSkill) return model.skills[event.attackSkill].name;
-    if (event.attackClip) return spriteLibraries[fighters[event.actor].type].moves[event.attackClip].label;
+    if (event.attackClip) {
+      const type=fighters[event.actor].type;
+      return model.weaponRanges.forClip(type,event.attackClip)?.name ?? spriteLibraries[type]?.moves[event.attackClip]?.label ?? 'Attack';
+    }
     return event.comboStep > 1 ? "Combo " + event.comboStep : "Attack";
   }
 

@@ -65,8 +65,10 @@ Run `node scripts/check-class-traits.cjs` for seeded class matchups, team bouts 
 
 ## Weapon spacing
 
-Each ordinary attack has its own pose and contact point: shield bashes require touching distance, blade cuts have medium reach, knives need a close approach, and full spear thrusts reach furthest. A spear makes space before another full thrust; if nearby bodies or arena edges prevent it, a compact jab deals 65% of ordinary damage. Spear combo jabs use 85%.
+Each ordinary attack has its own pose and contact point: shield bashes retain a visible body gap, blade cuts have medium reach, knives need a close approach, and full spear thrusts reach furthest. A spear makes space before another full thrust; if nearby bodies or arena edges prevent it, a compact jab deals 65% of ordinary damage. Spear combo jabs use 85%.
 
 Blade and knife lunges take a visible forward step. When dodged, blade lunges add 400–480ms of recovery and knife lunges add 360ms, leaving time for a counter. Existing class speeds, passives and special-skill triggers remain in effect. Blocks prevent all damage. The class guide explains reach without displaying internal arena coordinates.
 
-Run `node scripts/check-weapon-ranges.cjs` for spacing, crowded-jab, reach and missed-lunge recovery checks. The browser motion regression also checks selected attack poses, physical lunge steps, contact geometry and visible recovery.
+Run `node scripts/check-weapon-ranges.cjs` for spacing, crowded-jab, reach and missed-lunge recovery checks. The browser motion regression also checks selected attack poses, physical lunge steps, contact geometry, visible recovery and a minimum 24-unit horizontal body spacing at ordinary contacts. Unified contacts use the defender’s front rather than centre, and short knife strikes use the more extended painted pose.
+
+Run `node scripts/check-quick-battle-labels.cjs` for the actual Quick Battle caption function, including newer attack clips that have no entry in the legacy sprite move list. This prevents missing display labels from stopping the frame loop.

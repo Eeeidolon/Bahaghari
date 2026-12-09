@@ -69,7 +69,7 @@
    const heading={south:[0,.73],southeast:[.71,.54],east:[1,0],northeast:[.71,-.54],north:[0,-.73]}[direction];
    const reach={shield:24,spear:35,blade:29,skirmisher:24}[character.type];
    const contact=(profile?c.poseContacts?.[direction]?.[profile.family]?.[profile.stage]:null)??c.contacts?.[direction]??[heading[0]*reach,-25+heading[1]*reach*.65];
-   const guard=action==="block"||character.type==="shield"&&action==="skill"?{high:[heading[0]*18,-34+heading[1]*8],center:[heading[0]*18,-25+heading[1]*8],low:[heading[0]*18,-17+heading[1]*8]}:undefined;
+   const guard=action==="block"||character.type==="shield"&&action==="skill"?{high:[heading[0]*20,-34+heading[1]*8],center:[heading[0]*20,-25+heading[1]*8],low:[heading[0]*20,-17+heading[1]*8]}:undefined;
    let connected = !definition.loop && !["fall","death"].includes(action) ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
    if(action==="fall"||action==="death"){
     const duration=definition.sequence.reduce((sum,[,ms])=>sum+ms,0);
