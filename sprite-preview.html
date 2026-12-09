@@ -8,7 +8,7 @@ body{margin:20px;background:#20251f;color:#eee1bc;font:16px system-ui}h1{font-si
 </style>
 <h1>Unified village and bout sprites</h1>
 <p>All classes, factions, recruits, Datus and village staff. Village movement uses eight directions; bouts use left/right facing with free arena movement. This review never loads or writes campaign saves.</p>
-<label>Movement <select id="action"><option value="walk">Village walk</option><option value="idle">Relaxed idle</option><option value="rest">Rest</option><option value="drill">Training</option><option value="battle-walk">Bout walk</option><option value="battle-idle">Bout guard</option><option value="attack">Attack</option><option value="block">Block</option><option value="dodge">Dodge</option><option value="hurt">Hurt</option><option value="skill">Special skill</option></select></label>
+<label>Movement <select id="action"><option value="walk">Village walk</option><option value="idle">Relaxed idle</option><option value="rest">Rest</option><option value="drill">Training</option><option value="battle-walk">Bout walk</option><option value="battle-idle">Bout guard</option><option value="attack">Attack</option><option value="block">Block</option><option value="dodge">Dodge</option><option value="hurt">Hurt</option><option value="skill">Special skill</option><option value="fall">Collapse</option><option value="downed">Downed · breathing</option><option value="death">Death reaction</option><option value="dead">Dead · motionless</option></select></label>
 <label>Facing <select id="direction"><option value="cycle">Cycle eight directions</option><option>south</option><option>southeast</option><option>east</option><option>northeast</option><option>north</option><option>northwest</option><option>west</option><option>southwest</option></select></label>
 <p id="bearing" aria-live="polite"></p>
 <main id="gallery"></main>
@@ -19,10 +19,10 @@ body{margin:20px;background:#20251f;color:#eee1bc;font:16px system-ui}h1{font-si
 <script src="art/sprites/mandirigmas/spear-sprites.js?v=1"></script>
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1"></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1"></script>
-<script src="art/sprites/unified/frames.js?v=1"></script>
-<script src="art/sprites/unified/library.js?v=2"></script>
+<script src="art/sprites/unified/frames.js?v=2"></script>
+<script src="art/sprites/unified/library.js?v=3"></script>
 <script src="art/sprites/unified/transitions.js?v=1"></script>
-<script src="pixel-art.js?v=79"></script>
+<script src="pixel-art.js?v=80"></script>
 <script>
 const cards=[],directions=["south","southeast","east","northeast","north","northwest","west","southwest"];
 const action=document.querySelector("#action"),facing=document.querySelector("#direction"),bearing=document.querySelector("#bearing");
@@ -42,9 +42,13 @@ function draw(time){
   for(const {ctx,fighter}of cards){
     ctx.clearRect(0,0,160,160);
     const combat=BahaghariUnifiedSprites.setFor(fighter),armed=combat&&!["walk","idle","rest","drill"].includes(action.value);
-    const clip=armed?combat.bank[action.value+"-"+direction]:null;
+    const move=action.value==="dead"?"death":action.value;
+    const clip=armed?combat.bank[move+"-"+direction]:null;
     const duration=clip?.frames.reduce((sum,frame)=>sum+frame.durationMs,0);
-    BahaghariArt.sprite(ctx,80,145,fighter.look,{fighter,direction,time:clip?time%duration:time,weapon:armed?fighter.type:null,motion:clip?action.value+"-"+direction:undefined,walking:action.value==="walk"||!combat&&armed,resting:action.value==="rest",drill:action.value==="drill",artScale:1.6});
+    const fallen=armed&&["fall","downed","death","dead"].includes(action.value);
+    const collapse=combat?.bank["fall-"+direction].frames.reduce((sum,frame)=>sum+frame.durationMs,0);
+    const age=!fallen?0:action.value==="dead"?Infinity:action.value==="downed"?collapse+1000:time%(duration+(action.value==="death"?2000:0));
+    BahaghariArt.sprite(ctx,80,145,fighter.look,{fighter,direction,time:clip?time%duration:time,weapon:armed?fighter.type:null,motion:clip?move+"-"+direction:undefined,walking:action.value==="walk"||!combat&&armed,resting:action.value==="rest",drill:action.value==="drill",down:fallen,dead:fallen&&["death","dead"].includes(action.value),downAge:age,deathAge:age,breathTime:time,artScale:1.6});
   }
   requestAnimationFrame(draw);
 }

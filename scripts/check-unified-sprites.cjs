@@ -22,7 +22,7 @@ function render(fighter,options,file){
  context.BahaghariArt.sprite(ctx,80,145,fighter.look,{fighter,artScale:.68,smoothArt:true,...options});
  assert.equal(calls.length,1,"Missing draw "+file);assert(calls[0][0].src.includes(file),"Legacy sprite leak "+file);
  assert.equal(ctx.imageSmoothingEnabled,false,"Unified pixels blurred");
- const call=calls[0];assert(Math.abs(call[7]-call[3]*.68/2)<1e-6);assert(Math.abs(call[8]-call[4]*.68/2)<1e-6,"Packed frame stretched");draws++;
+ const call=calls[0];assert(Math.abs(call[7]-call[3]*.68/2)<1e-6);assert(Math.abs(call[8]-call[4]*.68/2)<1e-6,"Packed frame stretched");draws++;return call;
 }
 for(const[id,character]of Object.entries(metadata)){
  const fighter={sprite:id,type:character.type,faction:character.faction,factionVariant:id.slice(-1),isDatu:character.datu,look:{animationSet:id,gear:0,hair:character.datu?Number(id.slice(-1)):0}};
@@ -39,7 +39,7 @@ for(const[id,character]of Object.entries(metadata)){
   assert.equal(clip.frames.reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.reduce((sum,[,ms])=>sum+ms,0),"Move length changed: "+id+move);
   assert.equal(clip.frames.slice(0,clip.impactFrame).reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.slice(0,clip.sourceImpactFrame??clip.impactFrame).reduce((sum,[,ms])=>sum+ms,0),"Move impact changed: "+id+move);
  }
- for(const direction of directions)for(const action of["battle-idle","battle-walk","battle-backward","attack","block","dodge","hurt","skill","fall","death"]){
+ for(const direction of directions)for(const action of["battle-idle","battle-walk","battle-backward","attack","block","dodge","hurt","skill","fall","downed","death"]){
   const clip=set.bank[action+"-"+direction];assert(clip,id+action+direction);clips++;
   if(!clip.loop){
    assert.equal(clip.frames.reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.reduce((sum,[,ms])=>sum+ms,0),"Combat duration changed: "+id+action);
@@ -52,9 +52,19 @@ for(const[id,character]of Object.entries(metadata)){
   const impact=context.BahaghariArt.battleFrame(fighter,action,direction,0,false);assert(impact?.unified);
   const contact=context.BahaghariArt.combatContact(fighter,direction,"weapon","attack");assert(Number.isFinite(contact.x)&&Number.isFinite(contact.y));
  }
+ const breathing=set.bank["downed-east"],corpse=set.bank["death-east"];
+ assert(new Set(breathing.frames.map(frame=>hash(pixels(breathing.file,frame)))).size>1,"Downed breathing frozen: "+id);
+ assert.notEqual(hash(pixels(breathing.file,breathing.frames[0])),hash(pixels(corpse.file,corpse.frames.at(-1))),"Dead pose matches live downed pose: "+id);
+ const drawLife=(dead,breathTime,reducedMotion=false)=>render(fighter,{direction:"east",weapon:fighter.type,down:true,dead,downAge:10000,deathAge:10000,breathTime,reducedMotion,still:true},set.file).slice(1,5);
+ assert.notDeepEqual(drawLife(false,0),drawLife(false,1000),"Survivor stopped breathing at bout end: "+id);
+ assert.deepEqual(drawLife(true,0),drawLife(true,1000),"Corpse is moving: "+id);
+ assert.deepEqual(drawLife(false,0,true),drawLife(false,1000,true),"Reduced motion ignored: "+id);
  assert.equal(library.villageFor(JSON.parse(JSON.stringify(fighter))),village,"Saved identity drift");
 }
 assert.equal(library.ids.length,42);
+const labels=[];
+context.BahaghariArt.drawFighterHealth({save(){},restore(){},fillText(text){labels.push(text);}},[{x:0,y:0,down:true,dead:false},{x:20,y:0,down:true,dead:true}],[0,0],[],1);
+assert.deepEqual(labels,["DOWN","DEAD"],"Fallen state markers missing or swapped");
 const scratch=[];
 context.document={createElement(){const mix={clearRect(){},drawImage(...args){scratch.push({args,alpha:this.globalAlpha,operation:this.globalCompositeOperation});}};return{width:0,height:0,getContext:()=>mix};}};
 const blendFighter={type:"blade",look:{animationSet:"indigo-clay-blade-a"}};

@@ -2,6 +2,14 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Distinct fallen states and zero-damage blocks
+
+- Separated collapse, downed breathing and death animations for all fighting appearances. Survivors breathe subtly after settling; dead victims react and remain motionless in a distinct relaxed pose. Added DOWN/DEAD markers and respected reduced-motion settings.
+- Fixed missing campaign death tracking with shared lifecycle initialization for campaign and Quick Battle, preserved collapse progress when a death outcome arrives, and kept survivor breathing active on result views. Mercy remains immediate and the victor performs no additional finishing strike.
+- Made all successful blocks prevent HP damage, including normal attacks, combos and Guard Break. Guard Break remains a heavy overhead strike whose bonus damage requires an unblocked hit. Updated skill descriptions, class advantages and block logs; verified summaries and hit effects follow the HP changes.
+- Added fallen-state preview controls and rebuilt/cache-versioned the packed combat textures and frame metadata.
+- Validation: 512 simulated bouts covering 4,185 blocks, 1,105 blocked combo strikes, 145 blocked skill strikes, both Guard Break outcomes, immediate mercy and summary totals. Sprite/renderer checks covered 42 appearances, 3,752 directional clips, 19,606 frame checks and 5,432 draws, including living breathing, still corpses, markers and reduced motion. Browser regression passed a complete 4v4 bout with 42 zero-damage blocks and all 12 class/outcome combinations (spared, fatal and killed); browser logs contained no warnings or errors.
+
 ## 2026-12-09 — Smoother action transitions and left/right bouts
 
 - Restricted bout facing to left/right while retaining free movement around the arena in both campaign and Quick Battle. Village walking remains available in all eight directions.

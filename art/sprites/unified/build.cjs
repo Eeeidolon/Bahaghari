@@ -72,14 +72,27 @@ function rig(source,view,action,phase){
   }else if(action==="block"){sx+=v[0]*Math.sin(phase*Math.PI)*2*weight;sy+=Math.sin(phase*Math.PI)*1.5*weight;
   }else if(action==="dodge"){sy=sy/(1-Math.sin(phase*Math.PI)*.12);sx+=v[0]*sin*3*weight;
   }else if(action==="hurt"){sx+=v[0]*Math.sin(phase*Math.PI)*4*weight;sy+=v[1]*Math.sin(phase*Math.PI)*3*weight;
-  }else if(action==="fall"||action==="rest"){
-   const progress=action==="rest"?1:phase,angle=progress*Math.PI/2;
+  }else if(["fall","rest","downed","death"].includes(action)){
+   const progress=action==="rest"||action==="downed"?1:phase,angle=progress*Math.PI/2;
    const dx=x-(PX+16*progress),dy=y-(PY-50+36*progress);
    sx=dx*Math.cos(angle)+dy*Math.sin(angle);sy=-dx*Math.sin(angle)+dy*Math.cos(angle)-50;
+   if(action==="downed"){
+    const chest=Math.max(0,1-Math.abs(-sy-58)/21)*Math.max(0,1-Math.abs(sx)/27);
+    sx+=Math.sin(phase*Math.PI)**2*1.7*chest;
+   }else if(action==="death"){
+    const slack=Math.max(0,(progress-.35)/.65);
+    const arm=Math.max(0,1-Math.abs(-sy-55)/18)*Math.min(1,Math.max(0,(Math.abs(sx)-10)/10));
+    sx*=1+arm*.18*slack;
+    sy+=arm*4*slack;
+    sx+=Math.max(0,(-sy-77)/23)*3*slack;
+   }
   }else if(action==="drill"||action==="work"){sx-=near*sin*clamp((Math.abs(sx)-9)/8,0,1)*2.5;sy+=Math.abs(sin)*weight;
   }else {sy+=Math.round(Math.sin(phase*Math.PI)*.8)*weight;}
   const xx=Math.round(sx+PX),yy=Math.round(sy+PY);if(xx<0||xx>=S||yy<0||yy>=S)continue;
-  const from=(yy*S+xx)*4;if(source[from+3])source.copy(out,(y*S+x)*4,from,from+4);
+  const from=(yy*S+xx)*4;if(source[from+3]){
+   const to=(y*S+x)*4;source.copy(out,to,from,from+4);
+   if(action==="death"&&phase>=.75)for(let c=0;c<3;c++)out[to+c]=Math.round(out[to+c]*.9);
+  }
  }
  return out;
 }
@@ -102,7 +115,7 @@ function contacts(groups,type){
   result[direction]=point??[v[0]*({shield:24,spear:35,blade:29,skirmisher:24}[type]),-25+v[1]*20];
  });return result;
 }
-const frameCounts={idle:2,walk:6,step:2,attack:6,block:3,dodge:3,hurt:2,skill:3,fall:3};
+const frameCounts={idle:2,walk:6,step:2,attack:6,block:3,dodge:3,hurt:2,skill:3,fall:5,death:5,downed:4};
 function createGroups(bases,authoredWalk,actions,directional){
  const village={},combat={};
  for(let view=0;view<5;view++)for(const [action,count]of Object.entries(frameCounts)){

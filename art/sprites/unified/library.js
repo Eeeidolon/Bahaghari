@@ -7,7 +7,7 @@
  function category(move){
   if(move==="battle-idle")return"idle";if(move==="battle-step")return"step";
   if(move==="battle-walk"||move==="battle-backward")return"walk";
-  if(move==="fall"||move==="death")return"fall";if(move==="hurt")return"hurt";
+  if(["fall","death","downed"].includes(move))return move;if(move==="hurt")return"hurt";
   if(/dodge|backstep|driveBack|drive-back/.test(move))return"dodge";
   if(/skill|hold|slip-strike|keep-at-bay|guard-break|rally|breakingArc/.test(move))return"skill";
   if(/brace|block|parry|guard/.test(move))return"block";
@@ -41,6 +41,7 @@
   if(!character.combat)continue;
   const c=character.combat,combat={};
   const definitions={...(legacy[character.type]?.moves??{}),...(character.datu?root.BahaghariDatuSprites?.moves:{})};
+  definitions.downed={sequence:[[0,500],[1,500],[2,500],[3,500]],loop:true};
   definitions.skill=definitions[{shield:"shield-hold",spear:"keep-at-bay",skirmisher:"slip-strike",blade:"skill"}[character.type]]??definitions.finisher;
   for(const[alias,original]of Object.entries({attack:"planted-lunge",block:"braced-block",dodge:"backstep",driveBack:"backstep","battle-backward":"battle-walk","shield-low-brace":"shield-brace","spear-low-parry":"spear-parry","crossed-low-guard":"crossed-guard"}))definitions[alias]??=definitions[original]??{sequence:[[0,80],[1,150],[2,110],[0,180]],impactFrame:2};
   for(const[move,definition]of Object.entries(definitions))for(const direction of source.views){
@@ -51,7 +52,7 @@
     :definition.sequence.map(([,durationMs],index)=>{
      let stage=0;
      if(definition.loop)stage=index%paintings.length;
-     else if(action==="fall")stage=Math.min(paintings.length-1,index);
+     else if(action==="fall"||action==="death")stage=Math.min(paintings.length-1,index);
      else if(action==="hurt")stage=index===0?0:1;
      else if(action==="attack")stage=index===impact?3:index<impact?Math.min(2,index):Math.min(5,4+index-impact-1);
      else stage=index===impact?1:index<impact?0:Math.min(paintings.length-1,2);
@@ -62,7 +63,11 @@
    const reach={shield:24,spear:35,blade:29,skirmisher:24}[character.type];
    const contact=c.contacts?.[direction]??[heading[0]*reach,-25+heading[1]*reach*.65];
    const guard=action==="block"||character.type==="shield"&&action==="skill"?{high:[heading[0]*18,-34+heading[1]*8],center:[heading[0]*18,-25+heading[1]*8],low:[heading[0]*18,-17+heading[1]*8]}:undefined;
-   const connected = !definition.loop && action!=="fall" ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
+   let connected = !definition.loop && !["fall","death"].includes(action) ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
+   if(action==="fall"||action==="death"){
+    const duration=definition.sequence.reduce((sum,[,ms])=>sum+ms,0);
+    connected={frames:paintings.map((frame,i)=>({...frame,durationMs:Math.round((i+1)*duration/paintings.length)-Math.round(i*duration/paintings.length)})),impactFrame:0,sourceImpactFrame:definition.impactFrame??0};
+   }
    if (connected.frames) frames=connected.frames;
    combat[move+"-"+direction]=clip(c.file,frames,{...definition,...connected,contact,guard,direction});
   }

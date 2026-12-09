@@ -13,7 +13,7 @@
   function loadSheet(file) {
     if (sheets.has(file)) return sheets.get(file);
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + file + "?v=18";
+    image.src = "art/sprites/mandirigmas/" + file + "?v=" + (file.startsWith("../unified/") ? 19 : 18);
     sheets.set(file, image);
     return image;
   }
@@ -1121,10 +1121,23 @@
       : options.resting ? "rest" : options.drill ? "drill" : (options.walking && !options.still ? "walk-" : "idle-") + direction;
     const deathClip = options.dead ? spriteClip(fighter, "death-" + direction) : null;
     const workClip = options.working ? spriteClip(fighter, "work") : null;
-    const clip = deathClip ?? workClip ?? spriteClip(fighter, clipName);
+    let clip = deathClip ?? workClip ?? spriteClip(fighter, clipName);
+    let clipTime = options.down ? options.downAge : options.time ?? 0;
+    const reduced = options.reducedMotion || options.downAge === Infinity;
+    if (options.down && options.dead) {
+      // Do not rewind an ongoing collapse when the mercy outcome arrives.
+      clipTime = Math.max(options.downAge ?? 0, options.deathAge ?? 0);
+    } else if (options.down) {
+      const collapseDuration = clip?.frames.reduce((sum, frame) => sum + frame.durationMs, 0) ?? Infinity;
+      const breathing = spriteClip(fighter, "downed-" + direction);
+      if (breathing && clipTime >= collapseDuration) {
+        clip = breathing;
+        clipTime = options.breathTime ?? Math.max(0, clipTime-collapseDuration);
+      }
+    }
     const villageFrame = !options.weapon && campaignVillageFrame(fighter, options, direction);
-    let frame = options.frame || villageFrame || withSheet(clip, timedFrame(clip, options.down ? options.downAge : options.time ?? 0,
-      false, options.still && !options.down));
+    let frame = options.frame || villageFrame || withSheet(clip, timedFrame(clip, clipTime,
+      false, options.down ? Boolean(reduced) && !options.dead : options.still));
     let image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     if (!image?.naturalWidth && options.weapon) {
       const stance = spriteClip(fighter, "battle-walk-" + direction);
@@ -1486,7 +1499,15 @@
     const large = teamSize > 2;
     const width = large ? 16 : 22;
     figures.forEach(({ x, y, down }, index) => {
-      if (large && down) return;
+      if (down) {
+        ctx.save();
+        ctx.font = 'bold 5px "Trebuchet MS", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = figures[index].dead ? "#dbac9c" : "#f0d9a6";
+        ctx.fillText(figures[index].dead ? "DEAD" : "DOWN", x, y+8);
+        ctx.restore();
+        return;
+      }
       const left = x - width / 2;
       rectangle(ctx, "#4a3b2c", left, y + 4, width, 2);
       rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c",

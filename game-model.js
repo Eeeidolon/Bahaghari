@@ -79,11 +79,11 @@
     breakingArc: { name: "Breaking Arc", description: "Once per bout, delivers a heavy sweep. A clean hit interrupts the target’s combo, followed by a deliberate recovery." },
     shield: { name: "Hold the Line", description: "Below half HP, absorbs the next incoming attack without taking damage." },
     spear: { name: "Keep at Bay", description: "Meets an opponent as they enter spear range. A clean hit interrupts their attack and delays the next one." },
-    blade: { name: "Guard Break", description: "After having two attacks blocked, makes an overhead strike that deals more damage through a block." },
+    blade: { name: "Guard Break", description: "After having two attacks blocked, makes a heavy overhead strike. It deals bonus damage if it lands; a successful block stops all damage." },
     skirmisher: { name: "Slip and Strike", description: "Below half HP, follows the first successful dodge with a quick counter." }
   };
   const classAdvantages = {
-    blade: "Highest attack · Combos through blocks",
+    blade: "Highest attack · Heavy Guard Break strike",
     shield: "Highest HP · Strongest blocking",
     spear: "Longest reach · Interrupts approaches",
     skirmisher: "Fastest attacks · Highest dodge · Combo pressure"
@@ -424,12 +424,12 @@
       if (blocked && rallyGuard && roll >= units[target].dodge + units[target].guard) detail.rallyBlock = true;
       if (blocked) attacksBlocked[actor]++;
       const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : attackSkill === "breakingArc" ? .60 : .54) : comboStep > 1 ? .32 : .43;
-      const guard = blocked ? (attackSkill === "blade" ? .78 : .35) : 1;
-      const damage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force * guard));
+      const rolledDamage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force));
+      const damage = blocked ? 0 : rolledDamage;
       const remaining = hp[target] - damage;
       hp[target] = Math.max(0, remaining);
       const effect = blocked ? "block" : "hit";
-      record(actor, target, effect, prefix + (blocked ? b + " blocks. " + damage + " damage."
+      record(actor, target, effect, prefix + (blocked ? b + " blocks and takes no damage."
         : a + " hits " + b + " for " + damage + "."), detail);
       if (!blocked && combinations[target]) {
         combinations[target] = null;

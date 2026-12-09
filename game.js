@@ -831,6 +831,10 @@
     });
   }
 
+  function fallenState(count) {
+    return {downSpots:Array(count).fill(null),downTimes:Array(count).fill(null),downFacings:Array(count).fill(null),deaths:Array(count).fill(null)};
+  }
+
   function startPlayback(arrivalDuration = 0) {
     if (!state.report) return;
     const report = state.report;
@@ -854,8 +858,7 @@
     playback = {
       index: 0, hp: report.units.map(unit => unit.maxHp), teamSize: team.length,
       damageNumbers: [],
-      skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
-      downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), footwork: fighters.map(() => null),
+      skillCues: fighters.map(() => null), ...fallenState(fighters.length), footwork: fighters.map(() => null),
       ...choreography, duration, timing, rate, walkSpeed, sideProfile, freeRoam: true,
       origin: performance.now() - offset + arrivalDuration, elapsed: 0, fighters,
       finished: !report.duration
@@ -2088,7 +2091,8 @@
         mirror: direction.endsWith("west"), aim: sideProfile ? 0 : Math.atan2(dy, Math.abs(dx)) * .65,
         pose, down, direction,
         frame, transitionFrom: transition?.from, transitionAlpha: transition?.alpha ?? 1,
-        downAge: reducedMotion ? Infinity : fallAge,
+        downAge: reducedMotion ? Infinity : fallAge, deathAge: reducedMotion ? Infinity : deathAge,
+        breathTime: reducedMotion ? 0 : playback.finished ? performance.now() : fallAge, reducedMotion,
         motion, footTime, standing, action: useAction ? action : null, dead: deathAge >= 0
       };
     });
@@ -2101,6 +2105,7 @@
       A.sprite(ctx, figure.x, figure.y, fighter.look, {
         ...figure, scale: artScale * 1.8, weapon: fighter.type,
         fighter, artScale, smoothArt: Boolean(previewReport || sideProfile),
+        breathTime: figure.down && !figure.dead && playback.finished && !reducedMotion ? performance.now() : figure.breathTime,
         time: figure.standing ? figure.idleTime : figure.footTime,
         still: reducedMotion || playback.finished || figure.planted && !figure.frame,
         step: !playback.finished && !figure.pose && !reducedMotion && !figure.planted && !figure.heldImpact
@@ -2271,8 +2276,7 @@
           ...choreography, duration, teamSize, fighters, sideProfile, freeRoam: true, walkSpeed: arenaWalkSpeed, index: 0, elapsed: 0,
           hp: report.units.map(unit => unit.maxHp), finished: false,
           damageNumbers: [],
-          skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),
-          downTimes: fighters.map(() => null), downFacings: fighters.map(() => null), deaths: fighters.map(() => null),
+          skillCues: fighters.map(() => null), ...fallenState(fighters.length),
           footwork: fighters.map(() => null)
         };
       }
