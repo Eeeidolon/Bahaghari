@@ -7,7 +7,7 @@ for(const[type,[windup,recovery,interval,movement]]of Object.entries(old)){
  assert.equal(u.movement,movement,'Walking speed changed: '+type);
 }
 let attacks=0,changes=0,retaliations=0,nearestChecks=0,helpJoined=0;
-for(const size of[2,4,10])for(const teamSupport of[false,true])for(let seed=1;seed<=80;seed++){
+for(const size of[1,2,4])for(const teamSupport of[false,true])for(let seed=1;seed<=80;seed++){
  let state=seed;const rng=()=>((state=(state*1664525+1013904223)>>>0)/4294967296);
  const fighters=Array.from({length:size*2},(_,i)=>({id:i+1,name:'Test '+i,type:Object.keys(old)[i%4],level:1,speed:1,fatigue:0,injury:null,personality:0,look:{}}));
  const r=M.simulate(fighters.slice(0,size),fighters.slice(size),Array(size).fill('balanced'),rng,{teamSupport});
@@ -19,14 +19,14 @@ for(const size of[2,4,10])for(const teamSupport of[false,true])for(let seed=1;se
    if(last.some((target,ally)=>ally!==e.actor&&(ally<size)===(e.actor<size)&&hp[ally]>0&&target===focus))helpJoined++;
   }
   if(last[e.actor]!=null&&focus!==last[e.actor]){
-   if(hp[last[e.actor]]>0)assert(e.focusChoice&&e.focusChoice.previousDistance-e.focusChoice.nearestDistance>e.focusChoice.margin,'Living focus changed without a clearly closer threat');changes++;
+   if(hp[last[e.actor]]>0)assert(e.focusChoice&&e.focusChoice.nearest===focus,'Living focus did not switch to the nearest threat');changes++;
   }
-  assert.equal(e.assist,undefined,'Occupied fighter helped an ally');
   if(e.target!==focus){assert(e.attackSkill,'Ordinary attack left its focus');retaliations++;}
   last[e.actor]=focus;
  }hp=e.hp;}
 }
 assert(nearestChecks>100&&helpJoined>0,'Nearest-target/help coverage missing');
 assert.equal(M.selectCombatTarget(0,2,[1,2],[{x:0,y:0},{x:10,y:0},{x:30,y:0}]).target,1,'Solo fighter ignored nearer attacker');
-assert.equal(M.selectCombatTarget(0,1,[1,2],[{x:0,y:0},{x:10,y:0},{x:9,y:0}]).target,1,'Equidistant threats cause jitter');
-console.log('PASS: 480 group bouts; nearest enemies selected, helping allies retain their target; targets retained unless a closer threat appears, new targets acquired after falls, reactive specials remain separate, attacks/recovery faster and walking unchanged. '+JSON.stringify({attacks,changes,retaliations,nearestChecks,helpJoined}));
+assert.equal(M.selectCombatTarget(0,1,[1,2],[{x:0,y:0},{x:10,y:0},{x:9,y:0}]).target,2,'Fighter did not switch to the nearest threat');
+assert.equal(M.selectCombatTarget(0,2,[1,2],[{x:0,y:0},{x:10,y:0},{x:10,y:0}]).target,2,'Exact ties should keep the current target');
+console.log('PASS: 480 bouts across 1v1, 2v2, and 4v4; nearest enemies selected, allies can join a target, focus switches to nearer threats, reactive specials remain separate, attacks/recovery faster and walking unchanged. '+JSON.stringify({attacks,changes,retaliations,nearestChecks,helpJoined}));

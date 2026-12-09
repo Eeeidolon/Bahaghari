@@ -2,7 +2,7 @@
   "use strict";
   const weaponRanges=typeof module==='object'&&module.exports?require('./weapon-ranges.js'):root.BahaghariWeaponRanges;
 
-  function selectCombatTarget(actor,current,enemies,positions,margin=3){
+  function selectCombatTarget(actor,current,enemies,positions,margin=0){
     const from=positions[actor],distance=index=>Math.hypot(from.x-positions[index].x,from.y-positions[index].y);
     const nearest=enemies.reduce((best,index)=>best==null||distance(index)<distance(best)?index:best,null);
     const previousDistance=enemies.includes(current)?distance(current):Infinity,nearestDistance=nearest==null?Infinity:distance(nearest);
@@ -362,14 +362,15 @@
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
     const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null),focusChoices=fighters.map(()=>null);
     const combatPositions=(size===1?arenaPositions(0):teamArenaPositions(0,size)).map(p=>({...p}));
-    const engagedUntil = fighters.map(() => 0);
-    const exchangeWindow = size === 1 ? 380 : 620;
     const followups = [];
     const combinations = fighters.map(() => null);
     const spacing=fighters.map(()=>fighters.map(()=>Infinity)),attackTurns=fighters.map(()=>0);
     const pressure = fighters.map(() => null),openingUntil=fighters.map(()=>0),zoneUntil=fighters.map(()=>0);
+    const forcedRecoveryUntil = fighters.map(() => 0);
     const trait=(index,type)=>!fighters[index].isDatu&&fighters[index].type===type;
-    const nextAttack = units.map(unit => Math.round(600 + rng() * 970 + (32 - unit.reach) * 10/unit.movement));
+    // Open each exchange as soon as the bout starts; movement and weapon windup
+    // determine when contact can happen instead of an arbitrary opening delay.
+    const nextAttack = units.map(() => 0);
     let at = 0;
     const ready = (index, type) => !fighters[index].isDatu && fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
@@ -390,7 +391,7 @@
         const weapon=art?.combatContact(fighters[actor],heading,'weapon',clip),receiver=art?.combatContact(fighters[target],opposite,'body');
         const dx=weapon?(weapon.x-receiver.x)*.64:sign*((detail?.weaponRange?.contact??units[actor].reach)+12.8),dy=weapon?(weapon.y-receiver.y)*.64:0;
         const occupied=focusTargets[target]!=null&&focusTargets[target]!==actor&&hp[focusTargets[target]]>0;
-        const share=!occupied&&Math.hypot(to.x-from.x,to.y-from.y)>Math.hypot(dx,dy)? .5:1;
+        const share=occupied ? .72 : Math.hypot(to.x-from.x,to.y-from.y)>Math.hypot(dx,dy) ? .5 : 1;
         const x=from.x+(to.x-from.x-dx)*share,y=from.y+(to.y-from.y-dy)*share;
         const fitX=Math.max(44-Math.min(0,dx),Math.min(340-Math.max(0,dx),x)),fitY=Math.max(82-Math.min(0,dy),Math.min(197-Math.max(0,dy),y));
         combatPositions[actor]={x:fitX,y:fitY};combatPositions[target]={x:fitX+dx,y:fitY+dy};
@@ -426,7 +427,6 @@
       if(weapon&&weapon.min>0&&previousRange<weapon.min){
         const positions=teamArenaPositions(at,size),a=positions[actor],b=positions[target],distance=Math.hypot(a.x-b.x,a.y-b.y)||1,dx=(a.x-b.x)/distance,dy=(a.y-b.y)/distance;
         let room=Math.min(dx>0?(340-a.x)/dx:dx<0?(44-a.x)/dx:Infinity,dy>0?(197-a.y)/dy:dy<0?(82-a.y)/dy:Infinity);
-        for(let i=0;i<positions.length;i++)if(i!==actor&&i!==target&&hp[i]>0){const x=positions[i].x-a.x,y=positions[i].y-a.y,along=x*dx+y*dy;if(along>0&&Math.abs(x*dy-y*dx)<12)room=Math.min(room,along-12);}
         const needed=weapon.min+2-previousRange;
         if(room>=needed){stepBack=needed;nextAttack[actor]+=Math.round(needed/(.085*units[actor].movement));}
         else weapon={id:'spearCloseJab',...weaponRanges.profiles.spearCloseJab};
@@ -437,8 +437,6 @@
       if(pressure[actor]&&(pressure[actor].target!==target||pressure[actor].until<at))pressure[actor]=null;
       const guardPenalty=trait(actor,'blade')?(pressure[actor]?.stacks??0)*.04:0;
       lastContact[actor][target] = lastContact[target][actor] = at;
-      engagedUntil[actor] = Math.max(engagedUntil[actor], at + exchangeWindow);
-      engagedUntil[target] = Math.max(engagedUntil[target], at + exchangeWindow);
       const a = fighters[actor].name;
       const b = fighters[target].name;
       const action = attackSkill ? a + " uses " + skills[attackSkill].name + ". "
@@ -476,10 +474,10 @@
       if (roll < units[target].dodge) {
         pressure[actor]=null;
         if(trait(actor,'spear'))nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery*1.2);
-        if(weapon?.lunge){detail.missedLunge=true;detail.exposedFor=weapon.missRecovery;nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery)+weapon.missRecovery;}
+        if(weapon?.lunge){detail.missedLunge=true;detail.exposedFor=weapon.missRecovery;nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery)+weapon.missRecovery;forcedRecoveryUntil[actor]=Math.max(forcedRecoveryUntil[actor],nextAttack[actor]);}
         if(trait(target,'skirmisher')){
           openingUntil[target]=at+1100;
-          nextAttack[target]=Math.min(nextAttack[target],at+Math.max(260,(nextAttack[target]-at)*.72));
+          nextAttack[target]=Math.max(forcedRecoveryUntil[target],Math.min(nextAttack[target],at+Math.max(260,(nextAttack[target]-at)*.72)));
           detail.traits.push({id:'exploitOpening',owner:target,target:actor,duration:1100,movement:1.2});
         }
         record(actor, target, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
@@ -502,7 +500,6 @@
           const positions=teamArenaPositions(at,size),a=positions[actor],b=positions[target],distance=Math.hypot(b.x-a.x,b.y-a.y)||1;
           const dx=(b.x-a.x)/distance,dy=(b.y-a.y)/distance;
           let room=Math.min(dx>0?(340-b.x)/dx:dx<0?(44-b.x)/dx:Infinity,dy>0?(197-b.y)/dy:dy<0?(82-b.y)/dy:Infinity);
-          for(let i=0;i<positions.length;i++)if(i!==actor&&i!==target&&hp[i]>0){const x=positions[i].x-b.x,y=positions[i].y-b.y,along=x*dx+y*dy;if(along>0&&Math.abs(x*dy-y*dx)<12)room=Math.min(room,along-12);}
           if(room>=8){
             const push=Math.min(14,room);zoneUntil[actor]=at+2200;
             detail.pushback={distance:push,duration:280};
@@ -515,7 +512,7 @@
         : a + " hits " + b + " for " + damage + "."), detail);
       if (!blocked && combinations[target]) {
         combinations[target] = null;
-        nextAttack[target] = at + Math.round(units[target].interval * (.55 + rng() * .26));
+        nextAttack[target] = Math.max(forcedRecoveryUntil[target],at + Math.round(units[target].interval * (.55 + rng() * .26)));
       }
       if(detail.pushback)nextAttack[target]=Math.max(nextAttack[target],at+units[target].recovery)+220;
       if (remaining > 0) return { effect };
@@ -559,7 +556,6 @@
       const beat = fighters[actor].type === "skirmisher" ? 425 : fighters[actor].type === "spear" ? 555 : 490;
       combinations[actor] = { target, step: step + 1 };
       nextAttack[actor] = at + beat + Math.round(rng() * 135);
-      engagedUntil[target] = Math.max(engagedUntil[target], nextAttack[actor] + 120);
     }
 
     for (let exchange = 0; exchange < 95 * size;) {
@@ -574,13 +570,6 @@
       const target = hp[intended] > 0 ? intended : targetFor(actor);
       const comboStep = combo && combo.target === target ? combo.step : 1;
       if (followup?.skill && target !== followup.target) continue;
-      if (!followup && comboStep === 1) {
-        const opening = Math.max(engagedUntil[actor], engagedUntil[target]);
-        if (opening > at) {
-          nextAttack[actor] = opening;
-          continue;
-        }
-      }
       exchange++;
       recentTargets[actor] = { target, at };
       if (!followup) {

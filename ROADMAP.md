@@ -12,10 +12,14 @@ Order: fighting behavior → existing class and Datu combat clarity → campaign
 
 Goal: independent instincts, purposeful engagement, and readable exchanges rather than idle spectators or unnecessary shuffling.
 
-- Ready fighters engage reachable enemies. An ally engaging a target must not automatically prevent help.
+- **Agreed behavior under local playtest:** open without a random first-attack wait; select the nearest living enemy with deterministic ties; after recovery, move directly toward the target when out of usable range and arrive at weapon-contact spacing. Attackers can join an ally's current fight immediately. Fighters move through one another and downed bodies without collision avoidance or lane-clearing detours.
+- A fighter still completes genuine attack, hit, block, dodge, and recovery animation already in progress before beginning another action. When ready, they hold usable weapon range and attack as soon as their action is ready.
+- Support attackers use distinct direct approach angles around an occupied target so the fight spreads without body avoidance or circling detours.
+- For the first pass, nearest means nearest by current combat-space distance, without a distance-margin delay that keeps a farther enemy selected. Handle truly equal distances deterministically to avoid flicker.
+- Ready fighters engage reachable enemies. An ally engaging a target must not automatically prevent help; multiple teammates may attack the same nearest target.
 - Support is active: intercept another enemy, protect an exposed ally, or move into a useful striking position. Loosen restrictive lead-attacker permission rules.
 - Keep a target while an exchange makes sense. Switch for immediate threats, endangered allies, or an obstructed approach; avoid constant target swapping.
-- Move to close distance, clear obstacles, evade attacks, or regain useful range. Remove decorative circling and repeated tiny adjustments.
+- Move directly to close distance or regain useful range. Do not detour around allies, enemies, or downed bodies; fighters push through one another while moving. Remove decorative circling and repeated tiny adjustments.
 - Accept a useful position, plant, and fight instead of seeking an exact ideal distance.
 - Detect stalled approaches and choose another route or nearby opponent.
 - Pauses should visibly belong to attacks, hits, blocks, dodges, and recovery, not unexplained indecision. Do not eliminate deliberate recovery simply to increase activity.

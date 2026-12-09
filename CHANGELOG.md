@@ -1,6 +1,39 @@
 # Change history
 
+## 2026-12-10 — Direct engagement and team support spacing
+
+- Fighters open without a random first-attack delay, select the nearest living enemy, and approach directly after their current action or recovery. Teammates can join an ally's fight from distinct angles around the target, reducing single-point bunching.
+- Removed crowd avoidance, body collision correction, lane clearing, and detours around fallen fighters from combat movement. Retained existing walking speed, move timing, hit pauses, weapon spacing, and class behavior; missed lunge recovery now survives later hit reactions.
+- Applied the shared combat behavior to campaign and Quick Battle for 1v1, 2v2, and 4v4. Updated the combat-first roadmap and browser regression checks.
+- The new Quick Battle team randomizer and shuffle controls are intentionally excluded from this push and remain local.
+- Validation: `node --check game-model.js`, `node --check game.js`, `node scripts/check-target-focus.cjs` (480 bouts), `node scripts/check-bout-rules.cjs` (512 bouts), `node scripts/check-weapon-ranges.cjs` (450 bouts, including 1,706 missed lunges), `node scripts/check-class-traits.cjs` (2,608 bouts), and `git diff --check` passed. The browser animation regression was not run because the local preview server is unavailable.
+
+## 2026-12-09 — Spread active team engagements
+
+- Prevent multiple support attackers from converging on the same exact contact point by letting each direct approach keep a distinct angle around an occupied target.
+- Preserve nearest-target selection, immediate attacks, through-body movement, current walk speed, and combat pauses. This behavior is included in the 2026-12-10 push above; the Quick Battle randomizer remains local.
+
+## 2026-12-09 — Direct engagement playtest
+
+- Let ready fighters advance directly toward the nearest living opponent, join an ally's current fight, and hold usable weapon range while waiting for their next action.
+- Removed body avoidance, approach lane-clearing, and crowd-based spacing that caused detours or idle waits. Direct paths and overlapping movement are shared across campaign and Quick Battle.
+- Kept walk speed and combat pause durations unchanged. This behavior is included in the 2026-12-10 push above.
+
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
+
+## 2026-12-09 — Immediate opening engagement and nearest-target approach
+
+- Removed the randomized opening attack delay so fighters enter their first exchange as the bout begins; travel and weapon windup still determine when contact occurs.
+- Nearest-target choice now has no distance hysteresis margin; exact ties retain the current target or resolve in stable roster order.
+- Fighters begin direct approach movement as soon as current recovery permits, then reach the existing weapon-contact spacing. Existing walk speed, strike windup/recovery, hit pauses, and obstacle detours remain unchanged.
+- Applied shared model/rendering behavior to campaign and Quick Battle; bumped their model and game script cache versions.
+- Validation: code reviewed against the agreed opening-behavior scope; `git diff --check` passed. Automated bout tests were not run in this turn.
+
+## 2026-12-09 — Confirmed first combat behavior pass (planning only)
+
+- Recorded the player's chosen rules: ready fighters attack immediately in usable weapon range, choose the nearest living enemy, and move directly toward that enemy until reaching usable range. No deliberate reading pause or circling.
+- Clarified that actual attack/defense/recovery actions still finish before the next action, and exact distance ties should be deterministic to avoid flicker.
+- Validation: reviewed the scope against the combat-first roadmap. Documentation only; no gameplay, artwork, or executable changes.
 
 ## 2026-12-09 — Agreed development roadmap (documentation only)
 
