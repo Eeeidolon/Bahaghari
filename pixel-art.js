@@ -13,7 +13,7 @@
   function loadSheet(file) {
     if (sheets.has(file)) return sheets.get(file);
     const image = new Image();
-    image.src = "art/sprites/mandirigmas/" + file + "?v=" + (file.startsWith("../unified/") ? 21 : 18);
+    image.src = "art/sprites/mandirigmas/" + file + "?v=" + (file.startsWith("../unified/") ? 22 : 18);
     sheets.set(file, image);
     return image;
   }

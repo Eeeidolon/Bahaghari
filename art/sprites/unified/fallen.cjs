@@ -2,6 +2,7 @@
 // Painted grounded anatomy; never rotate an upright pose into a corpse.
 const path=require('node:path');
 const {decode}=require('../mandirigmas/build-village.cjs');
+const {scaleFor}=require('./proportions.cjs');
 const cache=new Map(),S=224,PX=96,PY=152;
 const collapseTimes=Array.from({length:23},(_,i)=>i*40);
 const collapseDurations=collapseTimes.map((time,i)=>(collapseTimes[i+1]??900)-time);
@@ -27,8 +28,8 @@ function painted(type,variant,dead,breath=0,lift=0){
  return out;
 }
 function collapseBody(source,row,col){
- const f=source.cells[row][col],first=source.cells[0][0];
- const scale=Math.min(100/(first.b-first.t+1),112/(f.r-f.l+1)),anchor=(f.l+f.r)/2;
+ const f=source.cells[row][col];
+ const scale=Math.min(scaleFor(source,0,0),112/(f.r-f.l+1)),anchor=(f.l+f.r)/2;
  const pixels=Buffer.alloc(S*S*4),im=source.image;
  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
   const sx=Math.round(anchor+(x-PX)/scale),sy=Math.round(f.b+(y-PY)/scale);

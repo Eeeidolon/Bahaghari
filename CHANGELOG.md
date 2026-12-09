@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Uniform character stature and corrected Datu sides
+
+- Standardized the anatomical standing height of all current Mandirigmas, factions, looks, neutral recruits, Datus and villagers. Measured visible head/sole landmarks instead of entire sprite bounds so hair, weapons and ornaments do not alter body size; removed the spear class's special enlargement. Natural posture changes and existing artwork remain intact.
+- Matched the collapse connecting poses to the shared body scale and rebuilt all 77 village/combat textures, directional contact points and packed frame metadata.
+- Placed the player Datu at the left arena rail and the enemy Datu at the right, both facing inward. Corrected the player's entry walk and matched both Datus' arena body scale to the fighters.
+- Validation: actual packed-pixel measurements for 77 appearances across 42 identities found a 94–95px forehead-to-sole range (one pixel of raster rounding). All sprite/renderer, 512-bout rule and transition checks passed. Browser regression passed all four classes, both facings, 24 fallen-outcome cases, 72 collapse samples and explicit player-left/enemy-right spectator assertions. Visually reviewed the arena and village lineup; browser logs were clear. Updated cache revisions to prevent old atlas layouts from being reused.
+
 ## 2026-12-09 — Natural falls into approved downed and dead poses
 
 - Applied the approved unarmed connecting poses to all four Mandirigma classes, both looks, all factions and neutral recruits. Knees buckle and the body lowers through hip/shoulder contact before reaching the exact approved resting sprite. Fatal falls recoil backward onto the back, with feet toward the last attacker.

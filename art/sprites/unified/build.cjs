@@ -4,6 +4,7 @@ const fs=require("node:fs"),path=require("node:path"),zlib=require("node:zlib"),
 const {createHash}=require('node:crypto');
 const {decode}=require("../mandirigmas/build-village.cjs");
 const fallen=require('./fallen.cjs');
+const {BODY_HEIGHT,scaleFor}=require('./proportions.cjs');
 const DIR=__dirname,S=224,PX=96,PY=152;
 const views=["south","southeast","east","northeast","north"];
 const vectors=[[0,.73],[.71,.54],[1,0],[.71,-.54],[0,-.73]];
@@ -49,7 +50,6 @@ function extract(source,row,col,scale){
  }
  return rgba;
 }
-function scaleFor(source,row,col,type){const f=source.cells[row][col];return (type==="spear"?114:100)/(f.b-f.t+1);}
 function recolor(input,faction,grounded=false){
  const pixels=Buffer.from(input);if(faction==="indigo-clay"||!faction)return pixels;
  for(let i=0;i<pixels.length;i+=4){if(!pixels[i+3])continue;const r=pixels[i],g=pixels[i+1],b=pixels[i+2],high=Math.max(r,g,b),low=Math.min(r,g,b),delta=high-low;
@@ -152,16 +152,16 @@ function createGroups(bases,authoredWalk,actions,directional){
 function villageGroups(bases,walk){const groups={};for(let v=0;v<5;v++)for(const [action,count]of [["idle",2],["walk",6]])groups[action+"-"+views[v]]=Array.from({length:count},(_,i)=>action==="walk"&&v===2&&walk?walk[i]:rig(bases[v],v,action,i/(action==="walk"?count:2)));
  groups.rest=[rig(bases[0],0,"rest",1),rig(bases[0],0,"rest",1)];groups.drill=Array.from({length:4},(_,i)=>rig(bases[2],2,"drill",i/4));groups.work=Array.from({length:4},(_,i)=>rig(bases[1],1,"work",i/4));return groups;}
 function main(){
- const metadata={characters:{},views,pixelDensity:2};
+ const metadata={characters:{},views,pixelDensity:2,standardBodyHeight:BODY_HEIGHT};
  const collapse=board('mandirigma-collapse',6,4);
  for(const type of types){
   const village=board(type+"-village",6,4),walking=board(type+"-battle-walk",6,4),action=board(type+"-battle-actions",6,4),directional=board(type+"-directional-actions",5,4);
   for(const [variant,offset]of [["a",0],["b",2]]){
-   const vs=scaleFor(village,offset+1,2,type),cs=scaleFor(walking,offset+1,2,type),as=scaleFor(action,offset,0,type);
+   const vs=scaleFor(village,offset+1,2),cs=scaleFor(walking,offset+1,2),as=scaleFor(action,offset,0);
    const vb=views.map((_,v)=>extract(village,offset+1,v,vs)),cb=views.map((_,v)=>extract(walking,offset+1,v,cs));
    const vw=Array.from({length:6},(_,i)=>extract(village,offset,i,vs)),cw=Array.from({length:6},(_,i)=>extract(walking,offset,i,cs));
    const actions=Array.from({length:12},(_,i)=>extract(action,offset+Math.floor(i/6),i%6,as));
-   const ds=scaleFor(directional,offset,2,type),db={type,attacks:views.map((_,v)=>extract(directional,offset,v,ds)),blocks:views.map((_,v)=>extract(directional,offset+1,v,ds))};
+   const ds=scaleFor(directional,offset,2),db={type,attacks:views.map((_,v)=>extract(directional,offset,v,ds)),blocks:views.map((_,v)=>extract(directional,offset+1,v,ds))};
    const vg=villageGroups(vb,vw),cg=fallen.apply(createGroups(cb,cw,actions,db),type,variant,cb,rig,views,collapse);
    for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};}
    const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};

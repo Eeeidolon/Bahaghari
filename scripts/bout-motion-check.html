@@ -13,11 +13,11 @@
 <script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
-<script src="art/sprites/unified/frames.js?v=4" defer></script>
-<script src="art/sprites/unified/library.js?v=5" defer></script>
+<script src="art/sprites/unified/frames.js?v=5" defer></script>
+<script src="art/sprites/unified/library.js?v=6" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
-<script src="pixel-art.js?v=82" defer></script>
-<script src="game.js?v=104" defer></script>
+<script src="pixel-art.js?v=83" defer></script>
+<script src="game.js?v=105" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -25,8 +25,8 @@ addEventListener("DOMContentLoaded",async()=>{
   const A=BahaghariArt,M=Bahaghari,types=["blade","shield","spear","skirmisher"];
   const fighters=Array.from({length:8},(_,i)=>({id:i+1,name:"Test "+(i+1),type:types[i%4],level:1,speed:1,personality:0,fatigue:0,injury:null,stance:"balanced",look:{skin:1,hair:0,cloth:0,face:0,gear:0,detail:0,animationSet:`${i<4?"olive-rattan":"indigo-clay"}-${types[i%4]}-a`}}));
   A.preloadCombat(fighters);
-  await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=21";await image.decode();}));
-  await Promise.all([0,1,2].map(async id=>{const image=new Image();image.src='art/sprites/mandirigmas/'+BahaghariUnifiedSprites.villageFor({sprite:'datu-'+id})['idle-south'].file+'?v=21';await image.decode();}));
+  await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=22";await image.decode();}));
+  await Promise.all([0,1,2].map(async id=>{const image=new Image();image.src='art/sprites/mandirigmas/'+BahaghariUnifiedSprites.villageFor({sprite:'datu-'+id})['idle-south'].file+'?v=22';await image.decode();}));
   await new Promise(requestAnimationFrame);
   let seed=12345;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   const report=M.simulate(fighters.slice(0,4),fighters.slice(4),Array(4).fill("balanced"),rng,{teamSupport:true});
@@ -52,6 +52,8 @@ addEventListener("DOMContentLoaded",async()=>{
   const final=preview.draw(preview.duration);
   if(final.spectators.length!==2||new Set(final.spectators.map(s=>s.role)).size!==2)throw Error("Both Datus must watch the bout");
   if(final.spectators[0].x===final.spectators[1].x)throw Error("Datus overlap at the rail");
+  const playerDatu=final.spectators.find(s=>s.role==='player'),enemyDatu=final.spectators.find(s=>s.role==='rival');
+  if(playerDatu.x>=enemyDatu.x||playerDatu.direction!=='southeast'||enemyDatu.direction!=='southwest')throw Error('Datus are not on the requested left/right sides facing inward');
   if(JSON.stringify(final.hp)!==JSON.stringify(report.events.at(-1).hp))throw Error("Final knockout state differs from simulation");
   if(final.figures.some(figure=>figure.transitionFrom))throw Error("Finished bout retained a blend");
   const fallenCases=[];let collapseSamples=0;

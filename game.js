@@ -25,10 +25,10 @@
   const villageSignOpacities = new Map();
   const compass = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
   const position = { ...A.villageSpawn, mirror: false, back: false, direction: "south", walkTime: 0 };
-  const arenaRail = { x: 226, y: 77 };
-  const rivalArenaRail = { x: 158, y: 77 };
+  const arenaRail = { x: 158, y: 77 };
+  const rivalArenaRail = { x: 226, y: 77 };
   const arenaFighterScale = .64;
-  const arenaDatuScale = .60;
+  const arenaDatuScale = arenaFighterScale;
   const arenaBoutRate = .78;
   const arenaWalkSpeed = .085;
   const { damageNumberDuration } = A;
@@ -1817,7 +1817,7 @@
     ctx.restore();
   }
 
-  function drawArenaDatu(spot = arenaRail, direction = "southwest", walked = 0, appearance = state?.datu ?? 0, now = 0) {
+  function drawArenaDatu(spot = arenaRail, direction = "southeast", walked = 0, appearance = state?.datu ?? 0, now = 0) {
     const look = A.datuLooks[appearance];
     A.sprite(ctx, spot.x, spot.y, look, {
       fighter: { look, sprite: "datu-" + appearance }, direction, walking: walked > 0,
@@ -1833,8 +1833,8 @@
     const enemyFaction = state?.enemyFaction ?? report.opponents?.[0]?.faction ?? playback.fighters[playback.teamSize]?.faction;
     const rival = factions.indexOf(enemyFaction);
     const enemy = rival >= 0 ? rival : (own + 1) % 3;
-    const spectators = [{role:"rival", appearance:enemy, ...rivalArenaRail, direction:"southeast"}];
-    if (includePlayer) spectators.push({role:"player", appearance:own, ...arenaRail, direction:"southwest"});
+    const spectators = [{role:"rival", appearance:enemy, ...rivalArenaRail, direction:"southwest"}];
+    if (includePlayer) spectators.push({role:"player", appearance:own, ...arenaRail, direction:"southeast"});
     for (const watcher of spectators) drawArenaDatu(watcher, watcher.direction, 0, watcher.appearance, now);
     return spectators;
   }
@@ -1869,7 +1869,7 @@
       const spot = steppingInside ? firstLeg : lastLeg;
       const walked = steppingInside ? Math.hypot(spot.x - arch.x, spot.y - arch.y)
         : Math.hypot(inside.x - arch.x, inside.y - arch.y) + Math.hypot(spot.x - inside.x, spot.y - inside.y);
-      drawArenaDatu(spot, steppingInside ? "south" : "east", walked);
+      drawArenaDatu(spot, steppingInside ? "south" : "west", walked);
     }
     figures.sort((a, b) => a.spot.y - b.spot.y).forEach(({ fighter, spot, walking, direction, approach, start }) => {
       if (approach <= 0) return;
