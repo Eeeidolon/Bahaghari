@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Campaign, recruitment, and combat verification
+
+- Verified the latest campaign can resume through the live main menu and enter the Gathering Place.
+- Checked live visitor appearance previews and an animated Quick Battle with visible hit reactions and changing health.
+- Exercised 30 complete twenty-day rivalries and 253 recruitments with isolated campaign data, including save serialization, unique fighter IDs, faction appearance, one-time payment, and repeated recruitment attempts.
+- Validation found no reproducible failure in these flows. All literal local art references resolve. The observed live browser session reported no warnings or errors.
+
 ## 2026-12-08 — Dangal ng Nayon campaign, village, and combat update
 
 - Introduced the Dangal ng Nayon main menu, campaign creation, settings, and Quick Battle with fighter appearance previews and compact class advantages, skills, and stats.
