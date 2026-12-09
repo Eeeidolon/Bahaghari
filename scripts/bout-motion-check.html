@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><base href="../">
+<title>Bout motion regression check</title>
+<style>body{background:#20251f;color:#eee1bc;font:16px system-ui;padding:20px}canvas{width:768px;max-width:100%;image-rendering:pixelated}pre{white-space:pre-wrap}</style>
+<h1>Bout motion regression check</h1>
+<p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
+<pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
+<script src="game-model.js?v=32" defer></script>
+<script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
+<script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
+<script src="art/sprites/unified/frames.js?v=1" defer></script>
+<script src="art/sprites/unified/library.js?v=2" defer></script>
+<script src="art/sprites/unified/transitions.js?v=1" defer></script>
+<script src="pixel-art.js?v=79" defer></script>
+<script src="game.js?v=101" defer></script>
+<script>
+addEventListener("DOMContentLoaded",async()=>{
+ const result=document.querySelector("#result");
+ try{
+  const A=BahaghariArt,M=Bahaghari,types=["blade","shield","spear","skirmisher"];
+  const fighters=Array.from({length:8},(_,i)=>({id:i+1,name:"Test "+(i+1),type:types[i%4],level:1,speed:1,personality:0,fatigue:0,injury:null,stance:"balanced",look:{skin:1,hair:0,cloth:0,face:0,gear:0,detail:0,animationSet:`${i<4?"olive-rattan":"indigo-clay"}-${types[i%4]}-a`}}));
+  A.preloadCombat(fighters);
+  await Promise.all(fighters.map(async fighter=>{const image=new Image();image.src="art/sprites/mandirigmas/"+A.combatSet(fighter).file+"?v=18";await image.decode();}));
+  await new Promise(requestAnimationFrame);
+  let seed=12345;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  const report=M.simulate(fighters.slice(0,4),fighters.slice(4),Array(4).fill("balanced"),rng,{teamSupport:true});
+  const preview=BahaghariArenaPreview(fighters,report,{sideProfile:true});
+  const bounds=fighters.map(()=>({min:Infinity,max:-Infinity})),facings=new Set(),classes=new Set(),actions=new Set();
+  let samples=0,blends=0;
+  for(let time=0;time<=preview.duration;time+=32){
+   const view=preview.draw(time);
+   view.figures.forEach((figure,i)=>{
+    if(!["east","west"].includes(figure.direction))throw Error("Non-side facing: "+figure.direction);
+    facings.add(figure.direction);classes.add(fighters[i].type);samples++;
+    if(!figure.down){bounds[i].min=Math.min(bounds[i].min,figure.y);bounds[i].max=Math.max(bounds[i].max,figure.y);}
+    if(figure.transitionFrom&&figure.transitionAlpha>0&&figure.transitionAlpha<1)blends++;
+    if(figure.action)actions.add(figure.action.clip);
+   });
+  }
+  const verticalTravel=Math.max(...bounds.map(b=>b.max-b.min));
+  if(verticalTravel<15)throw Error("Arena movement restricted to a lane");
+  if(!blends)throw Error("No live state transitions observed");
+  if(classes.size!==4||facings.size!==2)throw Error("Missing class/facing coverage");
+  const final=preview.draw(preview.duration);
+  if(JSON.stringify(final.hp)!==JSON.stringify(report.events.at(-1).hp))throw Error("Final knockout state differs from simulation");
+  if(final.figures.some(figure=>figure.transitionFrom))throw Error("Finished bout retained a blend");
+  preview.reset();
+  if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  document.title="PASS — bout motion regression check";
+ }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
+});
+</script>
+</html>

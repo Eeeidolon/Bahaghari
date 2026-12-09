@@ -14,6 +14,25 @@
   return"attack";
  }
  function clip(file,frames,extra={}){return{file,frames,unified:true,...extra};}
+ function actionFrames(definition,paintings,idle,action){
+  const sourceImpactFrame=definition.impactFrame??0;
+  const total=definition.sequence.reduce((sum,[,ms])=>sum+ms,0);
+  const lead=definition.sequence.slice(0,sourceImpactFrame).reduce((sum,[,ms])=>sum+ms,0);
+  const frames=[];
+  function append(duration,poses,weights){
+   let used=0;
+   poses.forEach((pose,index)=>{const end=index===poses.length-1?duration:Math.round(duration*weights.slice(0,index+1).reduce((a,b)=>a+b,0));
+    if(end>used)frames.push({...pose,durationMs:end-used});used=end;});
+  }
+  if(action==="attack")append(lead,[paintings[0],paintings[1],paintings[2]],[.15,.5,.35]);
+  else if(action==="block"||action==="dodge")append(lead,[paintings[0],paintings[1]],[.65,.35]);
+  else append(lead,[paintings[0]],[1]);
+  const impactFrame=frames.length;
+  if(action==="attack")append(total-lead,[paintings[3],paintings[4],paintings[5],idle],[.3,.3,.25,.15]);
+  else if(action==="hurt")append(total-lead,[paintings[0],paintings[1],idle],[.35,.4,.25]);
+  else append(total-lead,[paintings[1],paintings[2],idle],[.5,.3,.2]);
+  return {frames,impactFrame,sourceImpactFrame};
+ }
  for(const[id,character]of Object.entries(source.characters)){
   const v=character.village,bank={};
   for(const[action,frames]of Object.entries(v.frames))bank[action]=clip(v.file,frames.map(frame=>({...frame,durationMs:action.startsWith("walk")?120:action.startsWith("idle")?1200:action==="rest"?500:420})),{village:true,loop:true});
@@ -28,7 +47,7 @@
    const action=category(move),paintings=c.frames[action+"-"+direction];
    if(!paintings)throw Error("Missing unified action "+id+" "+action+" "+direction);
    const impact=definition.impactFrame??0;
-   const frames=definition.loop&&/battle-(walk|backward)/.test(move)?paintings.map((frame,i)=>({...frame,durationMs:120}))
+   let frames=definition.loop&&/battle-(walk|backward)/.test(move)?(move==="battle-backward"?[...paintings].reverse():paintings).map(frame=>({...frame,durationMs:120}))
     :definition.sequence.map(([,durationMs],index)=>{
      let stage=0;
      if(definition.loop)stage=index%paintings.length;
@@ -43,10 +62,12 @@
    const reach={shield:24,spear:35,blade:29,skirmisher:24}[character.type];
    const contact=c.contacts?.[direction]??[heading[0]*reach,-25+heading[1]*reach*.65];
    const guard=action==="block"||character.type==="shield"&&action==="skill"?{high:[heading[0]*18,-34+heading[1]*8],center:[heading[0]*18,-25+heading[1]*8],low:[heading[0]*18,-17+heading[1]*8]}:undefined;
-   combat[move+"-"+direction]=clip(c.file,frames,{...definition,contact,guard,direction});
+   const connected = !definition.loop && action!=="fall" ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
+   if (connected.frames) frames=connected.frames;
+   combat[move+"-"+direction]=clip(c.file,frames,{...definition,...connected,contact,guard,direction});
   }
   for(const[target,from]of Object.entries(mirrors))for(const move of Object.keys(definitions))combat[move+"-"+target]={...combat[move+"-"+from],direction:target,mirror:true};
-  sets.set(id,{id,file:c.file,bank:combat,faction:character.faction,eightDirections:true,unified:true});
+  sets.set(id,{id,file:c.file,bank:combat,faction:character.faction,eightDirections:true,boutDirections:2,unified:true});
   if(!character.datu&&!character.visitor)variants[character.type].push({id,name:character.faction+" "+id.slice(-1).toUpperCase()});
  }
  function idFor(fighter){

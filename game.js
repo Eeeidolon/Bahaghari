@@ -1620,7 +1620,7 @@
 
   function planArena(fighters, { events: sourceEvents, units }, size, sideProfile = false, freeRoam = false,
     walkSpeed = arenaWalkSpeed) {
-    const directional = fighters.every(fighter => A.combatSet(fighter)?.eightDirections);
+    const directional = fighters.every(fighter => A.combatSet(fighter)?.eightDirections && A.combatSet(fighter)?.boutDirections !== 2);
     const tracks = fighters.map(() => []);
     const scale = arenaFighterScale;
     const sidePatrol = sideProfile && !freeRoam;
@@ -1885,7 +1885,7 @@
     const report = previewReport ?? state.report;
     if (!previewReport && report.datuFollowed && !report.datuBout) drawArenaDatu();
     const elapsed = playback.elapsed;
-    const sideProfile = playback.sideProfile && !playback.fighters.every(fighter => A.combatSet(fighter)?.eightDirections);
+    const sideProfile = playback.sideProfile && !playback.fighters.every(fighter => A.combatSet(fighter)?.eightDirections && A.combatSet(fighter)?.boutDirections !== 2);
     const teamSize = playback.teamSize;
     const artScale = arenaFighterScale;
     const tail = playback.resultAt == null ? 0 : (now - playback.resultAt) * (playback.rate ?? 1);
@@ -2063,9 +2063,18 @@
       const inRange = action && Math.max(Math.hypot(action.anchor.x - spot.x, action.anchor.y - spot.y),
         Math.hypot(action.opponentAnchor.x - other.x, action.opponentAnchor.y - other.y)) < 8 * artScale;
       const useAction = !down && !lead && action && (action.age >= 0 || inRange || evasion && action.effect === "dodge");
-      const frame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
+      const actionFrame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
+      const frame = !down && A.combatSet(playback.fighters[index])?.unified
+        ? actionFrame ?? A.motionFrame(playback.fighters[index], motion, standing ? elapsed + index * 110 : footTime, reducedMotion)
+        : actionFrame;
+      const stateKey = useAction ? action.clip + ":" + (action.event?.at ?? action.anchor.target)
+        : standing ? "idle" : authoredBackpedal ? "backward" : "walking";
+      const transition = globalThis.BahaghariPoseTransitions?.sample(previous?.transition, frame, stateKey, animationTime, {
+        snap: reducedMotion || down || playback.finished || onContact || heldImpact || action?.effect === "hit" && action.age >= 0,
+        recovery: !useAction
+      });
       const deathAge = elapsed + tail - (playback.deaths?.[index] ?? Infinity);
-      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY };
+      playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY, transition };
       const displaced = { x: spot.x + offsetX, y: spot.y + offsetY };
       let position = brace ? mixSpot(brace.anchor, displaced, (brace.age - 105) / 55) : displaced;
       if (evasion) {
@@ -2078,7 +2087,8 @@
         blockLean: brace?.lean ?? 0,
         mirror: direction.endsWith("west"), aim: sideProfile ? 0 : Math.atan2(dy, Math.abs(dx)) * .65,
         pose, down, direction,
-        frame, downAge: reducedMotion ? Infinity : fallAge,
+        frame, transitionFrom: transition?.from, transitionAlpha: transition?.alpha ?? 1,
+        downAge: reducedMotion ? Infinity : fallAge,
         motion, footTime, standing, action: useAction ? action : null, dead: deathAge >= 0
       };
     });
@@ -2249,15 +2259,16 @@
 
   if (previewCanvas) {
     globalThis.BahaghariArenaPreview = function (fighters, report, { sideProfile = false } = {}) {
+      sideProfile ||= fighters.every(fighter => A.combatSet(fighter)?.boutDirections === 2);
       const teamSize = fighters.length / 2;
       A.preloadCombat(fighters);
-      const choreography = planArena(fighters, report, teamSize, sideProfile);
+      const choreography = planArena(fighters, report, teamSize, sideProfile, true);
       const timing = arenaImpactTiming(choreography, teamSize, sideProfile);
       const duration = choreography.endAt ?? choreography.events.at(-1).at;
       const finishTime = duration + timing.holdTime;
       function reset() {
         playback = {
-          ...choreography, duration, teamSize, fighters, sideProfile, walkSpeed: arenaWalkSpeed, index: 0, elapsed: 0,
+          ...choreography, duration, teamSize, fighters, sideProfile, freeRoam: true, walkSpeed: arenaWalkSpeed, index: 0, elapsed: 0,
           hp: report.units.map(unit => unit.maxHp), finished: false,
           damageNumbers: [],
           skillCues: fighters.map(() => null), downSpots: fighters.map(() => null),

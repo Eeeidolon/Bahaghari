@@ -7,7 +7,7 @@
 body{margin:20px;background:#20251f;color:#eee1bc;font:16px system-ui}h1{font-size:24px;margin-bottom:8px}label{margin-right:18px}select{padding:6px;background:#333d2d;color:inherit}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-top:16px}figure{margin:0;background:#30382a;text-align:center;border:1px solid #596048;border-radius:5px}canvas{width:160px;height:160px;image-rendering:pixelated}figcaption{font-size:12px;padding:0 5px 12px}a{color:#e7c778}
 </style>
 <h1>Unified village and bout sprites</h1>
-<p>All classes, factions, recruits, Datus and village staff. This page uses the game's sprite renderer and never loads or writes campaign saves.</p>
+<p>All classes, factions, recruits, Datus and village staff. Village movement uses eight directions; bouts use left/right facing with free arena movement. This review never loads or writes campaign saves.</p>
 <label>Movement <select id="action"><option value="walk">Village walk</option><option value="idle">Relaxed idle</option><option value="rest">Rest</option><option value="drill">Training</option><option value="battle-walk">Bout walk</option><option value="battle-idle">Bout guard</option><option value="attack">Attack</option><option value="block">Block</option><option value="dodge">Dodge</option><option value="hurt">Hurt</option><option value="skill">Special skill</option></select></label>
 <label>Facing <select id="direction"><option value="cycle">Cycle eight directions</option><option>south</option><option>southeast</option><option>east</option><option>northeast</option><option>north</option><option>northwest</option><option>west</option><option>southwest</option></select></label>
 <p id="bearing" aria-live="polite"></p>
@@ -20,8 +20,9 @@ body{margin:20px;background:#20251f;color:#eee1bc;font:16px system-ui}h1{font-si
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1"></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1"></script>
 <script src="art/sprites/unified/frames.js?v=1"></script>
-<script src="art/sprites/unified/library.js?v=1"></script>
-<script src="pixel-art.js?v=78"></script>
+<script src="art/sprites/unified/library.js?v=2"></script>
+<script src="art/sprites/unified/transitions.js?v=1"></script>
+<script src="pixel-art.js?v=79"></script>
 <script>
 const cards=[],directions=["south","southeast","east","northeast","north","northwest","west","southwest"];
 const action=document.querySelector("#action"),facing=document.querySelector("#direction"),bearing=document.querySelector("#bearing");
@@ -34,7 +35,9 @@ for(const [id,character] of Object.entries(BahaghariUnifiedFrames.characters)){
   cards.push({ctx:canvas.getContext("2d"),fighter});
 }
 function draw(time){
-  const direction=facing.value==="cycle"?directions[Math.floor(time/2200)%8]:facing.value;
+  const bout=!["walk","idle","rest","drill"].includes(action.value);
+  const requested=facing.value==="cycle"?(bout?["east","west"][Math.floor(time/2200)%2]:directions[Math.floor(time/2200)%8]):facing.value;
+  const direction=bout?(requested.endsWith("west")?"west":"east"):requested;
   bearing.textContent=`Facing ${direction} · ${action.value}`;
   for(const {ctx,fighter}of cards){
     ctx.clearRect(0,0,160,160);

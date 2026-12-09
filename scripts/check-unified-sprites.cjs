@@ -33,10 +33,19 @@ for(const[id,character]of Object.entries(metadata)){
  }
  for(const name of["rest","drill","work"]){const clip=village[name];for(const frame of clip.frames)pixels(clip.file,frame);render(fighter,{direction:"east",resting:name==="rest",drill:name==="drill",working:name==="work",time:120},clip.file);}
  if(!character.combat)continue;
- const set=library.setFor(fighter);assert(set?.eightDirections,id);
+ const set=library.setFor(fighter);assert(set?.eightDirections,id);assert.equal(set.boutDirections,2);
+ for(const [move,clip]of Object.entries(set.bank))if(!clip.loop){
+  assert(clip.frames.every(frame=>frame.durationMs>0),"Invalid pose duration: "+id+move);
+  assert.equal(clip.frames.reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.reduce((sum,[,ms])=>sum+ms,0),"Move length changed: "+id+move);
+  assert.equal(clip.frames.slice(0,clip.impactFrame).reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.slice(0,clip.sourceImpactFrame??clip.impactFrame).reduce((sum,[,ms])=>sum+ms,0),"Move impact changed: "+id+move);
+ }
  for(const direction of directions)for(const action of["battle-idle","battle-walk","battle-backward","attack","block","dodge","hurt","skill","fall","death"]){
   const clip=set.bank[action+"-"+direction];assert(clip,id+action+direction);clips++;
-  if(!clip.loop)assert.deepEqual(Array.from(clip.frames,frame=>frame.durationMs),Array.from(clip.sequence,entry=>entry[1]),"Combat timing changed: "+id+action);
+  if(!clip.loop){
+   assert.equal(clip.frames.reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.reduce((sum,[,ms])=>sum+ms,0),"Combat duration changed: "+id+action);
+   const oldImpact=clip.sourceImpactFrame??clip.impactFrame;
+   assert.equal(clip.frames.slice(0,clip.impactFrame).reduce((sum,frame)=>sum+frame.durationMs,0),clip.sequence.slice(0,oldImpact).reduce((sum,[,ms])=>sum+ms,0),"Damage timing changed: "+id+action);
+  }
   for(const frame of clip.frames)pixels(clip.file,frame);
   if(action==="battle-walk")assert(new Set(clip.frames.map(frame=>hash(pixels(clip.file,frame)))).size>=4,"Frozen armed walk "+id+direction);
   render(fighter,{direction,weapon:fighter.type,motion:action+"-"+direction,time:0},clip.file);
@@ -46,6 +55,19 @@ for(const[id,character]of Object.entries(metadata)){
  assert.equal(library.villageFor(JSON.parse(JSON.stringify(fighter))),village,"Saved identity drift");
 }
 assert.equal(library.ids.length,42);
+const scratch=[];
+context.document={createElement(){const mix={clearRect(){},drawImage(...args){scratch.push({args,alpha:this.globalAlpha,operation:this.globalCompositeOperation});}};return{width:0,height:0,getContext:()=>mix};}};
+const blendFighter={type:"blade",look:{animationSet:"indigo-clay-blade-a"}};
+const from=context.BahaghariArt.motionFrame(blendFighter,"battle-walk-east",120),to=context.BahaghariArt.battleFrame(blendFighter,"attack","east",0,false);
+const composed=[],blendContext={save(){},restore(){},translate(){},scale(){},drawImage(...args){composed.push(args);}};
+context.BahaghariArt.sprite(blendContext,80,145,blendFighter.look,{fighter:blendFighter,weapon:"blade",direction:"east",frame:to,transitionFrom:from,transitionAlpha:.5});
+assert.equal(composed.length,1,"Transition should draw one composed sprite");
+assert.deepEqual(scratch.map(call=>call.alpha),[.5,.5]);
+assert.deepEqual(scratch.map(call=>call.operation),["source-over","lighter"],"Overlap opacity not preserved");
+for(const [index,frame]of[from,to].entries()){
+ assert.equal(scratch[index].args[5]+frame.pivotX,128,"Transition foot pivot drifted horizontally");
+ assert.equal(scratch[index].args[6]+frame.pivotY,192,"Transition foot pivot drifted vertically");
+}
 // Pending combat images must not fall through into the old procedural artwork.
 for(const image of decoded.values())assert(image.width>0);
 const delayed={console,Image:class{naturalWidth=0;naturalHeight=0;}};vm.createContext(delayed);

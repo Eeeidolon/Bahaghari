@@ -2,6 +2,14 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Smoother action transitions and left/right bouts
+
+- Restricted bout facing to left/right while retaining free movement around the arena in both campaign and Quick Battle. Village walking remains available in all eight directions.
+- Played connecting attack windup and recovery paintings within the existing move windows, eased guard/dodge anticipation, and reversed the guarded walk cycle for retreats. Total move durations and exact impact times are preserved across every class and move.
+- Added brief foot-aligned entry/recovery blends, opaque body composition and clean interruption handling. Damage contacts, hit reactions, facing flips, reduced motion and knockout completion remain immediate.
+- Updated campaign/arena entry points, cache versions, the animation review page and rebuild documentation.
+- Validation: transition clock/interruption tests; 42-appearance renderer checks including 17,196 packed-frame checks and 4,942 draw calls, all move duration/impact comparisons and blend/pivot composition checks. The real browser renderer completed a deterministic 4v4 regression with 11,160 fighter samples, both side facings, 111 pixels of vertical travel, active pose blends, correct final knockout health and clean replay reset. Inspected the playable 4v4 bout and northwest village walking; browser checks reported no warnings or errors.
+
 ## 2026-12-09 — Unified character style for village and bouts
 
 - Applied the approved compact pixel-art style to all four Mandirigma classes, both looks, all three factions, three Datus, village staff and roaming residents. Neutral travel outfits preserve recruit identities before faction clothing is equipped.

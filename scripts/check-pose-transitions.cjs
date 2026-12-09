@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {sample}=require("../art/sprites/unified/transitions.js");
+const walk={unified:true,mirror:false,x:0},attack={unified:true,mirror:false,x:1},guard={unified:true,mirror:false,x:2};
+let state=sample(null,walk,"walk",0);assert.equal(state.alpha,1);assert.equal(state.from,null);
+state=sample(state,attack,"attack",100);assert.equal(state.from,walk);assert.equal(state.alpha,0);
+assert.equal(sample(state,guard,"interrupt",110).from,walk,"Interrupted entry jumped to an unseen pose");
+state=sample(state,attack,"attack",125);assert.equal(state.alpha,.5);
+assert.equal(sample(state,attack,"attack",125).alpha,.5,"Held time changed blend");
+state=sample(state,attack,"attack",150);assert.equal(state.alpha,1);assert.equal(state.from,null);
+state=sample(state,guard,"guard",200,{recovery:true});
+assert.equal(sample(state,guard,"guard",242.5).alpha,.5);
+assert.equal(sample(state,guard,"guard",285).from,null);
+assert.equal(sample(state,attack,"contact",205,{snap:true}).alpha,1,"Contact delayed by transition");
+assert.equal(sample(state,{...guard,mirror:true},"turn",205).from,null,"Opposite facings blended together");
+assert.equal(sample(state,attack,"reduced-motion",205,{snap:true}).from,null);
+assert.equal(sample(state,null,"missing",205),null);
+console.log("PASS: entry/recovery easing, held time, contact snaps, left/right flips and reduced motion.");

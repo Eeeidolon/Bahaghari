@@ -975,6 +975,11 @@
     return withSheet(clip, reducedMotion && frame ? timedFrame(clip, age, true, true) : frame);
   }
 
+  function motionFrame(fighter, motion, time, still = false) {
+    const clip = spriteClip(fighter, motion);
+    return withSheet(clip, timedFrame(clip, time, false, still));
+  }
+
   function combatContact(fighter, direction, kind, clip, zone = "center") {
     const mirrored = direction.endsWith("west");
     const source = direction.replace(/west$/, "east");
@@ -1026,6 +1031,7 @@
   }
 
   const teamSheets = new Map();
+  let transitionCanvas;
   function mutedFactionSheet(image) {
     if (!image.naturalWidth || !image.src.includes("-v2.png")) return image;
     const key = image.src + ":muted-v2";
@@ -1133,14 +1139,44 @@
     if (options.smoothArt) ctx.imageSmoothingQuality = "high";
     ctx.translate(options.smoothArt ? x : Math.round(x), options.smoothArt ? y : Math.round(y));
     if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
-    if (frame.mirror) ctx.scale(-1, 1);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;
     const density = atlas.pixelDensity ?? 1;
-    const frameWidth = frame.width ?? width;
-    ctx.drawImage(teamSheet(image, fighter), frame.x, frame.y, frame.width ?? frame.size ?? width, frame.size ?? height,
-      -(frame.pivotX ?? pivot.x) * scale / density, -(frame.pivotY ?? pivot.y) * heightScale / density,
-      frameWidth * scale / density, (frame.size ?? height) * heightScale / density);
+    const alpha = ctx.globalAlpha ?? 1;
+    function paint(target, opacity) {
+      if (opacity <= 0) return;
+      const sheet = target.file ? loadSheet(target.file) : image;
+      if (!sheet?.naturalWidth) return;
+      ctx.save();
+      ctx.globalAlpha = alpha * opacity;
+      if (target.mirror) ctx.scale(-1, 1);
+      const frameWidth = target.width ?? width;
+      ctx.drawImage(teamSheet(sheet, fighter), target.x, target.y, target.width ?? target.size ?? width, target.size ?? height,
+        -(target.pivotX ?? pivot.x) * scale / density, -(target.pivotY ?? pivot.y) * heightScale / density,
+        frameWidth * scale / density, (target.size ?? height) * heightScale / density);
+      ctx.restore();
+    }
+    const blend = frame.unified && options.transitionFrom?.unified && !options.still && !options.down && !options.dead
+      && Boolean(options.transitionFrom.mirror) === Boolean(frame.mirror);
+    if (blend && options.transitionAlpha > 0 && options.transitionAlpha < 1) {
+      transitionCanvas ??= document.createElement("canvas");
+      if (transitionCanvas.width !== 256) transitionCanvas.width = transitionCanvas.height = 256;
+      const mix = transitionCanvas.getContext("2d");
+      mix.clearRect(0, 0, 256, 256);
+      mix.imageSmoothingEnabled = false;
+      for (const [target, weight, operation] of [[options.transitionFrom, 1-options.transitionAlpha, "source-over"], [frame, options.transitionAlpha, "lighter"]]) {
+        const sheet = loadSheet(target.file);
+        if (!sheet.naturalWidth) continue;
+        mix.globalAlpha = weight;
+        mix.globalCompositeOperation = operation;
+        mix.drawImage(teamSheet(sheet, fighter), target.x, target.y, target.width, target.size,
+          128-target.pivotX, 192-target.pivotY, target.width, target.size);
+      }
+      ctx.save();
+      if (frame.mirror) ctx.scale(-1, 1);
+      ctx.drawImage(transitionCanvas, 0, 0, 256, 256, -128*scale/density, -192*heightScale/density, 256*scale/density, 256*heightScale/density);
+      ctx.restore();
+    } else paint(blend && options.transitionAlpha === 0 ? options.transitionFrom : frame, 1);
     ctx.restore();
     return true;
   }
@@ -1507,7 +1543,7 @@
   root.BahaghariArt = { W, H, villageWidth, villageHeight, villageSpawn, places, villageEntrances, rooms, roomDoor, roomDoorFor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
     taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
     gatheringTables, drawGatheringTable, stagingBenches, drawStagingBench, makeArena, sprite, portrait,
-    battleFrame, combatContact, combatSet, combatVariants, drawCombatPreview, preloadCombat, sheetReady, arenaImage: sceneArt.arena,
+    battleFrame, motionFrame, combatContact, combatSet, combatVariants, drawCombatPreview, preloadCombat, sheetReady, arenaImage: sceneArt.arena,
     drawScenery, drawRoom, drawVillageProp, updateVillagePropFade, villageLabels, villageProps,
     rectangle, combatPose, combatEffect, bloodEffect, bloodStrength, floorBlood, comboFinishers, impactPause,
     blockRecoil, hitStagger, dodgeFootwork,
