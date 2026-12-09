@@ -1655,7 +1655,7 @@
       event.damage = Math.max(0, hpBefore[target] - event.hp[target]);
       event.bloodStrength = A.bloodStrength(event, target, hpBefore[target]);
       const defenseType = fighters[target].type;
-      event.attackClip = authoredMoves.get(source);
+      event.attackClip = event.weaponProfile ? M.weaponRanges.profiles[event.weaponProfile].clip : authoredMoves.get(source);
       if (sideProfile && A.combatSet(fighters[target])) {
         if (event.effect === "dodge" && defenseType === "skirmisher") event.dodgeClip = "dodge-roll";
         if (event.effect === "block") {
@@ -1714,13 +1714,18 @@
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||event.comboStep>1;
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
+      if(event.weaponRange?.lunge){const direction=attackFacing==='west'?-1:1;
+        launch.preparation={x:launch.x-direction*event.weaponRange.lunge,y:launch.y};
+      }
+      if(event.missedLunge)launch.recovery+=event.exposedFor;
       const receive = { x: launch.x + gapX + missX, y: launch.y + gapY + missY,
         role:'receive',target: actor, facing: defenseFacing, evadeX: sideProfile ? missX : 0,
         recovery: event.effect === "dodge" ? (roll ? 280 : 350) : event.effect==='block'?Math.min(600,(units[target].recovery??1050)*.45):0,
         boostUntil:openingUntil[target],guardUntil:event.effect==='block'&&fighters[target].type==='shield'?event.at+480:0 };
       const arrive = (index, previous, spot) => {
         const last = previous ?? opening[index];
-        const distance = Math.hypot(last.x - spot.x, last.y - spot.y);
+        const destination=spot.preparation??spot;
+        const distance = Math.hypot(last.x - destination.x, last.y - destination.y);
         const minimum = sideProfile && previous ? 235 : 95;
         const boost=openingUntil[index]>event.at?1.2:1;
         return (previous?.at ?? 0) + Math.max(minimum,(index===actor?previous?.recovery??0:0)+distance/(walkSpeed*movement[index]*boost)+(spot.windup??64));
@@ -1794,8 +1799,9 @@
     const settle = next ? next.at - Math.min(next.windup??44, (next.at - (before?.at ?? 0))*.6) : Infinity;
     const recovery=next?.role==='receive'?0:before?.recovery??0;
     const leave = before ? before.at + hold + Math.max(20,recovery) : 0;
-    const destination = next?.evadeX ? mixSpot({ x: next.x - next.evadeX, y: next.y }, next,
-      (elapsed - (settle - 135)) / 135) : next;
+    if(next?.preparation&&elapsed>=settle)return mixSpot(next.preparation,next,(elapsed-settle)/Math.max(1,next.at-settle));
+    const destination = next?.preparation??(next?.evadeX ? mixSpot({ x: next.x - next.evadeX, y: next.y }, next,
+      (elapsed - (settle - 135)) / 135) : next);
     const origin = before ?? patrol;
     const approachDuration = next ? Math.hypot(next.x - origin.x, next.y - origin.y) / walkSpeed : 0;
     // Closely spaced exchanges share one approach, so a combo stays in range.
@@ -1813,7 +1819,7 @@
 
   function arenaLayout(elapsed) {
     const lookahead=Math.max(1000,...(playback.units??[]).map(unit=>(unit.windup??0)+100));
-    const lookback=Math.max(1800,...(playback.units??[]).map(unit=>(unit.recovery??0)*1.2+100));
+    const lookback=Math.max(1800,...(playback.units??[]).map(unit=>(unit.recovery??0)*1.2+580));
     const nearby = playback.strikes.filter(event => event.at >= elapsed - lookback && event.at <= elapsed + lookahead);
     const size = playback.teamSize;
     const patrol = patrolPositions(elapsed * .90, size, playback.sideProfile && !playback.freeRoam);
@@ -1972,14 +1978,14 @@
       if(action==='attack'&&!detail.skill){
         const unit=playback.units?.[index]??M.stats(fighter,M.stances.balanced),bank=A.combatSet(fighter)?.bank[clip+'-'+anchor.facing];
         if(bank){const lead=bank.frames.slice(0,bank.impactFrame).reduce((n,f)=>n+f.durationMs,0),total=bank.frames.reduce((n,f)=>n+f.durationMs,0);
-          const recovery=(unit.recovery??1050)*(fighter.type==='spear'&&detail.event?.effect==='dodge'?1.2:1);
+          const recovery=(unit.recovery??1050)*(fighter.type==='spear'&&detail.event?.effect==='dodge'?1.2:1)+(detail.event?.exposedFor??0);
           artAge=age<0?age*lead/(unit.windup??500):age*(total-lead)/recovery;
         }
       }
       const pose = A.combatPose(fighter.type, action, detail.combo ? artAge * 1.25 : artAge, reducedMotion);
       const frame = A.battleFrame(fighter, clip, A.combatSet(fighter)?.eightDirections ? anchor.facing : sideProfile ? anchor.facing : "southeast", artAge, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
-      return { pose, clip, age, anchor, opponentAnchor, target: anchor.target, ...detail };
+      return { pose, clip, age, artAge, anchor, opponentAnchor, target: anchor.target, ...detail };
     }
     function setAction(actions, index, next) {
       const current = actions[index];
@@ -2125,7 +2131,7 @@
       const inRange = action && Math.max(Math.hypot(action.anchor.x - spot.x, action.anchor.y - spot.y),
         Math.hypot(action.opponentAnchor.x - other.x, action.opponentAnchor.y - other.y)) < 8 * artScale;
       const useAction = !down && !lead && action && (action.age >= 0 || inRange || evasion && action.effect === "dodge");
-      const actionFrame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.age, reducedMotion) : null;
+      const actionFrame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.artAge??action.age, reducedMotion) : null;
       const frame = !down && A.combatSet(playback.fighters[index])?.unified
         ? actionFrame ?? A.motionFrame(playback.fighters[index], motion, standing ? elapsed + index * 110 : footTime, reducedMotion)
         : actionFrame;

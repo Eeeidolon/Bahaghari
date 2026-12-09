@@ -78,7 +78,7 @@
     const p=document.createElement('p'),title=document.createElement('strong');
     title.textContent=model.classes[type].name+' · '+trait.name;
     const unit=model.stats({type,level:1,speed:1,fatigue:0,injury:null,personality:0},model.stances.balanced);
-    p.append(title,document.createElement('br'),trait.description,document.createElement('br'),`Attack windup ${(unit.windup/1000).toFixed(2)}s · Movement ${unit.movement.toFixed(2)}× · Recovery ${(unit.recovery/1000).toFixed(2)}s`);classGuide.append(p);
+    p.append(title,document.createElement('br'),trait.description,document.createElement('br'),model.weaponRanges.descriptions[type],document.createElement('br'),`Attack windup ${(unit.windup/1000).toFixed(2)}s · Movement ${unit.movement.toFixed(2)}× · Recovery ${(unit.recovery/1000).toFixed(2)}s`);classGuide.append(p);
   }
   options.append(classGuide);
   document.getElementById("duel-open-options").addEventListener("click", () => options.showModal());

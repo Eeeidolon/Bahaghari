@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Per-attack weapon spacing and committed lunges
+
+- Added separate ordinary-attack profiles and painted contact points: close shield bashes/short cuts, long spear thrusts and compact jabs, medium blade cuts/stepping thrusts, and close knife strikes/lunges. Full thrusts require spacing; spears make room when possible and use a 65%-damage close jab when crowded. Class base reach now follows spear > blade > shield > knives.
+- Blade and knife lunges move the body forward during windup. Dodged lunges add 400–480ms (blade) or 360ms (knives) of mandatory recovery. Pose selection, weapon contact and impact timing agree; fixed final-frame selection to honor per-class windup/recovery mapping. Added range explanations to Quick Battle and spacing/recovery notes to battle logs.
+- Preserved once-per-bout special triggers, class passives/speeds, zero-damage blocks, saved campaigns, approved fallen poses/breathing and Datu sides. Updated script/cache revisions; existing painted assets are reused without weapon stretching.
+- Validation: 450 new seeded range bouts covered every attack profile, 2,105 spacing backsteps, 1,261 crowded close jabs and 1,579 missed-lunge recoveries. Existing 2,608 class/team bouts, 512 block/mercy bouts, packed sprite/renderer checks, anatomical-height checks and transition tests passed. Browser regression passed 13,144 fighter samples, 91 exact weapon-contact checks, physical lunge/recovery assertions, all four passive activations, 10v10 rendering, 24 fallen outcomes and 72 collapse samples. Local browser logs were clear.
+
 ## 2026-12-09 — Repeatable class traits and separate combat speeds
 
 - Added behavior-based class passives for every faction/look: Shield's Steady Guard ends blocked combos; Spear's Keep Your Distance pushes back clean approach hits with room behind the opponent; Blade's Relentless Pressure stacks a capped block-chance reduction on consecutive blocked strikes; Skirmisher's Exploit Opening improves closing speed and attack readiness after a dodge. Traits are independent of the opposing class and existing once-per-bout specials.

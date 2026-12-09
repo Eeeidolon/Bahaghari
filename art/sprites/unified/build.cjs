@@ -128,6 +128,20 @@ function contacts(groups,type){
   result[direction]=point??[v[0]*({shield:24,spear:35,blade:29,skirmisher:24}[type]),-25+v[1]*20];
  });return result;
 }
+function poseContacts(groups,type){
+ const result={};
+ views.forEach((direction,view)=>{const v=vectors[view];result[direction]={};
+  for(const family of ['attack','block'])result[direction][family]=groups[family+'-'+direction].map(pixels=>{
+   let best=-Infinity,point;
+   for(let y=0;y<S;y++)for(let x=0;x<S;x++){const i=(y*S+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+    if(!pixels[i+3])continue;
+    if(family==='block'&&type==='shield'){if(y<PY-65||y>PY-15)continue;}
+    else if(r<140||g<r*.85||b<r*.82)continue;
+    const score=(x-PX)*v[0]+(y-(PY-45))*v[1];if(score>best){best=score;point=[(x-PX)/2,(y-PY)/2];}
+   }return point??contacts(groups,type)[direction];
+  });
+ });return result;
+}
 const frameCounts={idle:2,walk:6,step:2,attack:6,block:3,dodge:3,hurt:2,skill:3,fall:5,death:5,downed:4};
 function createGroups(bases,authoredWalk,actions,directional){
  const village={},combat={};
@@ -163,8 +177,8 @@ function main(){
    const actions=Array.from({length:12},(_,i)=>extract(action,offset+Math.floor(i/6),i%6,as));
    const ds=scaleFor(directional,offset,2),db={type,attacks:views.map((_,v)=>extract(directional,offset,v,ds)),blocks:views.map((_,v)=>extract(directional,offset+1,v,ds))};
    const vg=villageGroups(vb,vw),cg=fallen.apply(createGroups(cb,cw,actions,db),type,variant,cb,rig,views,collapse);
-   for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};}
-   const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type),collapseDurations:fallen.collapseDurations}};
+   for(const faction of factions){const id=`${faction}-${type}-${variant}`;metadata.characters[id]={type,faction,village:pack(id+"-village",vg,faction),combat:{...pack(id+"-combat",cg,faction),contacts:contacts(cg,type),poseContacts:poseContacts(cg,type),collapseDurations:fallen.collapseDurations}};}
+   const visitor=`visitor-${type}-${variant}`;metadata.characters[visitor]={type,faction:"visitor",visitor:true,village:pack(visitor+"-village",vg,"visitor"),combat:{...pack(visitor+"-combat",cg,"visitor"),contacts:contacts(cg,type),poseContacts:poseContacts(cg,type),collapseDurations:fallen.collapseDurations}};
   }
  }
  const datu=board("datu-village",5,3),datuCombat=board("datu-battle-walk",5,3),datuActions=board("datu-battle-actions",6,3);
@@ -175,7 +189,7 @@ function main(){
   // Map the Datu's slash/parry/sidestep/recoil paintings to the shared action slots.
   const actions=[a[0],a[1],a[1],a[2],a[2],a[0],a[3],a[4],a[5],a[1],a[2],a[0]];
   const cg=createGroups(cb,null,actions);
-  metadata.characters["datu-"+row]={type:"blade",faction,datu:true,village:pack("datu-"+row+"-village",villageGroups(vb)),combat:{...pack("datu-"+row+"-combat",cg),contacts:contacts(cg,"blade")}};
+  metadata.characters["datu-"+row]={type:"blade",faction,datu:true,village:pack("datu-"+row+"-village",villageGroups(vb)),combat:{...pack("datu-"+row+"-combat",cg),contacts:contacts(cg,"blade"),poseContacts:poseContacts(cg,"blade")}};
  });
  for(const [name,ids]of [["citizens-a",["farm","healer","train","requests"]],["citizens-b",["arena","river-weaver","garden-tender"]]]){
   const source=board(name,5,ids.length);ids.forEach((id,row)=>{const scale=scaleFor(source,row,2),bases=views.map((_,v)=>extract(source,row,v,scale));metadata.characters[id]={village:pack(id+"-village",villageGroups(bases))};});

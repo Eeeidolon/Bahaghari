@@ -4,6 +4,7 @@ const root=path.resolve(__dirname,".."),dir=path.join(root,"art/sprites/unified"
 const {decode}=require(path.join(root,"art/sprites/mandirigmas/build-village.cjs"));
 const context={console,Image:class{naturalWidth=1536;naturalHeight=4096;}};vm.createContext(context);
 for(const file of ["atlas","blade-sprites","shield-sprites","spear-sprites","skirmisher-sprites","datu-sprites"])vm.runInContext(fs.readFileSync(path.join(root,"art/sprites/mandirigmas",file+".js"),"utf8"),context);
+vm.runInContext(fs.readFileSync(path.join(root,"weapon-ranges.js"),"utf8"),context);
 for(const file of ["frames","library"])vm.runInContext(fs.readFileSync(path.join(dir,file+".js"),"utf8"),context);
 vm.runInContext(fs.readFileSync(path.join(root,"pixel-art.js"),"utf8"),context);
 const library=context.BahaghariUnifiedSprites,metadata=context.BahaghariUnifiedFrames.characters;

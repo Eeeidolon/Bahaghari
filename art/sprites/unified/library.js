@@ -44,8 +44,15 @@
   definitions.downed={sequence:[[0,500],[1,500],[2,500],[3,500]],loop:true};
   definitions.skill=definitions[{shield:"shield-hold",spear:"keep-at-bay",skirmisher:"slip-strike",blade:"skill"}[character.type]]??definitions.finisher;
   for(const[alias,original]of Object.entries({attack:"planted-lunge",block:"braced-block",dodge:"backstep",driveBack:"backstep","battle-backward":"battle-walk","shield-low-brace":"shield-brace","spear-low-parry":"spear-parry","crossed-low-guard":"crossed-guard"}))definitions[alias]??=definitions[original]??{sequence:[[0,80],[1,150],[2,110],[0,180]],impactFrame:2};
+  if(character.type==='spear')definitions['spear-close-jab']??=definitions['spear-jab'];
+  if(character.type==='skirmisher')definitions['knife-lunge']??=definitions['low-slash'];
   for(const[move,definition]of Object.entries(definitions))for(const direction of source.views){
-   const action=category(move),paintings=c.frames[action+"-"+direction];
+   const action=category(move),profile=!character.datu?root.BahaghariWeaponRanges?.forClip(character.type,move):null;
+   let paintings=c.frames[action+"-"+direction];
+   if(profile){const source=c.frames[profile.family+'-'+direction];
+    const stages=profile.family==='block'?[0,0,0,1,2,0]:profile.stage===2?[0,1,1,2,1,0]:profile.stage===4?[0,1,2,4,5,0]:[0,1,2,3,4,5];
+    paintings=stages.map(stage=>source[stage]);
+   }
    if(!paintings)throw Error("Missing unified action "+id+" "+action+" "+direction);
    const impact=definition.impactFrame??0;
    let frames=definition.loop&&/battle-(walk|backward)/.test(move)?(move==="battle-backward"?[...paintings].reverse():paintings).map(frame=>({...frame,durationMs:120}))
@@ -61,7 +68,7 @@
    // Contact coordinates share the packed art's original 160px registration.
    const heading={south:[0,.73],southeast:[.71,.54],east:[1,0],northeast:[.71,-.54],north:[0,-.73]}[direction];
    const reach={shield:24,spear:35,blade:29,skirmisher:24}[character.type];
-   const contact=c.contacts?.[direction]??[heading[0]*reach,-25+heading[1]*reach*.65];
+   const contact=(profile?c.poseContacts?.[direction]?.[profile.family]?.[profile.stage]:null)??c.contacts?.[direction]??[heading[0]*reach,-25+heading[1]*reach*.65];
    const guard=action==="block"||character.type==="shield"&&action==="skill"?{high:[heading[0]*18,-34+heading[1]*8],center:[heading[0]*18,-25+heading[1]*8],low:[heading[0]*18,-17+heading[1]*8]}:undefined;
    let connected = !definition.loop && !["fall","death"].includes(action) ? actionFrames(definition,paintings,c.frames["idle-"+direction][0],action) : {};
    if(action==="fall"||action==="death"){

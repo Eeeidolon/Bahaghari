@@ -6,18 +6,19 @@
 <h1>Bout motion regression check</h1>
 <p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
 <pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
-<script src="game-model.js?v=34" defer></script>
+<script src="weapon-ranges.js?v=1" defer></script>
+<script src="game-model.js?v=35" defer></script>
 <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
 <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
-<script src="art/sprites/unified/frames.js?v=5" defer></script>
-<script src="art/sprites/unified/library.js?v=6" defer></script>
+<script src="art/sprites/unified/frames.js?v=6" defer></script>
+<script src="art/sprites/unified/library.js?v=7" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
 <script src="pixel-art.js?v=83" defer></script>
-<script src="game.js?v=106" defer></script>
+<script src="game.js?v=107" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -39,9 +40,20 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const event of report.events){if(event.effect==="block"){if(JSON.stringify(event.hp)!==JSON.stringify(previousHp))throw Error("Blocked attack reduced HP");blocks++;}previousHp=event.hp.slice();}
   const preview=BahaghariArenaPreview(fighters,report,{sideProfile:true});
   const bounds=fighters.map(()=>({min:Infinity,max:-Infinity})),facings=new Set(),classes=new Set(),actions=new Set();
-  let samples=0,blends=0;const pushes=new Set;
+  let samples=0,blends=0;const pushes=new Set,ranged=new Set;
   for(let time=0;time<=preview.duration;time+=32){
    const view=preview.draw(time);
+   const exchange=view.exchange;
+   if(exchange?.weaponProfile&&!ranged.has(exchange)){
+    ranged.add(exchange);const {launch,receive}=exchange.approach,p=M.weaponRanges.profiles[exchange.weaponProfile];
+    if(exchange.attackClip!==p.clip)throw Error('Attack profile/pose mismatch');
+    if(p.lunge){if(!launch.preparation||Math.abs(Math.hypot(launch.x-launch.preparation.x,launch.y-launch.preparation.y)-p.lunge)>.01)throw Error('Lunge has no physical forward step');}
+    if(exchange.missedLunge&&launch.recovery<report.units[exchange.actor].recovery+exchange.exposedFor)throw Error('Missed lunge lost visible recovery');
+    const weapon=A.combatContact(fighters[exchange.actor],launch.facing,'weapon',exchange.attackClip);
+    const zone=weapon.y<-34?'high':weapon.y>-17?'low':'center';
+    const receiver=A.combatContact(fighters[exchange.target],receive.facing,exchange.effect==='block'?'guard':'body',exchange.guardClip,zone);
+    if(exchange.effect!=='dodge'&&Math.hypot(launch.x+weapon.x*.64-receive.x-receiver.x*.64,launch.y+weapon.y*.64-receive.y-receiver.y*.64)>.01)throw Error('Weapon does not meet receiver at impact');
+   }
    const pushed=view.exchange?.approach?.receive?.pushback;
    if(pushed){const anchor=view.exchange.approach.receive,x=anchor.x+pushed.x,y=anchor.y+pushed.y;if(x<44||x>340||y<82||y>197)throw Error('Pushback leaves the arena');pushes.add(view.exchange);}
    view.figures.forEach((figure,i)=>{
@@ -95,7 +107,7 @@ addEventListener("DOMContentLoaded",async()=>{
   for(const fraction of[0,.25,.5,.75,1]){const view=largePreview.draw(largePreview.duration*fraction);if(view.figures.length!==20||view.figures.some(f=>!Number.isFinite(f.x)||!Number.isFinite(f.y)))throw Error('10v10 class choreography failed');}
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,weaponContacts:ranged.size,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

@@ -62,3 +62,11 @@ Personal speed, stance, fatigue and injury affect timing; level-based speed grow
 Fighter profiles and lineup guides show traits and speed stats. Quick Battle’s Battle Options includes a class guide. Combat cues can show passive activations, and campaign debriefs count them separately from special skills. Existing saves and past reports remain readable.
 
 Run `node scripts/check-class-traits.cjs` for seeded class matchups, team bouts through 10v10, passive conditions, speed caps, skill limits and summary totals. The browser regression at `/scripts/bout-motion-check.html?mode=4v4` verifies actual movement profiles, all four passive activations, bounded pushbacks, large-team rendering and existing fallen/spectator behavior.
+
+## Weapon spacing
+
+Each ordinary attack has its own pose and contact point: shield bashes require touching distance, blade cuts have medium reach, knives need a close approach, and full spear thrusts reach furthest. A spear makes space before another full thrust; if nearby bodies or arena edges prevent it, a compact jab deals 65% of ordinary damage. Spear combo jabs use 85%.
+
+Blade and knife lunges take a visible forward step. When dodged, blade lunges add 400–480ms of recovery and knife lunges add 360ms, leaving time for a counter. Existing class speeds, passives and special-skill triggers remain in effect. Blocks prevent all damage. The class guide explains reach without displaying internal arena coordinates.
+
+Run `node scripts/check-weapon-ranges.cjs` for spacing, crowded-jab, reach and missed-lunge recovery checks. The browser motion regression also checks selected attack poses, physical lunge steps, contact geometry and visible recovery.
