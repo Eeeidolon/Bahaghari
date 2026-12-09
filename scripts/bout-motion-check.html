@@ -6,7 +6,7 @@
 <h1>Bout motion regression check</h1>
 <p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
 <pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
-<script src="game-model.js?v=33" defer></script>
+<script src="game-model.js?v=34" defer></script>
 <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
 <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
 <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
@@ -17,7 +17,7 @@
 <script src="art/sprites/unified/library.js?v=6" defer></script>
 <script src="art/sprites/unified/transitions.js?v=1" defer></script>
 <script src="pixel-art.js?v=83" defer></script>
-<script src="game.js?v=105" defer></script>
+<script src="game.js?v=106" defer></script>
 <script>
 addEventListener("DOMContentLoaded",async()=>{
  const result=document.querySelector("#result");
@@ -30,13 +30,20 @@ addEventListener("DOMContentLoaded",async()=>{
   await new Promise(requestAnimationFrame);
   let seed=12345;const rng=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   const report=M.simulate(fighters.slice(0,4),fighters.slice(4),Array(4).fill("balanced"),rng,{teamSupport:true});
+  const passiveCounts={steadyGuard:0,keepDistance:0,relentlessPressure:0,exploitOpening:0};
+  for(const event of report.events)for(const proc of event.traits??[])passiveCounts[proc.id]++;
+  if(Object.values(passiveCounts).some(n=>!n))throw Error('A class passive never activated');
+  const movementProfiles=Object.fromEntries(types.map((type,i)=>[type,{movement:report.units[i].movement,windup:report.units[i].windup,recovery:report.units[i].recovery}]));
+  if(!(movementProfiles.skirmisher.movement>movementProfiles.blade.movement&&movementProfiles.blade.movement>movementProfiles.shield.movement&&movementProfiles.spear.recovery>movementProfiles.blade.recovery))throw Error('Class speeds collapsed to a shared value');
   let previousHp=report.units.map(unit=>unit.maxHp),blocks=0;
   for(const event of report.events){if(event.effect==="block"){if(JSON.stringify(event.hp)!==JSON.stringify(previousHp))throw Error("Blocked attack reduced HP");blocks++;}previousHp=event.hp.slice();}
   const preview=BahaghariArenaPreview(fighters,report,{sideProfile:true});
   const bounds=fighters.map(()=>({min:Infinity,max:-Infinity})),facings=new Set(),classes=new Set(),actions=new Set();
-  let samples=0,blends=0;
+  let samples=0,blends=0;const pushes=new Set;
   for(let time=0;time<=preview.duration;time+=32){
    const view=preview.draw(time);
+   const pushed=view.exchange?.approach?.receive?.pushback;
+   if(pushed){const anchor=view.exchange.approach.receive,x=anchor.x+pushed.x,y=anchor.y+pushed.y;if(x<44||x>340||y<82||y>197)throw Error('Pushback leaves the arena');pushes.add(view.exchange);}
    view.figures.forEach((figure,i)=>{
     if(!["east","west"].includes(figure.direction))throw Error("Non-side facing: "+figure.direction);
     facings.add(figure.direction);classes.add(fighters[i].type);samples++;
@@ -48,6 +55,7 @@ addEventListener("DOMContentLoaded",async()=>{
   const verticalTravel=Math.max(...bounds.map(b=>b.max-b.min));
   if(verticalTravel<15)throw Error("Arena movement restricted to a lane");
   if(!blends)throw Error("No live state transitions observed");
+  if(!pushes.size)throw Error('Spear pushbacks were not choreographed');
   if(classes.size!==4||facings.size!==2)throw Error("Missing class/facing coverage");
   const final=preview.draw(preview.duration);
   if(final.spectators.length!==2||new Set(final.spectators.map(s=>s.role)).size!==2)throw Error("Both Datus must watch the bout");
@@ -81,9 +89,13 @@ addEventListener("DOMContentLoaded",async()=>{
   }
   const datuPreview=BahaghariArenaPreview(fighters, {...report,datuBout:true},{sideProfile:true});
   if(datuPreview.draw(0).spectators.length)throw Error("Fighting Datus duplicated as spectators");
+  const largeFighters=Array.from({length:20},(_,i)=>({...fighters[(i<10?0:4)+i%4],id:i+1,name:'Large team '+i}));
+  const largeReport=M.simulate(largeFighters.slice(0,10),largeFighters.slice(10),Array(10).fill('balanced'),rng,{teamSupport:true});
+  const largePreview=BahaghariArenaPreview(largeFighters,largeReport,{sideProfile:true});
+  for(const fraction of[0,.25,.5,.75,1]){const view=largePreview.draw(largePreview.duration*fraction);if(view.figures.length!==20||view.figures.some(f=>!Number.isFinite(f.x)||!Number.isFinite(f.y)))throw Error('10v10 class choreography failed');}
   preview.reset();
   if(preview.draw(0).figures.some(figure=>figure.transitionFrom))throw Error("Replay retained old transitions");
-  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
+  result.textContent="PASS\n"+JSON.stringify({classes:[...classes],facings:[...facings],samples,blends,blocks,passiveCounts,movementProfiles,pushbacks:pushes.size,largeTeamFighters:20,fallenCases,collapseSamples,collapseDurationMs:900,verticalTravel:Math.round(verticalTravel),actions:[...actions],durationMs:Math.round(preview.duration)},null,2);
   document.title="PASS — bout motion regression check";
  }catch(error){result.textContent="FAIL\n"+error.stack;document.title="FAIL — bout motion regression check";}
 });

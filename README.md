@@ -24,7 +24,7 @@ To test locally, serve this folder with a static web server and open `index.html
 - The village has a farm, Healing House, Training Yard, Gathering Place, and Arena Gate. The roster trains, heals, goes on community requests, and can grow through recruits.
 - Twenty-day rivalries have bouts on days 3, 6, 9, and 12. A saved random day from 15–20 hosts a 5v5 showdown with four Mandirigmas and one Datu per side. Other days allow training, recovery, requests, and recruitment.
 - Choose an outfit color when creating a campaign. The rival receives a different color. Visitors walk to the Gathering Place, remain for three days, and adopt your color when recruited.
-- The four classes are Shield Fighter, Spearfighter, Blade Fighter, and Skirmisher. Each has two appearances, an automatic signature skill, and eight-direction combat sprites.
+- The four classes are Shield Fighter, Spearfighter, Blade Fighter, and Skirmisher. Each has two appearances, a repeatable passive and an automatic once-per-bout signature skill. Village movement uses eight directions; bouts face left/right while moving freely.
 - Fighters step into weapon-specific range before a strike. The visible weapon tip, guard or hit point, and recoil share the same impact timing. Dodges clear the strike, and the bout ends on the final knockout or a decision.
 
 ## Project map
@@ -45,3 +45,20 @@ node art/sprites/mandirigmas/build-sheets.cjs
 ```
 
 Commit the generated sheets and both atlas files with sprite changes. Update the asset version query strings when publishing changed scripts or sprite images so browsers load the new files.
+
+## Class passives and combat speeds
+
+Passives react to combat behavior rather than the opposing class. They apply to all current appearances and future opponents with compatible actions. Existing special skills remain separate and once per bout.
+
+| Class | Passive | Base windup | Movement | Recovery |
+| --- | --- | --- | --- | --- |
+| Shield | Steady Guard ends an enemy combo when a combo strike is blocked; guarding slows movement. | 650ms | 0.78× | 1050ms |
+| Spear | Keep Your Distance pushes back a clean approach hit when there is space; a dodge against its thrust leaves longer recovery. | 720ms | 1.00× | 1380ms |
+| Blade | Relentless Pressure reduces the same target’s block chance by 4 points per consecutive blocked strike, capped at 12; resets on hit, dodge, target switch or 3.6s disengagement. Clean hits maintain forward pressure. | 500ms | 1.00× | 1050ms |
+| Skirmisher | Exploit Opening grants 1.1s of faster closing movement and earlier readiness after a dodge; taking a clean hit ends it. | 350ms | 1.20× | 800ms |
+
+Personal speed, stance, fatigue and injury affect timing; level-based speed growth is capped. The model retains class attack cadence while separating recovery/readiness, and the renderer maps windup/recovery around the same exact impact instant. Fighters enter weapon range before windup. Pushback respects arena edges and nearby bodies. Successful blocks always prevent all damage, including Guard Break.
+
+Fighter profiles and lineup guides show traits and speed stats. Quick Battle’s Battle Options includes a class guide. Combat cues can show passive activations, and campaign debriefs count them separately from special skills. Existing saves and past reports remain readable.
+
+Run `node scripts/check-class-traits.cjs` for seeded class matchups, team bouts through 10v10, passive conditions, speed caps, skill limits and summary totals. The browser regression at `/scripts/bout-motion-check.html?mode=4v4` verifies actual movement profiles, all four passive activations, bounded pushbacks, large-team rendering and existing fallen/spectator behavior.

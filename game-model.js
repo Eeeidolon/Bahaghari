@@ -69,10 +69,16 @@
   const MAX_TEAM_SIZE = 10;
   const OPPONENT_BALANCE = 2;
   const classes = {
-    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 2430, reach: 30, pressure: .04 },
-    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 2510, reach: 46, pressure: .02 },
-    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 2220, reach: 28, pressure: .09 },
-    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1950, reach: 26, pressure: .16 }
+    shield: { name: "Shield Fighter", hp: 50, attack: 9, guard: .32, dodge: .09, interval: 2430, reach: 30, pressure: .04, movement: .78, windup: 650, recovery: 1050 },
+    spear: { name: "Spearfighter", hp: 45, attack: 10, guard: .18, dodge: .16, interval: 2510, reach: 46, pressure: .02, movement: 1, windup: 720, recovery: 1380 },
+    blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 2220, reach: 28, pressure: .09, movement: 1, windup: 500, recovery: 1050 },
+    skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1950, reach: 26, pressure: .16, movement: 1.2, windup: 350, recovery: 800 }
+  };
+  const classTraits = {
+    shield: { id: 'steadyGuard', name: 'Steady Guard', description: 'Blocking a combo strike ends that combo and forces recovery. Movement slows while guarding.' },
+    spear: { id: 'keepDistance', name: 'Keep Your Distance', description: 'A clean hit against an approach pushes the opponent back when there is room. Misses leave a longer recovery.' },
+    blade: { id: 'relentlessPressure', name: 'Relentless Pressure', description: 'Consecutive blocked strikes reduce the same opponent’s block chance by 4 percentage points each, up to 12. Resets on a hit, dodge, target switch or disengagement. Blocks still prevent all damage.' },
+    skirmisher: { id: 'exploitOpening', name: 'Exploit Opening', description: 'A successful dodge briefly increases closing speed and readies the next attack sooner. Getting hit ends the opening.' }
   };
   const skills = {
     rally: { name: "Rally Command", description: "Once per bout, grants the Datu and two nearby allies +15 percentage points of block chance for 6 seconds." },
@@ -317,6 +323,9 @@
       guard: Math.max(.05, (base.guard + stance.defense) * injury),
       interval: Math.round(Math.max(1250, base.interval * stance.tempo /
         ((fighter.speed ?? 1) * fatigue * injury * (1 + Math.min(rank, 12) * .025)))),
+      windup: Math.round(Math.max(220,base.windup*stance.tempo/((fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.015)))),
+      recovery: Math.round(Math.max(520,base.recovery*stance.tempo/((fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.015)))),
+      movement: Math.max(.45,Math.min(1.55,base.movement*(fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.01))),
       reach: base.reach, pressure: base.pressure + stance.pressure + fighter.personality * .025
     };
   }
@@ -324,7 +333,8 @@
   function fighterStatText(fighter, stance = "balanced") {
     const unit = stats(fighter, stances[stance]);
     return "HP " + unit.maxHp + " · Attack " + Number(unit.attack.toFixed(1)) +
-      " · Speed " + Number((60000 / unit.interval).toFixed(1)) + "/min" +
+      " · Attacks " + Number((60000 / unit.interval).toFixed(1)) + "/min" +
+      " · Move " + unit.movement.toFixed(2) + "× · Recovery " + (unit.recovery/1000).toFixed(2) + "s" +
       " · Block " + Math.round(unit.guard * 100) + "% · Dodge " + Math.round(unit.dodge * 100) + "%";
   }
 
@@ -347,13 +357,17 @@
     const exchangeWindow = size === 1 ? 380 : 620;
     const followups = [];
     const combinations = fighters.map(() => null);
-    const nextAttack = units.map(unit => Math.round(600 + rng() * 970 + (46 - unit.reach) * 10));
+    const pressure = fighters.map(() => null),openingUntil=fighters.map(()=>0),zoneUntil=fighters.map(()=>0);
+    const trait=(index,type)=>!fighters[index].isDatu&&fighters[index].type===type;
+    const nextAttack = units.map(unit => Math.round(600 + rng() * 970 + (46 - unit.reach) * 10/unit.movement));
     let at = 0;
     const ready = (index, type) => !fighters[index].isDatu && fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
     const enemiesOf = index => fighters.map((_, other) => other).filter(other => side(other) !== side(index) && hp[other] > 0);
-    const record = (actor, target, effect, text, detail) =>
-      events.push({ at, actor, target, effect, text, hp: hp.slice(), ...detail });
+    const record = (actor, target, effect, text, detail) => {
+      const notes=(detail?.traits??[]).map(proc=>({steadyGuard:'Steady Guard ends the combo.',exploitOpening:'Exploit Opening quickens the next approach.',keepDistance:'Keep Your Distance pushes the approach back.',relentlessPressure:'Relentless Pressure lowers block chance by '+Math.round((proc.penalty??0)*100)+' points.'}[proc.id]));
+      events.push({ at, actor, target, effect, text:text+(notes.length?' '+notes.join(' '):''), hp: hp.slice(), ...detail });
+    };
 
     function threatenedAlly(actor, enemy) {
       if (!teamSupport || size < 2) return null;
@@ -393,6 +407,9 @@
     }
 
     function strike(actor, target, attackSkill = null, comboStep = 1) {
+      const approaching=at-lastContact[actor][target]>=1050&&units[target].reach<=units[actor].reach;
+      if(pressure[actor]&&(pressure[actor].target!==target||pressure[actor].until<at))pressure[actor]=null;
+      const guardPenalty=trait(actor,'blade')?(pressure[actor]?.stacks??0)*.04:0;
       lastContact[actor][target] = lastContact[target][actor] = at;
       engagedUntil[actor] = Math.max(engagedUntil[actor], at + exchangeWindow);
       engagedUntil[target] = Math.max(engagedUntil[target], at + exchangeWindow);
@@ -403,31 +420,68 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
-        ...(attackSkill ? { attackSkill } : comboStep > 1 ? { comboStep } : {}),
+        traits:[],guardPenalty,
+        ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})
       };
+      function blockedTraits(){
+        if(trait(actor,'blade')){
+          const stacks=Math.min(3,(pressure[actor]?.stacks??0)+1);
+          pressure[actor]={target,stacks,until:at+3600};
+          detail.traits.push({id:'relentlessPressure',owner:actor,target,stacks,penalty:stacks*.04});
+        }
+        if(trait(target,'shield')&&comboStep>1){
+          combinations[actor]=null;nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery);
+          detail.comboStopped=true;
+          detail.traits.push({id:'steadyGuard',owner:target,target:actor});
+        }
+      }
       if (ready(target, "shield") && belowHalf(target)) {
         usedSkill[target] = true;
         attacksBlocked[actor]++;
+        blockedTraits();
         record(actor, target, "block", prefix + b + " uses Hold the Line and takes no damage.",
           { ...detail, defenseSkill: "shield" });
-        return { effect: "block", defenseSkill: "shield" };
+        return { effect: "block", defenseSkill: "shield", comboStopped:detail.comboStopped };
       }
       // A counter follows the verified opening from the dodge, so it needs no second evasion roll.
       const roll = attackSkill === "skirmisher" ? 1 : rng();
       if (roll < units[target].dodge) {
+        pressure[actor]=null;
+        if(trait(actor,'spear'))nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery*1.2);
+        if(trait(target,'skirmisher')){
+          openingUntil[target]=at+1100;
+          nextAttack[target]=Math.min(nextAttack[target],at+Math.max(260,(nextAttack[target]-at)*.72));
+          detail.traits.push({id:'exploitOpening',owner:target,target:actor,duration:1100,movement:1.2});
+        }
         record(actor, target, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
         return { effect: "dodge" };
       }
       const rallyGuard = at < rallyUntil[target] ? .15 : 0;
-      const blocked = roll < units[target].dodge + units[target].guard + rallyGuard;
-      if (blocked && rallyGuard && roll >= units[target].dodge + units[target].guard) detail.rallyBlock = true;
+      const blocked = roll < units[target].dodge + Math.max(.03,units[target].guard-guardPenalty) + rallyGuard;
+      if (blocked && rallyGuard && roll >= units[target].dodge + Math.max(.03,units[target].guard-guardPenalty)) detail.rallyBlock = true;
       if (blocked) attacksBlocked[actor]++;
+      if(blocked)blockedTraits();else pressure[actor]=null;
       const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : attackSkill === "breakingArc" ? .60 : .54) : comboStep > 1 ? .32 : .43;
       const rolledDamage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force));
       const damage = blocked ? 0 : rolledDamage;
       const remaining = hp[target] - damage;
       hp[target] = Math.max(0, remaining);
+      if(!blocked){
+        openingUntil[target]=0;
+        if(trait(actor,'blade'))nextAttack[actor]=Math.max(at+units[actor].recovery,nextAttack[actor]-110);
+        if(trait(actor,'spear')&&approaching&&zoneUntil[actor]<=at&&hp[target]>0){
+          const positions=teamArenaPositions(at,size),a=positions[actor],b=positions[target],distance=Math.hypot(b.x-a.x,b.y-a.y)||1;
+          const dx=(b.x-a.x)/distance,dy=(b.y-a.y)/distance;
+          let room=Math.min(dx>0?(340-b.x)/dx:dx<0?(44-b.x)/dx:Infinity,dy>0?(197-b.y)/dy:dy<0?(82-b.y)/dy:Infinity);
+          for(let i=0;i<positions.length;i++)if(i!==actor&&i!==target&&hp[i]>0){const x=positions[i].x-b.x,y=positions[i].y-b.y,along=x*dx+y*dy;if(along>0&&Math.abs(x*dy-y*dx)<12)room=Math.min(room,along-12);}
+          if(room>=8){
+            const push=Math.min(14,room);zoneUntil[actor]=at+2200;
+            detail.pushback={distance:push,duration:280};
+            detail.traits.push({id:'keepDistance',owner:actor,target,distance:push});
+          }
+        }
+      }
       const effect = blocked ? "block" : "hit";
       record(actor, target, effect, prefix + (blocked ? b + " blocks and takes no damage."
         : a + " hits " + b + " for " + damage + "."), detail);
@@ -435,6 +489,7 @@
         combinations[target] = null;
         nextAttack[target] = at + Math.round(units[target].interval * (.55 + rng() * .26));
       }
+      if(detail.pushback)nextAttack[target]=Math.max(nextAttack[target],at+units[target].recovery)+220;
       if (remaining > 0) return { effect };
       if (!fighters[target].isDatu && rng() < (remaining <= -5 ? .14 : .035)) {
         record(actor, target, "fatal", b + " dies from the finishing blow.");
@@ -460,7 +515,10 @@
     }
 
     function recover(actor) {
-      nextAttack[actor] = at + Math.round(units[actor].interval * (.76 + rng() * .53));
+      const unit=units[actor];
+      const readiness=Math.max(150,unit.interval-unit.recovery);
+      const opening=openingUntil[actor]>at ? .85 : 1;
+      nextAttack[actor] = at + Math.round(unit.recovery+readiness*(.55+rng()*.85)*opening);
     }
 
     function considerCombo(actor, target, step, outcome) {
@@ -547,7 +605,7 @@
       const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : null);
       const swing = strike(actor, target, skill, comboStep);
       if (!enemiesOf(actor).length) return result(actor, swing.knockout);
-      if (!followup && !skill && !swing.defenseSkill) considerCombo(actor, target, comboStep, swing.effect);
+      if (!followup && !skill && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
         queueCounter(target, actor);
       }
@@ -730,12 +788,13 @@
       const maxHp = report.units[index].maxHp;
       return {
         name: fighter.name, type: fighter.type, maxHp, hp: maxHp, damage: 0, taken: 0,
-        dodges: 0, blocks: 0, knockouts: 0, skills: [], outcome: "standing",
+        dodges: 0, blocks: 0, knockouts: 0, skills: [], traits:[], outcome: "standing",
         injury: index < teamSize ? fighter.injury?.type ?? null : null
       };
     });
     const knockouts = [];
     for (const event of report.events) {
+      for(const proc of event.traits??[])fighters[proc.owner]?.traits.push(proc.id);
       const actor = fighters[event.actor];
       const targetIndex = event.target ?? 1 - event.actor;
       const target = fighters[targetIndex];
@@ -884,7 +943,7 @@
     return true;
   }
 
-  const api = { WEEK, MAX_TEAM_SIZE, teamColors, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
+  const api = { WEEK, MAX_TEAM_SIZE, teamColors, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };

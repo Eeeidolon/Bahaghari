@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Repeatable class traits and separate combat speeds
+
+- Added behavior-based class passives for every faction/look: Shield's Steady Guard ends blocked combos; Spear's Keep Your Distance pushes back clean approach hits with room behind the opponent; Blade's Relentless Pressure stacks a capped block-chance reduction on consecutive blocked strikes; Skirmisher's Exploit Opening improves closing speed and attack readiness after a dodge. Traits are independent of the opposing class and existing once-per-bout specials.
+- Separated attack windup, movement and recovery by class. Shield fighters move slowly and remain planted while guarding; spears have deliberate thrusts and longer recovery after dodged attacks; blades step into clean-hit pressure; skirmishers close and recover quickly. Personal speed, injury, fatigue and capped level growth apply. Windup/recovery animation timing is mapped around the exact weapon-contact instant, and approaches account for individual movement speed and recovery.
+- Added bounded, crowd-aware pushback choreography, passive combat cues respecting the Combat cues toggle, trait/speed descriptions in profiles and lineup guides, a Quick Battle class guide, and separate passive activation counts in campaign summaries. Preserved existing saves, special triggers and one-use limits, zero-damage blocks, falls/breathing, equal body heights and Datu spectator positions.
+- Validation: 2,608 seeded class/team bouts covering all passives against multiple classes, both HP bands for dodge openings, speed/pressure caps, 2v2/4v4/10v10, skill limits, HP validity and summary totals. Existing 512-bout damage/mercy rules and pose-transition tests passed. Browser regression passed 14,520 fighter samples, all four passive activations, class speed profiles, seven legal pushbacks, 10v10 rendering, 24 fallen-outcome cases, 72 collapse samples and Datu checks. A playable 4v4 bout completed; inspected all four class guides; browser logs were clear. Updated model/game/duel cache versions.
+
 ## 2026-12-09 — Uniform character stature and corrected Datu sides
 
 - Standardized the anatomical standing height of all current Mandirigmas, factions, looks, neutral recruits, Datus and villagers. Measured visible head/sole landmarks instead of entire sprite bounds so hair, weapons and ornaments do not alter body size; removed the spear class's special enlargement. Natural posture changes and existing artwork remain intact.
