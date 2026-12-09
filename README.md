@@ -4,6 +4,8 @@ Dangal ng Nayon (originally Bahaghari) is a browser strategy game about a Datu l
 
 See [CHANGELOG.md](CHANGELOG.md) for the changes and validation recorded with each GitHub push.
 
+See [ROADMAP.md](ROADMAP.md) for the agreed priorities. Fixing fighting behavior comes first; other additions wait until the player is satisfied with combat.
+
 [Play on GitHub Pages](https://eeeidolon.github.io/Bahaghari/)
 
 ## Continue on another device

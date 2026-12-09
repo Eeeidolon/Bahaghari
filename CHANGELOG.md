@@ -2,6 +2,15 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Agreed development roadmap (documentation only)
+
+- Added ROADMAP.md with fighting engagement and unnecessary shuffling as the first priority. Further features wait until the player is satisfied with combat; the roadmap is not blanket implementation approval.
+- Recorded class roles, balanced Datu leadership, campaign improvements, lively village routines and character interactions, five future classes, and limited ammunition with safe retrieval.
+- Recorded distinct faction designs with two looks per class, including future classes; situational pushes starting with the Shield Fighter; and planted evasion with explicitly approved class exceptions.
+- Added a coordinated sprite production checklist and animation quality plan covering identities, transitions, foot anchors, frame timing, contact synchronization, and review before applying artwork.
+- Linked the roadmap from README.md and added future-session guidance in AGENTS.md.
+- Validation: reviewed priority order and planning-only scope; git diff --check passed. No gameplay, balancing, executable code, or artwork changes; runtime tests were not required for documentation.
+
 ## 2026-12-09 — Body avoidance and closer-threat targeting in group bouts
 
 - Added arena navigation with detour routes around bodies, route-length approach timing, collision separation, swept head-on crossing checks, boundary yielding and fixed fallen obstacles. Contact pairs retain their weapon offset while other fighters clear the lane. Group contact slots can reposition around a blocker without collapsing weapon spacing; recovery and lane-clearing movement are scheduled before impact.
