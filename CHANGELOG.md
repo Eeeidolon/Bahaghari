@@ -2,6 +2,13 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Live browser recruitment and campaign persistence
+
+- Recruited Amihan through the live Gathering Place, confirmed the same name, class and personality, and resumed the saved campaign after reload.
+- Played Amihan’s day-3 campaign bout through its 44-second result and verified the saved day-4 progression and 72-gold balance after reloading.
+- Advanced into rivalry two to exercise the paid-hire path. Recruited Liway Sinta for 24 gold, confirmed the balance changed from 136 to 112 once, reopened recruitment to check that the offer was gone, and reloaded to verify the same level-2 Merciful Blade Fighter and payment history.
+- The exercised browser flows reported no warnings or errors. No reproducible defect was found, so this update records validation.
+
 ## 2026-12-09 — Campaign, recruitment, and combat verification
 
 - Verified the latest campaign can resume through the live main menu and enter the Gathering Place.
