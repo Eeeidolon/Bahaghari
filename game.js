@@ -1322,7 +1322,8 @@
         ? (actor.walkTime ?? 0) + strideTime(marching ? dt * .035 : distance, .65, actor.direction ?? "south") : 0;
       const time = walking ? actor.walkTime : now + fighter.id * 120;
       visible.push({
-        x: actor.x, y: actor.y, fighter, walking, time: walking && A.combatSet(fighter) ? time * .5 : time,
+        x: actor.x, y: actor.y, fighter, walking,
+        time: walking ? time * (globalThis.BahaghariMandirigmaVillageSprites?.setFor(fighter) ? 1.5 : A.combatSet(fighter) ? .5 : 1) : time,
         step: walking ? Math.round(Math.sin(time / 80) * 2) : 0,
         direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
@@ -1473,7 +1474,8 @@
     function drawActor(character) {
       const proportions = character.datu && oliveDatu ? { artScale: .72, heightScale: .74 }
         : room ? {} : character.datu ? { artScale: .69, heightScale: .77 }
-        : { artScale: .66, heightScale: .74 };
+        : globalThis.BahaghariMandirigmaVillageSprites?.setFor(character.fighter)
+          ? { artScale: .66, heightScale: .66 } : { artScale: .66, heightScale: .74 };
       const spriteY = character.resting ? character.y - 4 : character.y;
       A.sprite(ctx, character.x, spriteY, character.fighter.look, {
         ...character, ...proportions, smoothArt: true, still: character.still || reducedMotion,

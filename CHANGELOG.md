@@ -2,6 +2,14 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Uniform village Mandirigma outfits and movement
+
+- Added dedicated village sprite sheets for all four classes, both looks, and all three factions (24 appearances), using the approved adult pixel-art style and lighter everyday outfits.
+- Added relaxed breathing idles, twelve-frame walks in eight directions, and matching resting and unarmed training frames. Shields ride on backs, spears are strapped with covered points, blades stay sheathed at the hip, and knives stay in belt sheaths.
+- Corrected the renderer that previously replaced village walking with armed combat animations. Village sheets keep their own faction palettes, pivots, and proportions, and use distance-based walking cadence. Existing saved fighter identities select their matching village look automatically. Visitors keep neutral travel cloth until recruited into the faction.
+- Included six source turnarounds, generation prompts, a deterministic sheet builder, and a save-independent sprite review page. Combat sheets and campaign rules are unchanged.
+- Validation: JavaScript syntax and diff checks; all 24 appearances, 384 directional clips, 3,072 frames, and 1,152 calls through the actual renderer checked for coverage, motion, clipping, pivots, and combat separation. In an isolated local browser campaign, recruited Lakambini, verified the same class and name, and reloaded to confirm the four-fighter roster and 40-gold balance. Inspected directional walking and rear-facing stowed gear, plus resting poses; browser logs contained no warnings or errors.
+
 ## 2026-12-09 — Live browser recruitment and campaign persistence
 
 - Recruited Amihan through the live Gathering Place, confirmed the same name, class and personality, and resumed the saved campaign after reload.

@@ -862,6 +862,8 @@
   }
 
   function spriteClip(fighter, name) {
+    const villagePose = root.BahaghariMandirigmaVillageSprites?.setFor(fighter)?.[name];
+    if (villagePose) return villagePose;
     const variant = combatSet(fighter);
     if (variant?.bank[name]) return variant.bank[name];
     const village = root.BahaghariVillageSprites?.clipFor(fighter, name);
@@ -944,6 +946,8 @@
 
   function preloadCombat(fighters) {
     for (const fighter of fighters) {
+      const village = root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
+      if (village) loadSheet(village["idle-south"].file);
       const variant = combatSet(fighter);
       if (variant) loadSheet(variant.file);
     }
@@ -954,7 +958,8 @@
   }
 
   function withSheet(clip, frame) {
-    return frame && { ...frame, file: clip.file, mirror: clip.mirror, size: clip.size };
+    return frame && { ...frame, file: clip.file, mirror: clip.mirror, size: clip.size,
+      pivotX: frame.pivotX ?? clip.pivotX, pivotY: frame.pivotY ?? clip.pivotY, village: clip.village };
   }
 
   function battleFrame(fighter, action, direction, age, reducedMotion) {
@@ -987,6 +992,15 @@
   const practiceMoves = { blade: "diagonal-cut", shield: "shield-bash", spear: "spear-jab", skirmisher: "quick-jab" };
 
   function campaignVillageFrame(fighter, options, direction) {
+    const village = root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
+    if (village) {
+      const name = options.resting ? "rest" : options.drill && !options.still ? "drill"
+        : (options.walking && !options.still ? "walk-" : "idle-") + direction;
+      const clip = village[name] ?? village["idle-south"];
+      // Wait for the casual sheet rather than flashing the armed combat pose.
+      loadSheet(clip.file);
+      return withSheet(clip, timedFrame(clip, options.time ?? 0, false, options.still));
+    }
     const variant = combatSet(fighter);
     if (!variant || !loadSheet(variant.file).naturalWidth) return null;
     if (options.resting) {
@@ -1019,6 +1033,35 @@
     return sheet;
   }
   function teamSheet(image, fighter) {
+    // Village sheets already carry each faction's approved everyday palette.
+    if (image.src.includes("/village-")) {
+      if (!fighter.look?.animationSet?.startsWith("visitor-") || !image.naturalWidth) return image;
+      const key = image.src + ":travel";
+      if (teamSheets.has(key)) return teamSheets.get(key);
+      const sheet = document.createElement("canvas");
+      sheet.width = image.naturalWidth; sheet.height = image.naturalHeight;
+      const context = sheet.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, sheet.width, sheet.height);
+      for (let y = 0; y < sheet.height; y++) for (let x = 0; x < sheet.width; x++) {
+        // Neutral travel cloth before recruitment; preserve skin, hair and gear.
+        if (y % 160 < 46 || y % 160 > 108) continue;
+        const i = (y * sheet.width + x) * 4;
+        if (!pixels.data[i + 3]) continue;
+        const r = pixels.data[i], g = pixels.data[i + 1], b = pixels.data[i + 2];
+        const high = Math.max(r, g, b), low = Math.min(r, g, b), delta = high - low;
+        if (delta < 10) continue;
+        const hue = (((high === r ? (g - b) / delta : high === g ? (b - r) / delta + 2 : (r - g) / delta + 4) + 6) % 6) * 60;
+        const cloth = image.src.includes("indigo-clay") ? hue > 190 && hue < 285
+          : image.src.includes("olive-rattan") ? hue > 45 && hue < 110 : hue < 20 || hue > 345;
+        if (!cloth) continue;
+        const light = r * .3 + g * .59 + b * .11;
+        pixels.data[i] = light * 1.08; pixels.data[i + 1] = light * .98; pixels.data[i + 2] = light * .79;
+      }
+      context.putImageData(pixels, 0, 0);
+      teamSheets.set(key, sheet);
+      return sheet;
+    }
     // The revised faction sheets carry their approved cloth, skin and metal palettes.
     if (["rust-sand", "indigo-clay", "visitor"].includes(combatSet(fighter)?.faction)) return mutedFactionSheet(image);
     const color = root.Bahaghari?.teamColors[fighter.teamColor];
@@ -1074,11 +1117,11 @@
       frame = withSheet(stance, stance?.frames[0]);
       image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     }
-    if (!frame || !image?.naturalWidth) return false;
+    if (!frame || !image?.naturalWidth) return Boolean(frame?.village);
     const scale = options.artScale ?? .65;
     const heightScale = options.heightScale ?? scale;
     ctx.save();
-    ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.file?.endsWith("-v2.png");
+    ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.village && !frame.file?.endsWith("-v2.png");
     if (options.smoothArt) ctx.imageSmoothingQuality = "high";
     ctx.translate(options.smoothArt ? x : Math.round(x), options.smoothArt ? y : Math.round(y));
     if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
@@ -1088,7 +1131,7 @@
     const density = atlas.pixelDensity ?? 1;
     const frameWidth = frame.width ?? width;
     ctx.drawImage(teamSheet(image, fighter), frame.x, frame.y, frame.width ?? frame.size ?? width, frame.size ?? height,
-      -(frame.pivotX ?? pivot.x) * scale / density, -pivot.y * heightScale / density,
+      -(frame.pivotX ?? pivot.x) * scale / density, -(frame.pivotY ?? pivot.y) * heightScale / density,
       frameWidth * scale / density, height * heightScale / density);
     ctx.restore();
     return true;
