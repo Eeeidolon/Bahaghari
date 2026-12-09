@@ -1323,7 +1323,7 @@
       const time = walking ? actor.walkTime : now + fighter.id * 120;
       visible.push({
         x: actor.x, y: actor.y, fighter, walking,
-        time: walking ? time * (globalThis.BahaghariMandirigmaVillageSprites?.setFor(fighter) ? 1.5 : A.combatSet(fighter) ? .5 : 1) : time,
+        time: walking ? time * (globalThis.BahaghariUnifiedSprites?.villageFor(fighter) || globalThis.BahaghariMandirigmaVillageSprites?.setFor(fighter) ? 1.5 : A.combatSet(fighter) ? .5 : 1) : time,
         step: walking ? Math.round(Math.sin(time / 80) * 2) : 0,
         direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
@@ -1351,7 +1351,7 @@
       x: room.guide.x + dx * progress, y: room.guide.y + dy * progress, service: true,
       artScale: room.guide.artScale,
       fighter: { look, sprite: villageArea }, direction, walking,
-      time: walking ? strideTime(Math.hypot(dx, dy) * travelTime / duration, .65, direction) : now + index * 57,
+      time: walking ? strideTime(Math.hypot(dx, dy) * travelTime / duration, .65, direction) * (globalThis.BahaghariUnifiedSprites ? 1.5 : 1) : now + index * 57,
       mirror: direction.endsWith("west"), step: walking ? Math.round(Math.sin(travelTime / 125)) : 0
     };
   }
@@ -1385,7 +1385,7 @@
       if (resident.route.length) advanceVillager(resident, dt);
       const distance = Math.hypot(resident.x - x, resident.y - y);
       resident.walking = distance > 0;
-      resident.time = resident.walking ? (resident.time ?? 0) + strideTime(distance, .66, resident.direction) * .55 : 0;
+      resident.time = resident.walking ? (resident.time ?? 0) + strideTime(distance, .66, resident.direction) * (globalThis.BahaghariUnifiedSprites ? 1.5 : .55) : 0;
     }
   }
 
@@ -1434,7 +1434,7 @@
     const travel = walkThroughVillageDoor(beforeY) ? 0 : Math.hypot(position.x - beforeX, position.y - beforeY);
     if (travel) position.direction = walkDirection(position.x - beforeX, position.y - beforeY);
     const oliveDatu = state?.datu === 0 && Boolean(globalThis.BahaghariVillageSprites);
-    const walkCadence = oliveDatu ? .38 : 1;
+    const walkCadence = globalThis.BahaghariUnifiedSprites ? 1.75 : oliveDatu ? .38 : 1;
     position.walkTime = travel ? position.walkTime + strideTime(travel, .76, position.direction) * walkCadence : 0;
     const room = A.rooms[villageArea];
     ctx.save();
@@ -1472,7 +1472,8 @@
     const exploring = state?.phase === "village" && !screen && !openCampaignPanel();
     if (!room && exploring) A.villageLabels(ctx, position, villageSignOpacities, dt, reducedMotion);
     function drawActor(character) {
-      const proportions = character.datu && oliveDatu ? { artScale: .72, heightScale: .74 }
+      const proportions = globalThis.BahaghariUnifiedSprites?.villageFor(character.fighter) ? { artScale: .68, heightScale: .68 }
+        : character.datu && oliveDatu ? { artScale: .72, heightScale: .74 }
         : room ? {} : character.datu ? { artScale: .69, heightScale: .77 }
         : globalThis.BahaghariMandirigmaVillageSprites?.setFor(character.fighter)
           ? { artScale: .66, heightScale: .66 } : { artScale: .66, heightScale: .74 };
@@ -1619,6 +1620,7 @@
 
   function planArena(fighters, { events: sourceEvents, units }, size, sideProfile = false, freeRoam = false,
     walkSpeed = arenaWalkSpeed) {
+    const directional = fighters.every(fighter => A.combatSet(fighter)?.eightDirections);
     const tracks = fighters.map(() => []);
     const scale = arenaFighterScale;
     const sidePatrol = sideProfile && !freeRoam;
@@ -1668,7 +1670,7 @@
       const from = origin(actor);
       const to = origin(target);
       const previousFacing = prior?.target === target ? prior.facing : undefined;
-      const attackFacing = sideProfile ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
+      const attackFacing = sideProfile && !directional ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
         : faceTarget(from, to, previousFacing);
       const defenseFacing = compass[(compass.indexOf(attackFacing) + 4) % compass.length];
       const weapon = A.combatContact(fighters[actor], attackFacing, "weapon", event.attackClip);
@@ -1883,7 +1885,7 @@
     const report = previewReport ?? state.report;
     if (!previewReport && report.datuFollowed && !report.datuBout) drawArenaDatu();
     const elapsed = playback.elapsed;
-    const sideProfile = playback.sideProfile;
+    const sideProfile = playback.sideProfile && !playback.fighters.every(fighter => A.combatSet(fighter)?.eightDirections);
     const teamSize = playback.teamSize;
     const artScale = arenaFighterScale;
     const tail = playback.resultAt == null ? 0 : (now - playback.resultAt) * (playback.rate ?? 1);
@@ -1913,7 +1915,7 @@
     function actionAt(index, action, clip, age, anchor, opponentAnchor, detail) {
       const fighter = playback.fighters[index];
       const pose = A.combatPose(fighter.type, action, detail.combo ? age * 1.25 : age, reducedMotion);
-      const frame = A.battleFrame(fighter, clip, sideProfile ? anchor.facing : "southeast", age, reducedMotion);
+      const frame = A.battleFrame(fighter, clip, A.combatSet(fighter)?.eightDirections ? anchor.facing : sideProfile ? anchor.facing : "southeast", age, reducedMotion);
       if (A.sheetReady(fighter) ? !frame : !pose) return null;
       return { pose, clip, age, anchor, opponentAnchor, target: anchor.target, ...detail };
     }

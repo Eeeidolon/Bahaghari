@@ -17,8 +17,10 @@
     sheets.set(file, image);
     return image;
   }
-  for (const file of spriteFiles) loadSheet(file);
-  for (const file of root.BahaghariVillageSprites?.files ?? []) loadSheet(file);
+  if (!root.BahaghariUnifiedSprites) {
+    for (const file of spriteFiles) loadSheet(file);
+    for (const file of root.BahaghariVillageSprites?.files ?? []) loadSheet(file);
+  }
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
     const file = { arena: "arena-ring", village: "village-terrain" }[name] ?? name;
@@ -844,6 +846,8 @@
   };
 
   function combatSet(fighter) {
+    const unified = root.BahaghariUnifiedSprites?.setFor(fighter);
+    if (unified) return unified;
     if (fighter?.isDatu) return root.BahaghariDatuSprites?.setFor(fighter);
     const olive = root.BahaghariOliveSprites?.setFor(fighter);
     if (olive) return olive;
@@ -857,11 +861,14 @@
   }
 
   function combatVariants(type) {
+    if (root.BahaghariUnifiedSprites) return root.BahaghariUnifiedSprites.variants[type];
     return [...(combatLibraries[type]?.variants ?? []), ...(root.BahaghariOliveSprites?.variants[type] ?? []),
       ...(root.BahaghariIndigoSprites?.variants[type] ?? []), ...(root.BahaghariRustSprites?.variants[type] ?? [])];
   }
 
   function spriteClip(fighter, name) {
+    const unified = root.BahaghariUnifiedSprites?.villageFor(fighter)?.[name];
+    if (unified) return unified;
     const villagePose = root.BahaghariMandirigmaVillageSprites?.setFor(fighter)?.[name];
     if (villagePose) return villagePose;
     const variant = combatSet(fighter);
@@ -946,7 +953,7 @@
 
   function preloadCombat(fighters) {
     for (const fighter of fighters) {
-      const village = root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
+      const village = root.BahaghariUnifiedSprites?.villageFor(fighter) ?? root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
       if (village) loadSheet(village["idle-south"].file);
       const variant = combatSet(fighter);
       if (variant) loadSheet(variant.file);
@@ -958,8 +965,8 @@
   }
 
   function withSheet(clip, frame) {
-    return frame && { ...frame, file: clip.file, mirror: clip.mirror, size: clip.size,
-      pivotX: frame.pivotX ?? clip.pivotX, pivotY: frame.pivotY ?? clip.pivotY, village: clip.village };
+    return frame && { ...frame, file: clip.file, mirror: clip.mirror, size: frame.size ?? clip.size,
+      pivotX: frame.pivotX ?? clip.pivotX, pivotY: frame.pivotY ?? clip.pivotY, village: clip.village, unified: clip.unified };
   }
 
   function battleFrame(fighter, action, direction, age, reducedMotion) {
@@ -971,7 +978,7 @@
   function combatContact(fighter, direction, kind, clip, zone = "center") {
     const mirrored = direction.endsWith("west");
     const source = direction.replace(/west$/, "east");
-    const move = source === "east" && combatSet(fighter)?.bank[clip + "-east"];
+    const move = combatSet(fighter)?.bank[clip + "-" + source];
     const contact = kind === "guard" ? move?.guard?.[zone] ?? move?.contact : move?.contact;
     if (contact) return { x: contact[0] * (mirrored ? -1 : 1), y: contact[1] };
     const profile = atlas.contact;
@@ -992,9 +999,9 @@
   const practiceMoves = { blade: "diagonal-cut", shield: "shield-bash", spear: "spear-jab", skirmisher: "quick-jab" };
 
   function campaignVillageFrame(fighter, options, direction) {
-    const village = root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
+    const village = root.BahaghariUnifiedSprites?.villageFor(fighter) ?? root.BahaghariMandirigmaVillageSprites?.setFor(fighter);
     if (village) {
-      const name = options.resting ? "rest" : options.drill && !options.still ? "drill"
+      const name = options.resting ? "rest" : options.working && !options.still ? "work" : options.drill && !options.still ? "drill"
         : (options.walking && !options.still ? "walk-" : "idle-") + direction;
       const clip = village[name] ?? village["idle-south"];
       // Wait for the casual sheet rather than flashing the armed combat pose.
@@ -1033,6 +1040,7 @@
     return sheet;
   }
   function teamSheet(image, fighter) {
+    if (image.src.includes("/unified/")) return image;
     // Village sheets already carry each faction's approved everyday palette.
     if (image.src.includes("/village-")) {
       if (!fighter.look?.animationSet?.startsWith("visitor-") || !image.naturalWidth) return image;
@@ -1117,11 +1125,11 @@
       frame = withSheet(stance, stance?.frames[0]);
       image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     }
-    if (!frame || !image?.naturalWidth) return Boolean(frame?.village);
+    if (!frame || !image?.naturalWidth) return Boolean(frame?.village || frame?.unified);
     const scale = options.artScale ?? .65;
     const heightScale = options.heightScale ?? scale;
     ctx.save();
-    ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.village && !frame.file?.endsWith("-v2.png");
+    ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.unified && !frame.village && !frame.file?.endsWith("-v2.png");
     if (options.smoothArt) ctx.imageSmoothingQuality = "high";
     ctx.translate(options.smoothArt ? x : Math.round(x), options.smoothArt ? y : Math.round(y));
     if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
@@ -1132,7 +1140,7 @@
     const frameWidth = frame.width ?? width;
     ctx.drawImage(teamSheet(image, fighter), frame.x, frame.y, frame.width ?? frame.size ?? width, frame.size ?? height,
       -(frame.pivotX ?? pivot.x) * scale / density, -(frame.pivotY ?? pivot.y) * heightScale / density,
-      frameWidth * scale / density, height * heightScale / density);
+      frameWidth * scale / density, (frame.size ?? height) * heightScale / density);
     ctx.restore();
     return true;
   }
@@ -1415,11 +1423,21 @@
     function paintPortrait() {
       ctx.clearRect(0, 0, 48, 48);
       ellipse(ctx, "#3d4734", 24, 25, 21, 22);
-      ctx.imageSmoothingEnabled = Boolean(variant);
+      ctx.imageSmoothingEnabled = Boolean(variant) && !clip.unified;
+      if (clip.unified) {
+        // A trimmed frame can be narrower than the portrait crop. Isolate it
+        // before cropping so neighboring packed frames never bleed into faces.
+        const face = document.createElement("canvas");
+        face.width = face.height = 56;
+        face.getContext("2d").drawImage(teamSheet(image, fighter), frame.x, frame.y, frame.width, frame.size,
+          28 - frame.pivotX, 0, frame.width, frame.size);
+        ctx.drawImage(face, 0, 0, 56, 56, 0, 0, 48, 48);
+        return;
+      }
       const density = atlas.pixelDensity ?? 1;
-      const cropX = variant ? (frame.pivotX ?? atlas.pivot.x) - 38 : 12 * density;
-      const cropY = variant ? 8 : 9 * density;
-      const cropSize = variant ? 79 : 36 * density;
+      const cropX = clip.unified ? (frame.pivotX ?? 32) - 24 : variant ? (frame.pivotX ?? atlas.pivot.x) - 38 : 12 * density;
+      const cropY = clip.unified ? 0 : variant ? 8 : 9 * density;
+      const cropSize = clip.unified ? 56 : variant ? 79 : 36 * density;
       ctx.drawImage(teamSheet(image, fighter), frame.x + cropX, frame.y + cropY, cropSize, cropSize, 0, 0, 48, 48);
     }
     if (image.naturalWidth) paintPortrait();

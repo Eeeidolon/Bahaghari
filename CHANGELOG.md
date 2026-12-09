@@ -2,6 +2,14 @@
 
 Record the changes included in every GitHub push here, with the date and validation performed. Add new entries at the top.
 
+## 2026-12-09 — Unified character style for village and bouts
+
+- Applied the approved compact pixel-art style to all four Mandirigma classes, both looks, all three factions, three Datus, village staff and roaming residents. Neutral travel outfits preserve recruit identities before faction clothing is equipped.
+- Added separate village and armed bout movement in all eight directions, with class-specific attacks, guards, dodges, hit reactions, skills and collapses. Village weapons remain sheathed or strapped; Datus and staff use the same proportion and pixel-detail standard.
+- Removed the forced side-facing presentation for the new fighters while retaining existing combat move timings, impact frames, automatic triggers, damage rules and campaign saves. Contact coordinates follow the new directional weapon poses.
+- Added trimmed texture packing with individual frame pivots, crisp rendering and a loading guard that prevents old procedural sprites flashing while new sheets load. Updated both campaign and standalone Quick Battle entry points and expanded the save-independent sprite review page.
+- Saved ImageGen source boards, exact prompts and the rebuild script under `art/sprites/unified`. Validation: 42 appearances, 77 packed textures, 3,472 directional clips, 16,268 frame checks and 4,942 actual renderer calls; legacy fallback checks, JavaScript syntax and entry-point checks. Inspected the village and roster portraits, resumed the existing local four-fighter campaign, and played browser 4v4 bouts ending by knockout at 36 and 42 seconds, with each side winning a bout. Campaign and Quick Battle logs reported no warnings or errors.
+
 ## 2026-12-09 — Uniform village Mandirigma outfits and movement
 
 - Added dedicated village sprite sheets for all four classes, both looks, and all three factions (24 appearances), using the approved adult pixel-art style and lighter everyday outfits.
