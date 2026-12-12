@@ -29,6 +29,43 @@ Apply shared improvements to campaign and Quick Battle, across 1v1, 2v2, 4v4, an
 
 Success: no prolonged unexplained watching, fewer purposeless steps, visible reasons for support and target switches, and player approval of the resulting fight feel.
 
+### Add a six-attribute foundation after engagement feels right
+
+Attributes are a later combat-depth layer, not a replacement for fixing engagement and unnecessary shuffling. Treat these starting values as discussion baselines only; they are not final balance commitments or implementation authorization.
+
+- Use a provisional 0–5 scale and an equal 18-point class budget for the profiles below, so each class has a distinct strength without a larger starting total.
+- Keep the existing readable battle stats (HP, attack, movement, block, dodge) available to players. Decide and document how attributes influence them before implementation; avoid double-counting the same effect (for example, Accuracy versus hit chance, Evasion versus dodge, Strength versus attack, and Toughness versus HP).
+- Prefer observable behavioral effects as well as numerical modifiers: Instinct may inform timely reactions or support; Evasion should normally preserve world position except for approved class moves; Toughness may reduce stagger; Strength may affect pushes and impact. Ferocity should have a clear tradeoff so it does not simply raise damage for free.
+- Test each attribute's contribution in matched 1v1, 2v2, and 4v4 bouts, then verify campaign outcomes. Keep fighters active and purposeful; no attribute should introduce waiting, circling, or forced retreat.
+
+| Class | Accuracy | Evasion | Ferocity | Instinct | Strength | Toughness | Intended emphasis |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Shield Fighter | 2 | 1 | 3 | 3 | 4 | 5 | Endurance, holding ground, and protection. |
+| Spearfighter | 4 | 2 | 2 | 3 | 4 | 3 | Precise attacks and controlling approach distance. |
+| Blade Fighter | 3 | 2 | 4 | 3 | 4 | 2 | Forceful pressure and combo follow-through. |
+| Skirmisher | 3 | 5 | 3 | 4 | 2 | 1 | Evasion, reactions, and exploiting openings. |
+| Archer (planned) | 5 | 2 | 3 | 4 | 2 | 2 | Ranged precision with low physical durability. |
+| Javelin Fighter (planned) | 4 | 3 | 4 | 3 | 3 | 1 | Aggressive throws and mobile transitions to melee. |
+
+- The Archer and Javelin Fighter profiles preserve their planned limited ammunition and projectile-recovery mechanics as separate class rules, not attribute effects.
+- Set baselines for Heavy Fighter, Brawler, Staff Fighter, and any later classes after their combat roles and tradeoffs are agreed. For faction-specific looks and Mandirigma variants, retain class baselines unless a separately balanced character-growth system is approved.
+- Later progression may vary individual attributes through training, injury, or recruitment only after the base effects are readable and balanced.
+
+### Attack types, distinct move animations, and equipment upgrades
+
+Plan this layer only after the player is satisfied with engagement and core fight feel. Attack type and gear effects are proposals to discuss and balance, not final rules or implementation authorization.
+
+- Give each individual attack its own authored animation that communicates its weapon path, timing, contact, and recovery. Do not reuse one generic animation for every attack in a category. Combo links and finishers need their own readable poses and transitions; blocks, parries, dodges, and hit reactions must respond to the actual attack.
+- Assign each move one primary attack type, while keeping reach, speed, commitment, and recovery as separate move properties. Initial categories to evaluate: **cut**, **thrust**, **blunt**, **unarmed**, and **projectile**. Projectile may later distinguish arrows from javelins where their behavior differs.
+- Make type differences affect combat feel and defense interactions as well as damage against armor. Initial hypotheses: cuts are more mitigated by armor; thrusts concentrate force but can be parried or slipped; blunt attacks retain impact and can cause recoil/stagger while still allowing a planted block to stop damage; unarmed strikes have short reach and low armor penetration; projectiles have readable travel, limited ammunition, and recoverable blocked/missed shots.
+- Do not create automatic type-versus-type bonus damage or make a correctly timed block silently deal damage. Communicate outcomes through weapon contact, recoil, stagger, damage, and the distinct attack animation.
+- **Upgradeable equipment is deferred and low priority.** Do not begin it while engagement, unnecessary shuffling, and core combat feel remain unresolved or before the player chooses to prioritize gear.
+- When approved, treat equipment as both gameplay data and visible character art: item changes must update the Mandirigma's appearance as well as their stats. Use distinct authored shapes/material details, not whole-character tinting, and preserve that fighter's identity and Datu/faction motifs.
+- Begin with one equipment slot and a small set of visually distinct items. Weapons are the suggested first slot because they are central to attack silhouettes and animations; armor and class-appropriate shields can follow.
+- Each usable item needs matching art for all poses it affects, including village/battle views, attacks, blocks, and downed poses as needed. If an item changes weapon handling, silhouette, or animation, author the corresponding poses rather than reusing an incompatible animation.
+- Show an appearance preview, cost, and clear stat comparison before equipping. Upgrades should have readable benefits and tradeoffs (for example, reach or penetration versus weight, speed, or recovery), not a single universally best item or a flat power ladder. Connect campaign acquisition to a clear source and decide separately how Quick Battle uses gear so matchups remain comparable.
+- Prototype and test visual readability and combat balance together in 1v1, 2v2, and 4v4. Expand gear and its animation matrix only after the player approves the first small set.
+
 ## 2. Clarify existing combat roles and Datu leadership
 
 | Class | Instinct and role | Visible advantage / tradeoff |
@@ -184,11 +221,13 @@ The player wants one coordinated production pass incorporating each faction's ne
 
 ### Animation quality approach
 
-- Add authored in-between poses where silhouette, weight, feet, or weapon path changes substantially; do not merely repeat frames or slow playback.
+- Treat smoothness as purposeful poses and transitions, not simply slower playback. Preserve established walking speed, bout pacing, and impact pauses while improving the animation.
+- First review a representative set at actual game size: a walk cycle, one attack, one block, one dodge, and one hurt reaction. Approve its timing, visual weight, and transitions before producing the remaining coordinated batch.
+- Give every individual attack its own readable weapon path and authored sequence: anticipation, committed contact, follow-through, and recovery. Add in-between poses where body weight, silhouette, planted feet, or weapon direction changes substantially; do not merely repeat frames. Combo links and finishers also need clear transitions and poses of their own.
 - Initial frame budgets for review: 6–8 distinct frames per walk cycle; approximately 6–10 for a normal attack and 8–12 for a heavy/special move, adjusted to the action rather than enforced universally.
 - Use per-frame durations: readable preparation, fast committed strike, contact at the exact simulation impact, then deliberate follow-through/recovery. Smoothness must not erase impact or existing hit pauses.
 - Maintain consistent body scale, ground baseline and per-frame foot anchors; match stride distance to world movement to prevent skating. Avoid stretching sprites or blending incompatible poses into ghosted silhouettes.
-- Add short appropriate transition clips for idle/walk, facing changes, attacks back to guard, and interruptions. Do not interpolate weapon contacts across an impact or rotate an entire sprite to fake a turn.
+- Add short appropriate transition clips for ready-to-walk, walk-to-stop, facing changes, attacks back to guard, and interruptions. Do not interpolate weapon contacts across an impact or rotate an entire sprite to fake a turn.
 - Drive animation phase from elapsed time, independent of render frame rate, and synchronize contact, effects, audio, damage, defense, and local pauses to shared events.
 - Validate complete weapon bounds, frame pivots, silhouettes, color consistency, planted feet, and transitions at actual game scale. Compare village/battle appearance and all supported bout sizes.
 
