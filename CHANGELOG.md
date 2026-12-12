@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-12 — Expand the combat and animation roadmap
+
+- Added provisional six-attribute baselines for current classes and the planned Archer and Javelin Fighter, with guidance to avoid overlap with existing combat stats. Combat behavior remains the first priority.
+- Recorded planned attack types and their proposed defense/armor interactions, plus the requirement for a distinct authored animation for every attack, combo link, and finisher.
+- Deferred upgradeable equipment as low priority and documented its visual requirements: faction-consistent gear art, matching poses, and appearance/stat previews.
+- Refined the smoother-animation plan around a representative review set, purposeful transitions, and preserving established movement speed, bout pacing, and impact pauses.
+- Validation: documentation review and `git diff --check` passed. No gameplay code or artwork changed; runtime tests were not needed.
+
 ## 2026-12-10 — Spread team-fight contact positions
 
 - Give each multi-fighter attack pair a nearby open contact pocket based on the positions of other standing fighters. The attacker and defender shift together so weapon contact stays aligned, reducing visual pileups without adding circling or body-avoidance detours.
