@@ -1,6 +1,6 @@
 # Change history
 
-## 2026-12-12 — Expand the combat and animation roadmap
+## 2026-12-13 — Expand the combat and animation roadmap
 
 - Added provisional six-attribute baselines for current classes and the planned Archer and Javelin Fighter, with guidance to avoid overlap with existing combat stats. Combat behavior remains the first priority.
 - Recorded planned attack types and their proposed defense/armor interactions, plus the requirement for a distinct authored animation for every attack, combo link, and finisher.
