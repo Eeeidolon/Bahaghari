@@ -585,11 +585,13 @@
         ? Math.max(0,Math.abs(combatPositions[target].x-combatPositions[actor].x)-12.8)
         : spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
+      // Keep at Bay uses the same full-range contact geometry as a thrust.
+      if(attackSkill==='spear')weapon={id:'spearThrust',...weaponRanges.profiles.spearThrust};
       if (weapon?.type==='blade' && comboStep>1) {
         const id=comboStep===3?'bladeSweep':'bladeThrust';
         weapon={id,...weaponRanges.profiles[id]};
       }
-      if (weapon?.type === 'spear') {
+      if (weapon?.type === 'spear' && attackSkill!=='spear') {
         if (previousRange < 20) {
           weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
         } else if (previousRange > weapon.max) {
@@ -791,7 +793,8 @@
         nextAttack[actor] += 450;
       }
       // A fighter making a fresh approach enters spear reach before their own attack connects.
-      if (!datuSkill && !followup && comboStep === 1 && ready(target, "spear") && units[actor].reach <= units[target].reach &&
+      if (!datuSkill && !followup && comboStep === 1 && ready(target, "spear") && units[actor].reach < units[target].reach &&
+        forcedRecoveryUntil[target]<=at &&
         at - lastContact[actor][target] >= 1050) {
         usedSkill[target] = true;
         combinations[target] = null;
@@ -813,10 +816,18 @@
       }
       const breakingGuard = !followup?.skill && ready(actor, "blade") && attacksBlocked[actor] >= 2;
       if (breakingGuard) usedSkill[actor] = true;
-      const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : null);
+      const spearOpening=!followup && comboStep===1 && ready(actor,'spear') &&
+        lastContact[actor][target]===-Infinity;
+      if(spearOpening)usedSkill[actor]=true;
+      const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : spearOpening?'spear':null);
       const countering=!skill && counterOpening[actor]?.target===target;
       if(countering)counterOpening[actor]=null;
       const swing = strike(actor, target, skill, comboStep);
+      if(spearOpening && swing.effect==='hit'){
+        combinations[target]=null;
+        nextAttack[target]=Math.max(nextAttack[target],at+650);
+        forcedRecoveryUntil[target]=Math.max(forcedRecoveryUntil[target],at+650);
+      }
       if(countering){
         const event=events.findLast(e=>e.actor===actor && e.target===target && ['hit','block','dodge'].includes(e.effect));
         if(event){event.counterattack=true;event.text=fighters[actor].name+' counters after the dodge. '+event.text;}

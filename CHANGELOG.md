@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Spear Fighter opening thrust
+
+- Keep at Bay now uses full-thrust weapon geometry and range data rather than generic special-attack contact spacing.
+- An unused Keep at Bay can open the first exchange against a new opponent. A clean opening hit cancels the opponent combo and enforces a brief 650 ms interruption; blocks and dodges remain effective.
+- Reactive interception requires a shorter-reach challenger and respects forced recovery. Close jabs, walking speed and impact pauses remain intact. Shared campaign and Quick Battle logic; refreshed both entry-point versions.
+- Validation passed syntax, 512 bout-rule checks and 480 targeting bouts. Seeded opening-thrust checks covered 80 bouts each at 1v1, 2v2, 4v4 and 5v5. Player approved local 4v4; overall class balance remains provisional.
+- Revert this commit to undo the opening-thrust changes. Unrelated local changes are excluded.
+
+
 ## 2026-12-13 — Full-thrust stopping distance
 
 - Full spear thrusts stop the approach at the greater of authored sprite spacing and the configured thrust contact distance plus body clearance. This makes the longer reach visible without changing walking speed or attack timing.
