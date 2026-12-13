@@ -1655,7 +1655,7 @@
       if(event.effect==='hit')openingUntil[target]=0;
       for(const proc of event.traits??[])if(proc.id==='exploitOpening')openingUntil[proc.owner]=event.at+proc.duration;
       event.damage = Math.max(0, hpBefore[target] - event.hp[target]);
-      event.bloodStrength = A.bloodStrength(event, target, hpBefore[target]);
+      event.bloodStrength = event.shieldPush ? 0 : A.bloodStrength(event, target, hpBefore[target]);
       const defenseType = fighters[target].type;
       event.attackClip = source.contactPlan?.attackClip ?? (event.weaponProfile ? M.weaponRanges.profiles[event.weaponProfile].clip : authoredMoves.get(source));
       if (sideProfile && A.combatSet(fighters[target])) {
@@ -1699,7 +1699,8 @@
       const gapY = (weapon.y - receiver.y) * scale;
       const reach = Math.hypot(gapX, gapY) || 1;
       const roll = event.dodgeClip === "dodge-roll";
-      const sidestep = event.effect === "dodge"
+      const mobileDodge = event.effect === "dodge" && defenseType === "skirmisher";
+      const sidestep = mobileDodge
         ? (sideProfile ? (roll ? 39 : 31) : 19) * scale * (actor % 2 ? -1 : 1) : 0;
       const missX = sideProfile ? Math.sign(gapX) * Math.abs(sidestep) : -gapY / reach * sidestep;
       const missY = sideProfile ? 0 : gapX / reach * sidestep;
@@ -1707,7 +1708,7 @@
       const forwardGap = directionToTarget * (to.x - from.x);
       const withinReach = forwardGap >= 0 && forwardGap <= Math.abs(gapX) + .01 &&
         Math.abs(to.y - from.y - gapY) <= 8;
-      const planted = source.contactPlan?.planted ?? withinReach;
+      const planted = !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
       const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
       const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
       const holding = event.holdAttacker || event.holdDefender;
@@ -1761,10 +1762,14 @@
       launch.boostUntil=openingUntil[actor];receive.boostUntil=openingUntil[target];
       if(receive.guardUntil)receive.guardUntil=event.at+480;
       const direction = Math.sign(receive.x - launch.x) || (launch.facing.endsWith("west") ? -1 : 1);
-      event.approach = { launch, receive, direction, missX, missY,
+      event.approach = { launch, receive, direction, missX, missY, mobileDodge,
         contact: planted
           ? { x: receive.x - missX + receiver.x * scale, y: receive.y - missY + receiver.y * scale }
           : { x: launch.x + weapon.x * scale, y: launch.y + weapon.y * scale } };
+      if(event.shieldPush && event.effect==='hit'){
+        receive.pushback={...event.shieldPush, shove:true};
+        receive.recovery=event.shieldPush.duration;
+      }
       if(event.pushback&&event.damage>0&&event.hp[target]>0){
         const d=Math.hypot(receive.x-launch.x,receive.y-launch.y)||1,dx=(receive.x-launch.x)/d,dy=(receive.y-launch.y)/d;
         let room=Math.min(dx>0?(340-receive.x)/dx:dx<0?(44-receive.x)/dx:Infinity,dy>0?(197-receive.y)/dy:dy<0?(82-receive.y)/dy:Infinity);
@@ -1809,7 +1814,15 @@
     if(before?.pushback){
       const end={...before,x:before.x+before.pushback.x,y:before.y+before.pushback.y};
       const progress=(elapsed-before.at-hold)/before.pushback.duration;
-      if(progress<1)return mixSpot(before,end,1-(1-Math.max(0,progress))**2);
+      if(progress<1){
+        // Shield shove: catch the first step, then stumble onto the rear foot.
+        if(before.pushback.shove){
+          const t=Math.max(0,progress);
+          const step=Math.min(1,t/.48), catchUp=Math.max(0,(t-.48)/.52);
+          return mixSpot(before,end,.65*(2-step)*step+.35*catchUp*catchUp*(3-2*catchUp));
+        }
+        return mixSpot(before,end,1-(1-Math.max(0,progress))**2);
+      }
       before=end;
     }
     if(before?.boostUntil>elapsed)walkSpeed*=1.2;
@@ -2023,22 +2036,38 @@
         if (contactAge >= 0 && contactAge < hold) impactHolds[actor] = impactHolds[defender] = event;
         const { launch, receive, contact, direction } = event.approach;
         if (event.effect === "dodge") {
-          const roll = playback.fighters[defender].type === "skirmisher";
+          const roll = event.approach.mobileDodge;
           const footwork = A.dodgeFootwork(age, roll, receive.nextContact - event.at, reducedMotion);
           if (footwork) {
-            const { missX, missY } = event.approach;
+            const { missX, missY, mobileDodge } = event.approach;
             const distance = Math.hypot(missX, missY) || 1;
+            // Keep the existing dodge drawing anchored at the feet. Only a
+            // Skirmisher travels through the miss and kicks up dust.
             evasions[defender] = {
               anchor: receive, age, release: footwork.release,
-              x: (sideProfile ? direction : missX / distance) * footwork.offset,
-              y: sideProfile ? 0 : missY / distance * footwork.offset
+              lean: mobileDodge ? 0 : direction * footwork.offset * .035,
+              x: mobileDodge ? (sideProfile ? direction : missX / distance) * footwork.offset : 0,
+              y: mobileDodge && !sideProfile ? missY / distance * footwork.offset : 0
             };
           }
         }
         if (event.effect === "block" && age >= 0 && age < 160 && !reducedMotion) {
           braces[defender] = { anchor: receive, age, lean: direction * A.blockRecoil(age, reducedMotion) };
         }
-        const stagger = A.hitStagger(event, event.bloodStrength, event.comboFinisher, age, reducedMotion);
+        const shove = event.shieldPush && event.effect === "hit" && event.shieldPush;
+        if (shove && !reducedMotion && age >= 0 && playback.hp[defender] > 0) {
+          const t = age / shove.duration;
+          if (t < 1) {
+            staggers[defender] = { x:0, y:-2.2*Math.sin(Math.PI*t)**2,
+              lean:direction*.22*Math.min(1,t/.24)*(1-t*t) };
+          }
+          const landing = age - shove.duration;
+          if (landing >= 0 && landing < 217) {
+            impacts.push({ effect:"foot-dust", age:landing,
+              contact:{x:receive.x+shove.x,y:receive.y+shove.y,facing:receive.facing} });
+          }
+        }
+        const stagger = !shove && A.hitStagger(event, event.bloodStrength, event.comboFinisher, age, reducedMotion);
         if (stagger && playback.hp[defender] > 0) {
           const dx = receive.x - launch.x;
           const dy = receive.y - launch.y;
@@ -2067,7 +2096,7 @@
         if (event.effect !== "rally" && age >= 0 && age < 290) {
           impacts.push({ actor, contact, effect: event.effect, age, direction, strength: event.bloodStrength });
         }
-        if (sideProfile && !reducedMotion && event.effect === "dodge" && age >= -72 && age < 145) {
+        if (sideProfile && !reducedMotion && event.approach.mobileDodge && age >= -72 && age < 145) {
           impacts.push({ contact: receive, effect: "foot-dust", age: age + 72 });
         }
       }
@@ -2186,7 +2215,7 @@
       }
       return {
         ...position, guardFootwork,guardActive,guardStep,planted, heldImpact, idleTime: (heldImpact?.at ?? elapsed) + index * 110,
-        blockLean: brace?.lean ?? 0,
+        blockLean: stagger?.lean ?? brace?.lean ?? evasion?.lean ?? 0,
         mirror: direction.endsWith("west"), aim: sideProfile ? 0 : Math.atan2(dy, Math.abs(dx)) * .65,
         pose: showMovement ? null : pose, down, direction,
         frame, transitionFrom: transition?.from, transitionAlpha: transition?.alpha ?? 1,
@@ -2227,13 +2256,17 @@
     }
     if(get('duel-labels')?.checked??true)for(const event of playback.strikes){
       const age=animationTime-event.at;if(age<0||age>800)continue;
+      if(event.shieldPush && event.effect==='hit'){
+        const figure=figures[event.actor];
+        ctx.save();ctx.globalAlpha=Math.min(1,(800-age)/300);ctx.font='5px monospace';ctx.textAlign='center';ctx.fillStyle='#f2d384';ctx.fillText('PUSH',figure.x,figure.y-44);ctx.restore();
+      }
       for(const proc of event.traits??[]){
         const figure=figures[proc.owner];if(!figure||figure.down)continue;
         const label={steadyGuard:'COMBO STOP',exploitOpening:'OPENING',keepDistance:'PUSHBACK',relentlessPressure:'PRESSURE '+(proc.stacks??1)}[proc.id];
         ctx.save();ctx.globalAlpha=reducedMotion?1:Math.min(1,(800-age)/300);ctx.font='5px monospace';ctx.textAlign='center';ctx.fillStyle='#f2d384';ctx.fillText(label,figure.x,figure.y-44);ctx.restore();
       }
     }
-    A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize);
+    A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize, playback.fighters.map(fighter => fighter.teamColor));
     const time = elapsed + tail;
     playback.damageNumbers = playback.damageNumbers.filter(number => time - number.at < damageNumberDuration);
     A.drawArenaDamage(ctx, figures, playback.damageNumbers, time, reducedMotion);

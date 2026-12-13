@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Planted evasion and situational shield pushes
+
+- Non-Skirmisher fighters evade in place with existing poses and a brief lean. Skirmishers keep mobile backsteps and rolls.
+- Shield Fighters can replace a normal attack with a zero-damage shove under close pressure, near an edge, or while protecting a vulnerable ally. Shoves can be blocked or dodged, have a six-second cooldown, and cannot chain into a guaranteed combo.
+- Successful pushes move the recipient back with a two-step stumble, backward lean and landing dust. Preserve current walking speed, hit pauses and planted evasion across campaign and Quick Battle sizes.
+- Validation: JavaScript syntax, 512 bout rules checks, class checks, seeded shove checks across 1v1, 2v2, 4v4 and 5v5, and local 4v4 player review.
+- Revert this commit to undo this prototype. Unrelated local randomizer and HUD changes are excluded.
+
+
 ## 2026-12-13 — Steadier combat targeting and footwork
 
 - Start team bouts in opposing rows and choose opening targets from the same starting positions. Prefer an unclaimed opponent within 12 arena units of the closest option.

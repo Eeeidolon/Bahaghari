@@ -20,7 +20,13 @@ for(let run=0;run<512;run++){
    if(event.attackSkill==="blade")seen.guardBreakBlock++;
   }
   if(event.effect==="hit"){
-   assert(previous[target]>event.hp[target]);damage+=previous[target]-event.hp[target];
+   if(event.shieldPush){
+    assert.equal(event.weaponProfile,'shieldBash');
+    assert.equal(previous[target],event.hp[target]);
+    const distance=Math.hypot(event.shieldPush.x,event.shieldPush.y);
+    assert(distance>=7.99 && distance<=18.01);
+   }else assert(previous[target]>event.hp[target]);
+   damage+=previous[target]-event.hp[target];
    if(event.attackSkill==="blade")seen.guardBreakHit++;
   }
   if(["down","spared","killed","fatal"].includes(event.effect)){

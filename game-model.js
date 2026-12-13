@@ -432,6 +432,11 @@
           combatPositions[target].x += placed.pushback.x;
           combatPositions[target].y += placed.pushback.y;
         }
+      }else if(detail?.shieldPush){
+        if(effect==='hit'){
+          combatPositions[target].x+=detail.shieldPush.x;
+          combatPositions[target].y+=detail.shieldPush.y;
+        }
       }else if(['hit','block','dodge'].includes(effect)){
         const from=combatPositions[actor],to=combatPositions[target],sign=Math.sign(to.x-from.x)||(actor<size?1:-1);
         const art=root.BahaghariArt,profile=detail?.weaponProfile?weaponRanges.profiles[detail.weaponProfile]:null;
@@ -516,6 +521,36 @@
       return { events, winner, winningSide: side(winner), outcome, units, duration: at, pace: 1 };
     }
 
+    const shoveReady = fighters.map(() => 0), pushImmune = fighters.map(() => 0);
+    function shieldPush(actor, target) {
+      if (!trait(actor,'shield') || at < shoveReady[actor] || at < pushImmune[target]) return null;
+      const a = combatPositions[actor], b = combatPositions[target];
+      const gap = Math.hypot(b.x-a.x,b.y-a.y);
+      if (gap < 1 || gap > 28 || Math.abs(b.y-a.y) > 12) return null;
+      const threat = recentTargets[target];
+      const victim = threat && at-threat.at < 1800 ? threat.target : null;
+      const pinned = Math.min(a.x-44,340-a.x,a.y-82,197-a.y) < 14;
+      const protecting = victim != null && victim !== actor && side(victim) === side(actor) &&
+        hp[victim] > 0 && belowHalf(victim) &&
+        Math.hypot(combatPositions[victim].x-b.x,combatPositions[victim].y-b.y) < 36;
+      if (!underPressure(actor) && !protecting &&
+          !(victim === actor && (pinned || combinations[target]?.target === actor || gap < 20))) return null;
+
+      // Sweep the landing path, allowing separation from an existing overlap.
+      const dx = (b.x-a.x)/gap, dy = (b.y-a.y)/gap;
+      let distance = 0;
+      for (let step=1; step<=18; step++) {
+        const x=b.x+dx*step, y=b.y+dy*step;
+        if (x<44 || x>340 || y<82 || y>197) break;
+        if (combatPositions.some((p,i) => i!==actor && i!==target &&
+            (p.x-b.x)*dx+(p.y-b.y)*dy>0 && Math.hypot(p.x-x,p.y-y)<20)) break;
+        distance=step;
+      }
+      if (distance < 8) return null;
+      shoveReady[actor]=at+6000;
+      return { x:dx*distance, y:dy*distance, duration:210 };
+    }
+
     function strike(actor, target, attackSkill = null, comboStep = 1) {
       focusTargets[actor]??=target;
       const facingGap = combatPositions[target].x - combatPositions[actor].x;
@@ -525,6 +560,8 @@
       if (weapon?.type === 'spear' && previousRange < weapon.min) {
         weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
       }
+      const push = !attackSkill && comboStep === 1 && shieldPush(actor,target);
+      if (push) weapon = {id:'shieldBash', ...weaponRanges.profiles.shieldBash, damage:0};
       const contactRange=weapon?Math.max(weapon.min,weapon.max-(weapon.lunge??0)-2):units[actor].reach*.65;
       spacing[actor][target]=spacing[target][actor]=contactRange;
       const approaching=at-lastContact[actor][target]>=1050&&units[target].reach<=units[actor].reach;
@@ -533,11 +570,12 @@
       lastContact[actor][target] = lastContact[target][actor] = at;
       const a = fighters[actor].name;
       const b = fighters[target].name;
-      const action = attackSkill ? a + " uses " + skills[attackSkill].name + ". "
+      const action = push ? a + " shoves with the shield. " : attackSkill ? a + " uses " + skills[attackSkill].name + ". "
         : comboStep > 1 ? a + " follows up with strike " + comboStep + ". " : "";
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
+        ...(push ? {shieldPush:push} : {}),
         holdAttacker: underPressure(actor), holdDefender: underPressure(target),
         traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],focusChoice:focusChoices[actor],
         ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack:0,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
@@ -576,13 +614,21 @@
           detail.traits.push({id:'exploitOpening',owner:target,target:actor,duration:1100,movement:1.2});
         }
         record(actor, target, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
-        return { effect: "dodge" };
+        return { effect: "dodge", push: !!push };
       }
       const rallyGuard = at < rallyUntil[target] ? .15 : 0;
       const blocked = roll < units[target].dodge + Math.max(.03,units[target].guard-guardPenalty) + rallyGuard;
       if (blocked && rallyGuard && roll >= units[target].dodge + Math.max(.03,units[target].guard-guardPenalty)) detail.rallyBlock = true;
       if (blocked) attacksBlocked[actor]++;
       if(blocked)blockedTraits();else pressure[actor]=null;
+      if (push) {
+        if (!blocked) {
+          pushImmune[target]=at+3500;
+          spacing[actor][target]=spacing[target][actor]=contactRange+Math.hypot(push.x,push.y);
+        }
+        record(actor,target,blocked?'block':'hit',prefix+b+(blocked?' blocks the push and takes no damage.':' is pushed back.'),detail);
+        return {effect:blocked?'block':'hit',push:true};
+      }
       const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : attackSkill === "breakingArc" ? .60 : .54) : comboStep > 1 ? .32 : .43;
       const rolledDamage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force*(weapon?.damage??1)));
       const damage = blocked ? 0 : rolledDamage;
@@ -718,7 +764,7 @@
       const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : null);
       const swing = strike(actor, target, skill, comboStep);
       if (!enemiesOf(actor).length) return result(actor, swing.knockout);
-      if (!followup && !skill && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
+      if (!followup && !skill && !swing.push && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
         queueCounter(target, actor);
       }
