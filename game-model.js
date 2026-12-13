@@ -585,6 +585,10 @@
         ? Math.max(0,Math.abs(combatPositions[target].x-combatPositions[actor].x)-12.8)
         : spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
+      if (weapon?.type==='blade' && comboStep>1) {
+        const id=comboStep===3?'bladeSweep':'bladeThrust';
+        weapon={id,...weaponRanges.profiles[id]};
+      }
       if (weapon?.type === 'spear') {
         if (previousRange < 20) {
           weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
@@ -598,7 +602,8 @@
       spacing[actor][target]=spacing[target][actor]=contactRange;
       const approaching=at-lastContact[actor][target]>=1050&&units[target].reach<=units[actor].reach;
       if(pressure[actor]&&(pressure[actor].target!==target||pressure[actor].until<at))pressure[actor]=null;
-      const guardPenalty=trait(actor,'blade')?(pressure[actor]?.stacks??0)*.04:0;
+      const guardPenalty=trait(actor,'blade')
+        ? Math.min(.12,(pressure[actor]?.stacks??0)*.04+(attackSkill==='blade'?.08:0)):0;
       lastContact[actor][target] = lastContact[target][actor] = at;
       const a = fighters[actor].name;
       const b = fighters[target].name;
@@ -724,7 +729,8 @@
       const opening = outcome === "hit" ? .35 : fighters[actor].type === "blade" ? .25 : .08;
       const risk = belowHalf(actor) ? .12 : 0;
       const guarded = nextAttack[target] - at < 370 ? .18 : 0;
-      const chance = opening + units[actor].pressure - risk - guarded - (step - 1) * .23;
+      const bladePressure=trait(actor,'blade')?.16:0;
+      const chance = opening + units[actor].pressure + bladePressure - risk - guarded - (step - 1) * .23;
       if (rng() >= chance) return;
       const beat = fighters[actor].type === "skirmisher" ? 425 : fighters[actor].type === "spear" ? 555 : 490;
       combinations[actor] = { target, step: step + 1 };

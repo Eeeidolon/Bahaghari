@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-13 — Blade Fighter combos and guard pressure
+
+- Raise Blade Fighter combo continuation chance by 16 percentage points while retaining existing combo timing, three-strike limit, defensive interruption and recovery rules.
+- Use existing stepping-thrust and low-sweep poses for second and third combo strikes.
+- Guard Break adds eight percentage points of block-chance reduction within the existing 12-point pressure cap. Successful blocks still prevent all damage.
+- Shared campaign and Quick Battle behavior; preserve walking speed, hit pauses, planted evasion and earlier class improvements. Refresh both entry-point script versions.
+- Validation passed syntax, 2,608 class-trait bouts, 512 bout-rule checks, 450 weapon-range bouts and 480 targeting bouts. Player approved local 4v4. Matchup balance remains provisional; Spear Fighters performed poorly in simulations.
+- Revert this commit to undo these Blade changes. Unrelated local randomizer and HUD changes are excluded.
+
+
 ## 2026-12-13 — Spear Fighter usable range and close jabs
 
 - Choose spear attacks from current fighter positions rather than remembered exchange spacing. Use weaker close jabs inside full-thrust range and full thrusts when shorter moves cannot reach.
