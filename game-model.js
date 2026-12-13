@@ -685,6 +685,7 @@
       hp[target] = Math.max(0, remaining);
       if(!blocked){
         openingUntil[target]=0;
+        counterOpening[target]=null;
         if(trait(actor,'blade'))nextAttack[actor]=Math.max(at+units[actor].recovery,nextAttack[actor]-110);
         if(trait(actor,'spear')&&approaching&&zoneUntil[actor]<=at&&hp[target]>0){
           const positions=teamArenaPositions(at,size),a=positions[actor],b=positions[target],distance=Math.hypot(b.x-a.x,b.y-a.y)||1;
@@ -719,15 +720,18 @@
 
     const counterReady=fighters.map(()=>0),counterOpening=fighters.map(()=>null);
     function prepareCounter(actor,target) {
-      if(!trait(actor,'skirmisher') || at<counterReady[actor] || focusTargets[actor]!==target)return;
+      if(!trait(actor,'skirmisher') || at<counterReady[actor] || counterOpening[actor] ||
+        focusTargets[actor]!==target)return;
       counterReady[actor]=at+3600;
       counterOpening[actor]={target,until:at+1800};
       combinations[actor]=null;
-      nextAttack[actor]=Math.max(forcedRecoveryUntil[actor],at+540);
+      nextAttack[actor]=Math.max(forcedRecoveryUntil[actor],Math.min(nextAttack[actor],at+540));
     }
 
     function queueCounter(actor, target) {
       usedSkill[actor] = true;
+      counterReady[actor]=at+3600;
+      counterOpening[actor]=null;
       combinations[actor] = null;
       queueFollowup({ at: at + 540, actor, target, skill: "skirmisher" });
       nextAttack[actor] = Math.max(nextAttack[actor], at + 1390);
@@ -844,7 +848,7 @@
         if(event){event.counterattack=true;event.text=fighters[actor].name+' counters after the dodge. '+event.text;}
       }
       if (!enemiesOf(actor).length) return result(actor, swing.knockout);
-      if (!followup && !skill && !swing.push && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
+      if (!followup && !skill && !countering && !swing.push && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
         queueCounter(target, actor);
       } else if(swing.effect === "dodge") {

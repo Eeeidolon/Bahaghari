@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-13 — Skirmisher counter balance
+
+- Ordinary dodge counters end as single strikes without starting a combo. A clean hit cancels a pending ordinary counter opening.
+- Slip and Strike starts the shared 3.6-second counter cooldown and clears pending ordinary counters. Prevent repeated dodges from replacing an existing counter opening.
+- Readying a counter no longer postpones an already earlier attack; forced recovery still applies. Preserve dodge chance, existing roll/backstep animations, walking speed and impact pauses.
+- Shared campaign and Quick Battle logic; refreshed both entry-point script versions.
+- Validation passed syntax, 512 bout-rule checks, 480 targeting bouts and 450 weapon-range bouts. Tested 100 seeded bouts each in 1v1, 2v2, 4v4 and 5v5; ordinary attacks substantially outnumbered counters. Player approved local 4v4; overall balance remains provisional.
+- Revert this commit to undo this balance adjustment. Unrelated local changes are excluded.
+
+
 ## 2026-12-13 — Blade Fighter pressure and punishment balance
 
 - Keep the Blade combo-continuation bonus at 16 percentage points after a hit and reduce it to six after a block.
