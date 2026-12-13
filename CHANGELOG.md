@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-13 — Shield Fighter protection and push balance
+
+- Remove healthy close-range contact alone as a reason to push. Retain pushes for crowd pressure, edge pressure, hostile combos and wounded close defense so ordinary attacks remain the main action.
+- Allow protective pushes for nearby allies below 65 percent HP or targeted by multiple enemies.
+- Successful pushes cancel the recipient combo and enforce only the existing 210 ms stagger recovery. Blocked or dodged pushes do not interrupt. Preserve zero damage, cooldowns, walking speed and impact pauses.
+- Shared campaign and Quick Battle logic; refreshed both entry-point script versions.
+- Validation passed syntax, 512 bout-rule checks and 480 targeting bouts. Tested 100 seeded bouts each in 1v1, 2v2, 4v4 and 5v5; ordinary attacks substantially outnumbered pushes, and pushes could be blocked or dodged. Player approved local 4v4; overall balance remains provisional.
+- Revert this commit to undo this balance adjustment. Unrelated local changes are excluded.
+
+
 ## 2026-12-13 — Spear Fighter opening thrust
 
 - Keep at Bay now uses full-thrust weapon geometry and range data rather than generic special-attack contact spacing.

@@ -557,10 +557,11 @@
       const victim = threat && at-threat.at < 1800 ? threat.target : null;
       const pinned = Math.min(a.x-44,340-a.x,a.y-82,197-a.y) < 14;
       const protecting = victim != null && victim !== actor && side(victim) === side(actor) &&
-        hp[victim] > 0 && belowHalf(victim) &&
+        hp[victim] > 0 && (hp[victim]<units[victim].maxHp*.65 ||
+          enemiesOf(actor).filter(enemy=>focusTargets[enemy]===victim).length>=2) &&
         Math.hypot(combatPositions[victim].x-b.x,combatPositions[victim].y-b.y) < 36;
       if (!underPressure(actor) && !protecting &&
-          !(victim === actor && (pinned || combinations[target]?.target === actor || gap < 20))) return null;
+          !(victim === actor && (pinned || combinations[target]?.target === actor || belowHalf(actor) && gap < 20))) return null;
 
       // Sweep the landing path, allowing separation from an existing overlap.
       const dx = (b.x-a.x)/gap, dy = (b.y-a.y)/gap;
@@ -663,6 +664,9 @@
       if (push) {
         if (!blocked) {
           pushImmune[target]=at+3500;
+          combinations[target]=null;
+          nextAttack[target]=Math.max(nextAttack[target],at+push.duration);
+          forcedRecoveryUntil[target]=Math.max(forcedRecoveryUntil[target],at+push.duration);
           spacing[actor][target]=spacing[target][actor]=contactRange+Math.hypot(push.x,push.y);
         }
         record(actor,target,blocked?'block':'hit',prefix+b+(blocked?' blocks the push and takes no damage.':' is pushed back.'),detail);
