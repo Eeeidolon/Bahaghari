@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Shield Fighter protection behavior
+
+- Shield Fighters engage nearby enemies pressuring an injured or outnumbered teammate when free to help.
+- Keep opponents already in usable weapon range, avoid distant rescue chases, and retain target stability under pressure. No waiting behavior or extra attack delays added.
+- Applies through shared campaign and Quick Battle simulation. Preserve walking speed, impact pauses, planted evasion and situational pushes.
+- Updated script versions for both entry points. Validation passed syntax checks, 512 bout rule checks and 480 targeting bouts; player approved the local 4v4 prototype.
+- Revert this commit to undo protection targeting. Unrelated local randomizer and HUD changes are excluded.
+
+
 ## 2026-12-13 — Planted evasion and situational shield pushes
 
 - Non-Skirmisher fighters evade in place with existing poses and a brief lean. Skirmishers keep mobile backsteps and rolls.

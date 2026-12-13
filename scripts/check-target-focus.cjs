@@ -19,7 +19,7 @@ for(const size of[1,2,4])for(const teamSupport of[false,true])for(let seed=1;see
    if(last.some((target,ally)=>ally!==e.actor&&(ally<size)===(e.actor<size)&&hp[ally]>0&&target===focus))helpJoined++;
   }
   if(last[e.actor]!=null&&focus!==last[e.actor]){
-   if(hp[last[e.actor]]>0)assert(e.focusChoice&&e.focusChoice.nearest===focus,'Living focus did not switch to the nearest threat');changes++;
+   if(hp[last[e.actor]]>0)assert(e.focusChoice&&(e.focusChoice.nearest===focus || e.focusChoice.protection && fighters[e.actor].type==='shield' && e.focusChoice.distance<=52),'Living focus did not switch to the nearest threat');changes++;
   }
   if(e.target!==focus){assert(e.attackSkill,'Ordinary attack left its focus');retaliations++;}
   last[e.actor]=focus;

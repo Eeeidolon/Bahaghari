@@ -499,6 +499,32 @@
     function targetFor(actor) {
       const enemies = enemiesOf(actor);
       const focus = focusTargets[actor];
+      // Cover local allies without abandoning an ongoing close exchange.
+      if (trait(actor,'shield') && size > 1 && !underPressure(actor)) {
+        const from=combatPositions[actor];
+        const distance=i=>Math.hypot(combatPositions[i].x-from.x,combatPositions[i].y-from.y);
+        const engaged=hp[focus]>0 && distance(focus)<=units[actor].reach+16;
+        if (!engaged && at-(focusSelectedAt[actor]??-Infinity)>=1800) {
+          const nearest=Math.min(...enemies.map(distance));
+          const threats=enemies.filter(enemy=>{
+            const ally=focusTargets[enemy];
+            return ally!=null && ally!==actor && side(ally)===side(actor) && hp[ally]>0 &&
+              Math.hypot(combatPositions[ally].x-from.x,combatPositions[ally].y-from.y)<=52 &&
+              distance(enemy)<=52 && distance(enemy)<=nearest+12 &&
+              (hp[ally]<units[ally].maxHp*.65 ||
+                enemies.filter(other=>focusTargets[other]===ally).length>=2);
+          }).sort((a,b)=>distance(a)-distance(b));
+          if (threats.length) {
+            const intercept=threats[0];
+            if (intercept!==focus) {
+              focusSelectedAt[actor]=at;
+              focusChoices[actor]={target:intercept,protection:true,ally:focusTargets[intercept],distance:distance(intercept),nearestDistance:nearest,margin:12};
+            }
+            openingChoices[actor]=null;
+            return focusTargets[actor]=intercept;
+          }
+        }
+      }
       const opening = openingChoices[actor];
       openingChoices[actor] = null;
       const choice = opening && enemies.includes(opening.target)
