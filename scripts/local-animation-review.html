@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><base href="../">
+<title>Bout motion regression check</title>
+<style>body{background:#20251f;color:#eee1bc;font:16px system-ui;padding:20px}canvas{width:768px;max-width:100%;image-rendering:pixelated}pre{white-space:pre-wrap}</style>
+<h1>Animation review</h1><nav><a href="scripts/local-animation-review.html?mode=4v4&size=1">1v1</a> · <a href="scripts/local-animation-review.html?mode=4v4&size=2">2v2</a> · <a href="scripts/local-animation-review.html?mode=4v4&size=4">4v4</a> · <a href="scripts/local-animation-review.html?mode=4v4&size=5">5v5</a></nav>
+<p>Uses isolated fighters and the real renderer. Does not read or write campaign saves. Open with <code>?mode=4v4</code>.</p>
+<pre id="result">Running…</pre><canvas id="duel-scene" width="768" height="512" aria-label="Animation regression arena"></canvas>
+<script src="weapon-ranges.js?v=2" defer></script>
+<script src="game-model.js?v=43" defer></script>
+<script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
+<script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/spear-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/skirmisher-sprites.js?v=1" defer></script>
+<script src="art/sprites/mandirigmas/datu-sprites.js?v=1" defer></script>
+<script src="art/sprites/unified/frames.js?v=6" defer></script>
+<script src="art/sprites/unified/library.js?v=8" defer></script>
+  <script src="art/sprites/unified/roster/atlas.js?v=1" defer></script>
+  <script src="art/sprites/unified/roster/playback.js?v=1" defer></script>
+<script src="art/sprites/unified/transitions.js?v=3" defer></script>
+<script src="pixel-art.js?v=84" defer></script>
+<script src="arena-navigation.js?v=1" defer></script>
+  <script src="game.js?v=132" defer></script>
+<script>addEventListener('load',()=>{const M=Bahaghari,types=['blade','shield','spear','skirmisher'];const make=(n)=>Array.from({length:2*n},(_,i)=>({id:n===5&&i%n===4?(i<n?-1:-2):i+1,type:types[i%n%4],isDatu:n===5&&i%n===4,name:'F'+i,level:1,speed:1,personality:0,fatigue:0,injury:null,look:{animationSet:(i<n?'olive-rattan':'indigo-clay')+'-'+types[i%n%4]+'-a'}}));let results=[];for(const n of [1,2,4,5]){let samples=0;for(let seed=1;seed<=4;seed++){const f=make(n);if(n===1)f.forEach(x=>{x.type=types[seed-1];x.look.animationSet='olive-rattan-'+x.type+'-a'});let s=seed;const r=M.simulate(f.slice(0,n),f.slice(n),Array(n).fill('balanced'),()=>((s=(s*1664525+1013904223)>>>0)/4294967296),{teamSupport:true});const p=BahaghariArenaPreview(f,{...r,datuBout:n===5},{sideProfile:true});for(let t=0;t<p.duration;t+=100){const view=p.draw(t);if(view.figures.some(x=>!Number.isFinite(x.x)||!Number.isFinite(x.y)))throw Error('Invalid position');samples++;}}results.push({size:n,samples});}const n=Number(new URLSearchParams(location.search).get('size'))||5,f=make(n),r=M.simulate(f.slice(0,n),f.slice(n),Array(n).fill('balanced'),Math.random,{teamSupport:true}),p=BahaghariArenaPreview(f,{...r,datuBout:n===5},{sideProfile:true});document.querySelector('#result').textContent='Review checks passed '+JSON.stringify(results)+' — roster art with existing combat timings. Visual foot/contact accuracy still needs review.';let start;function tick(t){start??=t;p.draw(Math.min(p.duration,(t-start)*.92));requestAnimationFrame(tick)}requestAnimationFrame(tick);});</script>

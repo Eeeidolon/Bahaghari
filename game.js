@@ -1681,7 +1681,7 @@
         const departed=last?.pushback?{...last,x:last.x+last.pushback.x,y:last.y+last.pushback.y}:last;
         return departed ?? opening[index];
       };
-      const from = origin(actor);
+      const from = event.spearRetreat?.from ?? origin(actor);
       const to = origin(target);
       const previousFacing = prior?.target === target ? prior.facing : undefined;
       const attackFacing = source.contactPlan?.attackFacing ?? (sideProfile && !directional ? faceSide(from, to, previousFacing ?? (actor < size ? "east" : "west"))
@@ -1716,7 +1716,7 @@
       const usableReach = spearRange ? Math.max(Math.abs(gapX),spearRange.max+12.8) : Math.abs(gapX);
       const withinReach = forwardGap >= 0 && forwardGap <= usableReach + .01 &&
         Math.abs(to.y - from.y - gapY) <= 8;
-      const planted = !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
+      const planted = !!event.spearRetreat || !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
       const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
       const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
       const holding = event.holdAttacker || event.holdDefender;
@@ -1731,7 +1731,7 @@
         (initialHp?.[index] ?? units[index].maxHp) > 0) : [];
       // Once a strike can reach, keep both feet anchors. Contact pockets are
       // for closing distance, not for rearranging an ongoing exchange.
-      const anchor = source.arenaPositions?.[actor] ??
+      const anchor = source.arenaPositions?.[actor] ?? event.spearRetreat ??
         (planted ? { x: from.x, y: from.y } : arenaContactSpot(x, y, gapX + missX, gapY + missY, occupied));
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||(fighters[actor].type!=='blade'&&event.comboStep>1);
@@ -1902,12 +1902,21 @@
     ctx.restore();
   }
 
-  function drawArenaDatu(spot = arenaRail, direction = "southeast", walked = 0, appearance = state?.datu ?? 0, now = 0) {
+  function drawArenaDatu(spot = arenaRail, direction = "southeast", walked = 0, appearance = state?.datu ?? 0, now = 0, reaction = null) {
     const look = A.datuLooks[appearance];
+    ctx.save();
+    if(!walked && !reduceMotion()){
+      // Quiet breathing at the rail, anchored at the feet.
+      ctx.translate(spot.x,spot.y);
+      ctx.transform(1,0,Math.sin(now/1600+appearance)*.009,1,0,0);
+      ctx.translate(-spot.x,-spot.y);
+    }
     A.sprite(ctx, spot.x, spot.y, look, {
       fighter: { look, sprite: "datu-" + appearance }, direction, walking: walked > 0,
+      frame: reaction && A.motionFrame({sprite:"datu-"+appearance},reaction+"-"+(direction.endsWith("west")?"west":"east"),0),
       time: walked ? walked * 17 : reduceMotion() ? 0 : now, artScale: arenaDatuScale, smoothArt: true
     });
+    ctx.restore();
   }
 
   function drawArenaSpectators(report, now, includePlayer = true) {
@@ -1920,7 +1929,14 @@
     const enemy = rival >= 0 ? rival : (own + 1) % 3;
     const spectators = [{role:"rival", appearance:enemy, ...rivalArenaRail, direction:"southwest"}];
     if (includePlayer) spectators.push({role:"player", appearance:own, ...arenaRail, direction:"southeast"});
-    for (const watcher of spectators) drawArenaDatu(watcher, watcher.direction, 0, watcher.appearance, now);
+    const recent = !reduceMotion() && playback.strikes?.findLast(event =>
+      event.effect === "hit" && event.damage > 0 && event.at <= playback.elapsed && playback.elapsed-event.at < 600 &&
+      (event.comboStep === 3 || event.hp?.[strikeTarget(event)] === 0 || event.attackSkill));
+    for (const watcher of spectators) {
+      const winning = recent && (recent.actor < playback.teamSize) === (watcher.role === "player");
+      const reaction = !recent ? "watch" : !winning ? "disappointed" : recent.attackSkill ? "yell" : "cheer";
+      drawArenaDatu(watcher, watcher.direction, 0, watcher.appearance, now, globalThis.DangalRoster ? reaction : null);
+    }
     return spectators;
   }
 
@@ -2093,7 +2109,7 @@
         const reactionClip = event.guardClip ?? event.dodgeClip ?? (event.defenseSkill ? "skill" : event.effect === "hit" ? "hurt"
           : sideProfile && event.effect === "block" ? "braced-block"
           : sideProfile ? "backstep" : event.effect);
-        const clip = event.attackClip ?? (event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher"
+        const clip = event.shieldPush && A.combatSet(playback.fighters[actor])?.bank["shield-push-east"] ? "shield-push" : event.attackClip ?? (event.attackSkill ? "skill" : event.comboStep === 3 ? "finisher"
           : event.comboStep === 2 ? "combo" : sideProfile ? "planted-lunge" : "attack");
         const attack = actionAt(actor, event.attackSkill ?? "attack", clip,
           age, launch, receive, { skill: event.attackSkill, combo: event.comboStep, event });
@@ -2201,9 +2217,9 @@
       // A lingering recovery frame must give way once the next approach begins.
       const lunging = action?.anchor.preparation && action.age < 0 && action.age >= -action.anchor.windup;
       const showMovement = moving && !heldImpact && !onContact && !lunging && !evasion && !stagger &&
-        !brace && !(action?.age >= 0 && action.age < 150) && !(action?.age < 0 && action.age >= -80);
+        !brace && !(action?.age >= 0 && action.age < 150);
       const useAction = !showMovement && !down && !lead && action &&
-        (action.age >= 0 || inRange || lunging || evasion && action.effect === "dodge");
+        (action.age >= 0 || inRange && !moving || lunging || evasion && action.effect === "dodge");
       const actionFrame = useAction ? A.battleFrame(playback.fighters[index], action.clip, direction, action.artAge??action.age, reducedMotion) : null;
       const frame = !down && A.combatSet(playback.fighters[index])?.unified
         ? actionFrame ?? A.motionFrame(playback.fighters[index], motion, guardStep?animationTime:standing ? elapsed + index * 110 : footTime, reducedMotion)
@@ -2212,7 +2228,10 @@
         : standing ? "idle" : authoredBackpedal ? "backward" : "walking";
       const transition = globalThis.BahaghariPoseTransitions?.sample(previous?.transition, frame, stateKey, animationTime, {
         snap: reducedMotion || down || playback.finished || onContact || heldImpact || action?.effect === "hit" && action.age >= 0,
-        recovery: !useAction
+        recovery: !useAction,
+        ready: !useAction && standing && !moving && !guardStep &&
+          previous?.transition?.key?.includes(":"),
+        combo: useAction && action.combo > 1 && action.age < 0 && !moving
       });
       const deathAge = elapsed + tail - (playback.deaths?.[index] ?? Infinity);
       playback.footwork[index] = { ...spot, footTime, stride, bearing, goal, target, time: animationTime, offsetX, offsetY, guardWeight,transition };

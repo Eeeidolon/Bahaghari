@@ -404,6 +404,11 @@
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
     const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null),focusChoices=fighters.map(()=>null);
     const combatPositions=(size===1?arenaPositions(0):teamArenaPositions(0,size)).map(p=>({...p}));
+    if(size===5)for(const base of [0,size]){
+      const datu=fighters.findIndex((f,i)=>i>=base&&i<base+size&&f.isDatu);
+      if(datu>=0)[combatPositions[datu],combatPositions[base+2]]=[combatPositions[base+2],combatPositions[datu]];
+    }
+    const origins=combatPositions.map(p=>({...p}));
     const openingChoices = planOpeningTargets(size, combatPositions);
     const followups = [];
     const combinations = fighters.map(() => null);
@@ -500,7 +505,7 @@
       const enemies = enemiesOf(actor);
       const focus = focusTargets[actor];
       // Cover local allies without abandoning an ongoing close exchange.
-      if (trait(actor,'shield') && size > 1 && !underPressure(actor)) {
+      if ((trait(actor,'shield') || fighters[actor].isDatu) && size > 1 && !underPressure(actor)) {
         const from=combatPositions[actor];
         const distance=i=>Math.hypot(combatPositions[i].x-from.x,combatPositions[i].y-from.y);
         const engaged=hp[focus]>0 && distance(focus)<=units[actor].reach+16;
@@ -544,10 +549,11 @@
     }
 
     function result(winner, outcome) {
-      return { events, winner, winningSide: side(winner), outcome, units, duration: at, pace: 1 };
+      return { events, winner, winningSide: side(winner), outcome, units, origins, duration: at, pace: 1 };
     }
 
     const shoveReady = fighters.map(() => 0), pushImmune = fighters.map(() => 0);
+    const spearRetreatReady=fighters.map(()=>0);
     function shieldPush(actor, target) {
       if (!trait(actor,'shield') || at < shoveReady[actor] || at < pushImmune[target]) return null;
       const a = combatPositions[actor], b = combatPositions[target];
@@ -592,7 +598,25 @@
         const id=comboStep===3?'bladeSweep':'bladeThrust';
         weapon={id,...weaponRanges.profiles[id]};
       }
-      if (weapon?.type === 'spear' && attackSkill!=='spear') {
+      let spearRetreat=null;
+      if(weapon?.type==='spear' && !attackSkill && comboStep===1 &&
+        previousRange>=12 && previousRange<20 && at>=spearRetreatReady[actor] && !underPressure(actor)){
+        const from=combatPositions[actor],enemy=combatPositions[target];
+        const sign=Math.sign(enemy.x-from.x)||facing[actor],distance=22-previousRange;
+        const end={x:from.x-sign*distance,y:from.y};
+        const clear=end.x>=44&&end.x<=340&&combatPositions.every((p,i)=>{
+          if(i===actor||i===target||hp[i]<=0)return true;
+          const t=Math.max(0,Math.min(1,(p.x-from.x)/(end.x-from.x)));
+          return Math.hypot(p.x-(from.x+(end.x-from.x)*t),p.y-from.y)>=20;
+        });
+        if(clear){
+          spearRetreat={from:{...from},...end,distance};
+          combatPositions[actor]=end;
+          spearRetreatReady[actor]=at+5000;
+          weapon={id:'spearThrust',...weaponRanges.profiles.spearThrust};
+        }
+      }
+      if (weapon?.type === 'spear' && attackSkill!=='spear' && !spearRetreat) {
         if (previousRange < 20) {
           weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
         } else if (previousRange > weapon.max) {
@@ -615,6 +639,7 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
+        ...(spearRetreat?{spearRetreat}:{}),
         ...(push ? {shieldPush:push} : {}),
         holdAttacker: underPressure(actor), holdDefender: underPressure(target),
         traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],focusChoice:focusChoices[actor],
@@ -794,8 +819,9 @@
         usedSkill[actor] = true;
         datuSkill = fighters[actor].id === -1 ? "rally" : "breakingArc";
         if (datuSkill === "rally") {
-          const positions = teamArenaPositions(at, size);
-          const allies = fighters.map((_, index) => index).filter(index => index !== actor && side(index) === side(actor) && hp[index] > 0)
+          const positions = combatPositions;
+          const allies = fighters.map((_, index) => index).filter(index => index !== actor && side(index) === side(actor) && hp[index] > 0 &&
+            Math.hypot(positions[index].x-positions[actor].x,positions[index].y-positions[actor].y)<=64)
             .sort((a, b) => Math.hypot(positions[a].x - positions[actor].x, positions[a].y - positions[actor].y) -
               Math.hypot(positions[b].x - positions[actor].x, positions[b].y - positions[actor].y)).slice(0, 2);
           const targets = [actor, ...allies];
@@ -838,6 +864,11 @@
       const countering=!skill && counterOpening[actor]?.target===target;
       if(countering)counterOpening[actor]=null;
       const swing = strike(actor, target, skill, comboStep);
+      if(skill==='breakingArc' && swing.effect==='hit'){
+        combinations[target]=null;
+        nextAttack[target]=Math.max(nextAttack[target],at+units[target].recovery*.45);
+        forcedRecoveryUntil[target]=Math.max(forcedRecoveryUntil[target],at+units[target].recovery*.45);
+      }
       if(spearOpening && swing.effect==='hit'){
         combinations[target]=null;
         nextAttack[target]=Math.max(nextAttack[target],at+650);
@@ -961,7 +992,7 @@
           animationSet: "reed-mantle" }, history: [], wins: 0, losses: 0 });
       state.playerDatu = leader("Your Datu", -1, state.teamColor, state.datu);
       team = [...team, state.playerDatu];
-      opponents = [...opponents, leader(state.rival, -2, state.enemyColor, 1)];
+      opponents = [...opponents, leader(state.rival, -2, state.enemyColor, Math.max(0, ["olive-rattan","indigo-clay","rust-sand"].indexOf(state.enemyFaction)))];
       choices = [...choices, "balanced"];
       teamSize = 5;
     }

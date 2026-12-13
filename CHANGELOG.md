@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Faction sprites and bout movement
+
+- Use the new pixel roster for three Datus and 24 Mandirigma looks in village and combat. Pack 30 additional looks for future classes without enabling new mechanics.
+- Center Datus for 5v5, support nearby allies, refine Rally Command and Breaking Arc, and show reactions when spectating. Match rival Datu art to the opposing faction.
+- Allow a short spear retreat when clear and improve planting, combo transitions and recovery while retaining combat pacing.
+- Track nine defective panels and 39 additional high guards in [the repair queue](SPRITE_REPAIRS.md). Temporary pose substitutions remain until redraws are approved. The Quick Battle randomizer stays local.
+- Verified 1,686 packed frames and 5,616 unchanged clip timings. Pose transitions, 512 bout-rule simulations and 450 range simulations passed. Reviewed village and 5v5 locally.
+- To undo this release, revert this commit. Previous main was 8dfaa81.
+
 ## 2026-12-13 — Health bars behind fighters
 
 - Render thin fighter health bars before Mandirigma sprites so nearby fighters naturally cover bars behind them.

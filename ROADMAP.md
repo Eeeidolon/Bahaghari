@@ -2,6 +2,8 @@
 
 Agreed with the player on 2026-12-09. Planning only: this document does not authorize implementing the features below. Values and skill details are proposals to test, not final balance commitments.
 
+[Sprite repair queue](SPRITE_REPAIRS.md) tracks nine defective poses and 39 additional high guards.
+
 ## Priority and approval gate
 
 **Fix fighting behavior first.** The player wants the fights to match their taste before improving other aspects of the game. Do not move on to campaign expansion, village features, or new classes until the player is satisfied with the fighting and asks to proceed.
