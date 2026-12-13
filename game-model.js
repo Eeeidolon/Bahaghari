@@ -581,10 +581,16 @@
       focusTargets[actor]??=target;
       const facingGap = combatPositions[target].x - combatPositions[actor].x;
       if (Math.abs(facingGap) >= 4) facing[actor] = Math.sign(facingGap);
-      const previousRange=spacing[actor][target];
+      const previousRange=fighters[actor].type==='spear'
+        ? Math.max(0,Math.abs(combatPositions[target].x-combatPositions[actor].x)-12.8)
+        : spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
-      if (weapon?.type === 'spear' && previousRange < weapon.min) {
-        weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
+      if (weapon?.type === 'spear') {
+        if (previousRange < 20) {
+          weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
+        } else if (previousRange > weapon.max) {
+          weapon = { id: 'spearThrust', ...weaponRanges.profiles.spearThrust };
+        }
       }
       const push = !attackSkill && comboStep === 1 && shieldPush(actor,target);
       if (push) weapon = {id:'shieldBash', ...weaponRanges.profiles.shieldBash, damage:0};

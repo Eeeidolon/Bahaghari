@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Spear Fighter usable range and close jabs
+
+- Choose spear attacks from current fighter positions rather than remembered exchange spacing. Use weaker close jabs inside full-thrust range and full thrusts when shorter moves cannot reach.
+- Hold feet in usable spear range instead of stepping closer for each attack pose. Preserve walking speed, impact pauses, planted evasion and Shield Fighter protection.
+- Shared campaign and Quick Battle logic; refreshed both entry-point script versions.
+- Updated the obsolete forced-backstep test to require no forced backsteps. Passed syntax checks, 450 weapon-range bouts, 512 bout-rule checks and 480 targeting bouts. Player approved the local 4v4 prototype.
+- Revert this commit to undo these spear changes. Unrelated local randomizer and HUD changes are excluded.
+
+
 ## 2026-12-13 — Shield Fighter protection behavior
 
 - Shield Fighters engage nearby enemies pressuring an injured or outnumbered teammate when free to help.

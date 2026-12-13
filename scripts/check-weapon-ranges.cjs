@@ -19,6 +19,7 @@ for(const size of [1,4,10])for(let seed=1;seed<=150;seed++){
  }
 }
 for(const id of Object.keys(R.profiles))assert(counts.profiles[id]>0,'Unused attack '+id);
-for(const key of ['backsteps','closeJabs','missedLunges'])assert(counts[key]>0,'Missing path '+key);
+for(const key of ['closeJabs','missedLunges'])assert(counts[key]>0,'Missing path '+key);
+assert.equal(counts.backsteps,0,'Holding usable range should not force a backstep');
 assert(R.profiles.spearThrust.max>R.profiles.bladeCut.max&&R.profiles.bladeCut.max>R.profiles.knifeJab.max);
 console.log('PASS: '+bouts+' seeded bouts; per-move ranges, full-thrust spacing, weaker boxed-in jabs and mandatory dodged-lunge recovery. '+JSON.stringify(counts));

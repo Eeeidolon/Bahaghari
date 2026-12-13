@@ -1706,7 +1706,9 @@
       const missY = sideProfile ? 0 : gapX / reach * sidestep;
       const directionToTarget = Math.sign(gapX) || 1;
       const forwardGap = directionToTarget * (to.x - from.x);
-      const withinReach = forwardGap >= 0 && forwardGap <= Math.abs(gapX) + .01 &&
+      const spearRange = fighters[actor].type==='spear' && event.weaponRange;
+      const usableReach = spearRange ? Math.max(Math.abs(gapX),spearRange.max+12.8) : Math.abs(gapX);
+      const withinReach = forwardGap >= 0 && forwardGap <= usableReach + .01 &&
         Math.abs(to.y - from.y - gapY) <= 8;
       const planted = !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
       const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
