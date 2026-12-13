@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Health bars behind fighters
+
+- Render thin fighter health bars before Mandirigma sprites so nearby fighters naturally cover bars behind them.
+- Apply the drawing order to shared campaign/team-bout rendering and the solo Quick Battle renderer. Keep damage numbers in the foreground and retain existing bar spacing.
+- Refresh rendering script versions in both entry points. No combat timing or balance changes.
+- Validation passed JavaScript syntax checks for both renderers. Player approved the local layering change.
+- Revert this commit to undo the layering adjustment. Unrelated local randomizer and team-color experiments are excluded.
+
+
 ## 2026-12-13 — Close spear jabs and health-bar spacing
 
 - Raise close spear jab damage from 65 to 85 percent of base attack. Preserve range, timing, walking speed and impact pauses. Browser contact measurements showed close jabs dominate after enemies close; the adjustment improved sample duel results but overall balance remains provisional.

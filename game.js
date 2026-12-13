@@ -2236,6 +2236,7 @@
     });
     playback.figureFrame = { time: animationTime, finished: playback.finished, reducedMotion, figures };
     drawRallyCues(figures, animationTime, false);
+    A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize, playback.fighters.map(fighter => fighter.teamColor));
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
     for (const index of order) {
       const fighter = playback.fighters[index];
@@ -2276,7 +2277,6 @@
         ctx.save();ctx.globalAlpha=reducedMotion?1:Math.min(1,(800-age)/300);ctx.font='5px monospace';ctx.textAlign='center';ctx.fillStyle='#f2d384';ctx.fillText(label,figure.x,figure.y-44);ctx.restore();
       }
     }
-    A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize, playback.fighters.map(fighter => fighter.teamColor));
     const time = elapsed + tail;
     playback.damageNumbers = playback.damageNumbers.filter(number => time - number.at < damageNumberDuration);
     A.drawArenaDamage(ctx, figures, playback.damageNumbers, time, reducedMotion);

@@ -515,6 +515,12 @@
       ctx.restore();
     }
     arenaArt.floorBlood(ctx, bloodMarks, elapsed, 1.85);
+    const hp = pastContact ? event.hp : beat.previousHealth;
+    const hudFigures = positions.map(x => ({ x: x / 2, y: ground / 2 }));
+    ctx.save();
+    ctx.scale(2, 2);
+    arenaArt.drawFighterHealth(ctx, hudFigures, hp, bout.units, teamSize);
+    ctx.restore();
     for (const i of [target, actor]) {
       const down = pastContact && event.hp[i] === 0;
       const backpedal = (i === target && dodge && age > -155) || (set[i] - from[i]) * facing(i) < 0;
@@ -536,11 +542,8 @@
     }
     if (started) drawEffect(beat, age);
 
-    const hp = pastContact ? event.hp : beat.previousHealth;
-    const hudFigures = positions.map(x => ({ x: x / 2, y: ground / 2 }));
     ctx.save();
     ctx.scale(2, 2);
-    arenaArt.drawFighterHealth(ctx, hudFigures, hp, bout.units, teamSize);
     if (started) arenaArt.drawArenaDamage(ctx, hudFigures, damageNumbers, elapsed, reducedMotion);
     ctx.restore();
     updateHealth(hp);
