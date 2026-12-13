@@ -705,6 +705,15 @@
       return { effect, knockout: spared ? "spared" : "killed" };
     }
 
+    const counterReady=fighters.map(()=>0),counterOpening=fighters.map(()=>null);
+    function prepareCounter(actor,target) {
+      if(!trait(actor,'skirmisher') || at<counterReady[actor] || focusTargets[actor]!==target)return;
+      counterReady[actor]=at+3600;
+      counterOpening[actor]={target,until:at+1800};
+      combinations[actor]=null;
+      nextAttack[actor]=Math.max(forcedRecoveryUntil[actor],at+540);
+    }
+
     function queueCounter(actor, target) {
       usedSkill[actor] = true;
       combinations[actor] = null;
@@ -725,6 +734,7 @@
     }
 
     function considerCombo(actor, target, step, outcome) {
+      if (trait(actor,'skirmisher') && step>=2) return;
       if (step >= 3 || hp[target] === 0 || outcome === "dodge") return;
       const opening = outcome === "hit" ? .35 : fighters[actor].type === "blade" ? .25 : .08;
       const risk = belowHalf(actor) ? .12 : 0;
@@ -744,8 +754,10 @@
       const actor = followup?.actor ?? scheduled;
       if (hp[actor] === 0) continue;
       at = followup?.at ?? nextAttack[actor];
+      const counter=counterOpening[actor];
+      if(counter && (counter.until<at || hp[counter.target]<=0))counterOpening[actor]=null;
       const combo = followup ? null : combinations[actor];
-      const intended = followup?.target ?? combo?.target;
+      const intended = followup?.target ?? combo?.target ?? counterOpening[actor]?.target;
       const target = underPressure(actor) ? frontTarget(actor)
         : hp[intended] > 0 ? intended : targetFor(actor);
       const comboStep = combo && combo.target === target ? combo.step : 1;
@@ -792,6 +804,8 @@
         }
         if (thrust.effect === "dodge" && ready(actor, "skirmisher") && belowHalf(actor)) {
           queueCounter(actor, target);
+        } else if(thrust.effect === "dodge" && trait(actor,'skirmisher')) {
+          prepareCounter(actor,target);
         } else {
           queueFollowup({ at: at + 520, actor, target });
         }
@@ -800,11 +814,19 @@
       const breakingGuard = !followup?.skill && ready(actor, "blade") && attacksBlocked[actor] >= 2;
       if (breakingGuard) usedSkill[actor] = true;
       const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : null);
+      const countering=!skill && counterOpening[actor]?.target===target;
+      if(countering)counterOpening[actor]=null;
       const swing = strike(actor, target, skill, comboStep);
+      if(countering){
+        const event=events.findLast(e=>e.actor===actor && e.target===target && ['hit','block','dodge'].includes(e.effect));
+        if(event){event.counterattack=true;event.text=fighters[actor].name+' counters after the dodge. '+event.text;}
+      }
       if (!enemiesOf(actor).length) return result(actor, swing.knockout);
       if (!followup && !skill && !swing.push && !swing.defenseSkill&&!swing.comboStopped) considerCombo(actor, target, comboStep, swing.effect);
       if (swing.effect === "dodge" && ready(target, "skirmisher") && belowHalf(target)) {
         queueCounter(target, actor);
+      } else if(swing.effect === "dodge") {
+        prepareCounter(target,actor);
       }
     }
     const remaining = [0, 0];

@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Skirmisher short exchanges and dodge counters
+
+- Cap ordinary Skirmisher combos at two hits for short exchanges using existing attack sprites. Preserve existing mobile backsteps and dodge rolls.
+- A successful dodge against the current opponent can ready an ordinary counter after 540 ms, respecting forced recovery, with a 3.6-second cooldown and a limited opening. Counters remain blockable and dodgeable; outnumbered fighters still prioritize frontal threats.
+- Preserve the once-per-bout Slip and Strike special below half HP, walking speed, impact pauses and earlier class behavior. Apply through shared campaign and Quick Battle logic and refresh both entry-point script versions.
+- Validation passed syntax checks, 512 bout-rule checks, 480 targeting bouts and 450 weapon-range bouts. Player approved the local 4v4 prototype. Class balance remains provisional.
+- Revert this commit to undo these Skirmisher changes. Unrelated local randomizer and HUD changes are excluded.
+
+
 ## 2026-12-13 — Blade Fighter combos and guard pressure
 
 - Raise Blade Fighter combo continuation chance by 16 percentage points while retaining existing combo timing, three-strike limit, defensive interruption and recovery rules.
