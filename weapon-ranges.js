@@ -8,7 +8,7 @@
   spearThrust:{name:'Full spear thrust',type:'spear',clip:'spear-thrust',min:20,max:32,damage:1,family:'attack',stage:3},
   spearSweep:{name:'Spear sweep',type:'spear',clip:'spear-sweep',min:8,max:22,damage:.9,family:'attack',stage:4},
   spearJab:{name:'Short spear jab',type:'spear',clip:'spear-jab',min:0,max:24,damage:.85,family:'attack',stage:2},
-  spearCloseJab:{name:'Close spear jab',type:'spear',clip:'spear-close-jab',min:0,max:21,damage:.65,family:'attack',stage:4},
+  spearCloseJab:{name:'Close spear jab',type:'spear',clip:'spear-close-jab',min:0,max:21,damage:.85,family:'attack',stage:4},
   bladeCut:{name:'Blade cut',type:'blade',clip:'diagonal-cut',min:0,max:21,damage:1,family:'attack',stage:4},
   bladeSweep:{name:'Low blade cut',type:'blade',clip:'low-sweep',min:0,max:20,damage:1,family:'attack',stage:4},
   bladeLunge:{name:'Lunging thrust',type:'blade',clip:'planted-lunge',min:0,max:26,lunge:6,missRecovery:480,damage:1.08,family:'attack',stage:3},

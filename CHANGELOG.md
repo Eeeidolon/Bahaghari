@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Close spear jabs and health-bar spacing
+
+- Raise close spear jab damage from 65 to 85 percent of base attack. Preserve range, timing, walking speed and impact pauses. Browser contact measurements showed close jabs dominate after enemies close; the adjustment improved sample duel results but overall balance remains provisional.
+- Offset overlapping fighter health bars into separate rows below their feet, preserving thin bars and minimal HUD. Applies through shared campaign and Quick Battle rendering.
+- Refresh weapon and rendering script versions in both entry points.
+- Validation passed weapon-range checks across 450 seeded bouts and JavaScript syntax. Prior review compared 6,480 seeded bouts and browser contact measurements; player approved close-jab adjustment locally.
+- Revert this commit to undo these changes. Local randomizer, team-color HUD experiments and review artifacts are excluded.
+
+
 ## 2026-12-13 — Skirmisher counter balance
 
 - Ordinary dodge counters end as single strikes without starting a combo. A clean hit cancels a pending ordinary counter opening.

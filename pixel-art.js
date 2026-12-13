@@ -1501,6 +1501,7 @@
   function drawFighterHealth(ctx, figures, hp, units, teamSize) {
     const large = teamSize > 2;
     const width = large ? 16 : 22;
+    const placed = [];
     figures.forEach(({ x, y, down }, index) => {
       if (down) {
         ctx.save();
@@ -1511,10 +1512,15 @@
         ctx.restore();
         return;
       }
-      const left = x - width / 2;
-      rectangle(ctx, "#4a3b2c", left, y + 4, width, 2);
+      let left = x - width / 2, top = y + 4;
+      for(let row=0;row<figures.length+1;row++){
+        top=y+4+row*4;
+        if(!placed.some(bar=>Math.abs(bar.top-top)<4 && left<bar.left+width+2 && left+width+2>bar.left))break;
+      }
+      placed.push({left,top});
+      rectangle(ctx, "#4a3b2c", left, top, width, 2);
       rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c",
-        left, y + 4, Math.round(width * hp[index] / units[index].maxHp), 2);
+        left, top, Math.round(width * hp[index] / units[index].maxHp), 2);
     });
   }
 

@@ -11,7 +11,7 @@ for(const size of [1,4,10])for(let seed=1;seed<=150;seed++){
   const p=R.profiles[e.weaponProfile],r=e.weaponRange;counts.profiles[e.weaponProfile]=(counts.profiles[e.weaponProfile]??0)+1;
   assert.equal(p.type,team[e.actor].type);assert(r.contact>=r.min&&r.contact<=r.max);
   if(r.stepBack){counts.backsteps++;assert(r.previous<r.min);assert(r.previous+r.stepBack>=r.min);}
-  if(e.weaponProfile==='spearCloseJab'){counts.closeJabs++;assert.equal(r.damage,.65);assert(r.previous<20);}
+  if(e.weaponProfile==='spearCloseJab'){counts.closeJabs++;assert.equal(r.damage,.85);assert(r.previous<20);}
   if(e.missedLunge){counts.missedLunges++;assert.equal(e.effect,'dodge');assert(p.lunge>0);assert.equal(e.exposedFor,p.missRecovery);
    const next=report.events.find(n=>n.at>e.at&&n.actor===e.actor&&n.weaponProfile);
    if(next)assert(next.at>=e.at+report.units[e.actor].recovery+p.missRecovery,'Missed lunge bypassed recovery');
