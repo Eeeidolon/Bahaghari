@@ -1695,7 +1695,13 @@
       if(source.contactPlan?.guardClip)event.guardClip=source.contactPlan.guardClip;
       const receiver = A.combatContact(fighters[target], defenseFacing,
         event.effect === "block" ? "guard" : "body", event.guardClip, guardZone);
-      const gapX = (weapon.x - receiver.x) * scale;
+      const fullThrust = event.weaponProfile==='spearThrust';
+      const paintedGapX = (weapon.x - receiver.x) * scale;
+      // Full thrust approaches stop at spear range rather than the shorter
+      // pose-derived pocket. Close jabs keep their authored contact distance.
+      const gapX = fullThrust
+        ? (Math.sign(paintedGapX)||1)*Math.max(Math.abs(paintedGapX),event.weaponRange.contact+12.8)
+        : paintedGapX;
       const gapY = (weapon.y - receiver.y) * scale;
       const reach = Math.hypot(gapX, gapY) || 1;
       const roll = event.dodgeClip === "dodge-roll";
@@ -1767,7 +1773,9 @@
       event.approach = { launch, receive, direction, missX, missY, mobileDodge,
         contact: planted
           ? { x: receive.x - missX + receiver.x * scale, y: receive.y - missY + receiver.y * scale }
-          : { x: launch.x + weapon.x * scale, y: launch.y + weapon.y * scale } };
+          : fullThrust
+            ? { x:receive.x-missX+receiver.x*scale,y:receive.y-missY+receiver.y*scale }
+            : { x: launch.x + weapon.x * scale, y: launch.y + weapon.y * scale } };
       if(event.shieldPush && event.effect==='hit'){
         receive.pushback={...event.shieldPush, shove:true};
         receive.recovery=event.shieldPush.duration;

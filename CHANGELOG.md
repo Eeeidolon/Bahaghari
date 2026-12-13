@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-13 — Full-thrust stopping distance
+
+- Full spear thrusts stop the approach at the greater of authored sprite spacing and the configured thrust contact distance plus body clearance. This makes the longer reach visible without changing walking speed or attack timing.
+- Place thrust contact effects on the receiving fighter. Close jabs retain their existing contact spacing when crowded.
+- Shared campaign and Quick Battle choreography; refreshed script versions in both entry points.
+- Validation passed JavaScript syntax, 450 seeded weapon-range bouts and 512 bout-rule checks. Player approved the local 4v4 spacing with existing sprites.
+- Revert this commit to undo this stopping-distance adjustment. Unrelated local changes are excluded.
+
+
 ## 2026-12-13 — Skirmisher short exchanges and dodge counters
 
 - Cap ordinary Skirmisher combos at two hits for short exchanges using existing attack sprites. Preserve existing mobile backsteps and dodge rolls.
