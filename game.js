@@ -1734,7 +1734,7 @@
       const anchor = source.arenaPositions?.[actor] ??
         (planted ? { x: from.x, y: from.y } : arenaContactSpot(x, y, gapX + missX, gapY + missY, occupied));
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
-      const chaining=comboStarts.has(source)||event.comboStep>1;
+      const chaining=comboStarts.has(source)||(fighters[actor].type!=='blade'&&event.comboStep>1);
       const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
       launch.focusTarget=source.focusTarget??target;
       launch.mutualApproach=mutualApproach;launch.defenderEngaged=defenderEngaged;

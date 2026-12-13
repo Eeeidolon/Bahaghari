@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-13 — Blade Fighter pressure and punishment balance
+
+- Keep the Blade combo-continuation bonus at 16 percentage points after a hit and reduce it to six after a block.
+- Dodged third-strike finishers and Guard Breaks cancel combos and enforce the existing full recovery window. Existing missed-lunge penalties remain.
+- Blade combo endings now use full recovery choreography rather than shortened chaining recovery. Other classes retain their choreography. Preserve walking speed, hit pauses and established combo beats.
+- Shared campaign and Quick Battle behavior; refreshed both entry-point script versions.
+- Validation passed syntax, 512 bout-rule checks, 480 targeting bouts and 450 weapon-range bouts. Tested 100 seeded bouts each in 1v1, 2v2, 4v4 and 5v5, verifying missed commitments respect recovery. Player approved local 4v4; overall balance remains provisional.
+- Revert this commit to undo this balance adjustment. Unrelated local changes are excluded.
+
+
 ## 2026-12-13 — Shield Fighter protection and push balance
 
 - Remove healthy close-range contact alone as a reason to push. Retain pushes for crowd pressure, edge pressure, hostile combos and wounded close defense so ordinary attacks remain the main action.

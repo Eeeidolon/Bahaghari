@@ -646,6 +646,12 @@
       const roll = attackSkill === "skirmisher" ? 1 : rng();
       if (roll < units[target].dodge) {
         pressure[actor]=null;
+        if(trait(actor,'blade') && (comboStep===3 || attackSkill==='blade')){
+          combinations[actor]=null;
+          detail.missedCommitment=true;
+          nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery);
+          forcedRecoveryUntil[actor]=Math.max(forcedRecoveryUntil[actor],at+units[actor].recovery);
+        }
         if(trait(actor,'spear'))nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery*1.2);
         if(weapon?.lunge){detail.missedLunge=true;detail.exposedFor=weapon.missRecovery;nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery)+weapon.missRecovery;forcedRecoveryUntil[actor]=Math.max(forcedRecoveryUntil[actor],nextAttack[actor]);}
         if(trait(target,'skirmisher')){
@@ -745,7 +751,8 @@
       const opening = outcome === "hit" ? .35 : fighters[actor].type === "blade" ? .25 : .08;
       const risk = belowHalf(actor) ? .12 : 0;
       const guarded = nextAttack[target] - at < 370 ? .18 : 0;
-      const bladePressure=trait(actor,'blade')?.16:0;
+      // A landed cut sustains pressure; a caught cut is a riskier continuation.
+      const bladePressure=trait(actor,'blade')?(outcome==='hit'?.16:.06):0;
       const chance = opening + units[actor].pressure + bladePressure - risk - guarded - (step - 1) * .23;
       if (rng() >= chance) return;
       const beat = fighters[actor].type === "skirmisher" ? 425 : fighters[actor].type === "spear" ? 555 : 490;
