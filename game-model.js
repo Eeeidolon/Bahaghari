@@ -346,6 +346,48 @@
       " · Block " + Math.round(unit.guard * 100) + "% · Dodge " + Math.round(unit.dodge * 100) + "%";
   }
 
+  function planOpeningTargets(size, positions) {
+    const choices = positions.map(() => null);
+    if (size < 2) return choices;
+
+    // Prefer a different opening opponent only within this distance of the nearest.
+    const tolerance = 12;
+    for (let side = 0; side < 2; side++) {
+      const first = side * size;
+      const end = side ? positions.length : size;
+      const enemyFirst = side ? 0 : size;
+      const enemyEnd = side ? size : positions.length;
+      const ranked = [];
+      for (let actor = first; actor < end; actor++) {
+        const from = positions[actor];
+        const targets = [];
+        for (let target = enemyFirst; target < enemyEnd; target++) {
+          const to = positions[target];
+          targets.push({ target, distance: Math.hypot(to.x - from.x, to.y - from.y) });
+        }
+        targets.sort((a, b) => a.distance - b.distance || a.target - b.target);
+        if (targets.length) {
+          const alternatives = targets.filter(option => option.distance <= targets[0].distance + tolerance);
+          ranked.push({ actor, alternatives });
+        }
+      }
+
+      // Give the fighters with the fewest nearby options first choice.
+      ranked.sort((a, b) => a.alternatives.length - b.alternatives.length || a.actor - b.actor);
+      const claimed = new Set();
+      for (const { actor, alternatives } of ranked) {
+        const nearest = alternatives[0];
+        const selected = alternatives.find(option => !claimed.has(option.target)) ?? nearest;
+        choices[actor] = {
+          ...selected, nearest: nearest.target, nearestDistance: nearest.distance,
+          previousDistance: Infinity, margin: tolerance, opening: true
+        };
+        claimed.add(selected.target);
+      }
+    }
+    return choices;
+  }
+
   function simulate(player, enemy, choice, rng = Math.random, { teamSupport = false } = {}) {
     const team = Array.isArray(player) ? player : [player];
     const rivals = Array.isArray(enemy) ? enemy : [enemy];
@@ -362,6 +404,7 @@
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
     const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null),focusChoices=fighters.map(()=>null);
     const combatPositions=(size===1?arenaPositions(0):teamArenaPositions(0,size)).map(p=>({...p}));
+    const openingChoices = planOpeningTargets(size, combatPositions);
     const followups = [];
     const combinations = fighters.map(() => null);
     const spacing=fighters.map(()=>fighters.map(()=>Infinity)),attackTurns=fighters.map(()=>0);
@@ -378,11 +421,17 @@
     const record = (actor, target, effect, text, detail) => {
       const notes=(detail?.traits??[]).map(proc=>({steadyGuard:'Steady Guard ends the combo.',exploitOpening:'Exploit Opening quickens the next approach.',keepDistance:'Keep Your Distance pushes the approach back.',relentlessPressure:'Relentless Pressure lowers block chance by '+Math.round((proc.penalty??0)*100)+' points.'}[proc.id]));
       if(detail?.weaponRange?.stepBack)notes.push('Makes room before the thrust.');
-      if(detail?.weaponProfile==='spearCloseJab')notes.push('Uses a weaker close jab without room for a full thrust.');
+      if (detail?.weaponProfile === 'spearCloseJab') notes.push('Uses a short jab at close range.');
       if(detail?.missedLunge)notes.push('The missed lunge leaves a longer recovery.');
       if(['hit','block','dodge'].includes(effect)&&root.BahaghariPlaceContact){
         const placed=root.BahaghariPlaceContact({fighters,units,positions:combatPositions,focusTargets,beforeHp:events.at(-1)?.hp??units.map(u=>u.maxHp),event:{at,actor,target,effect,hp:hp.slice(),...detail}});
-        placed.forEach((p,i)=>{combatPositions[i]={x:p.x,y:p.y};});detail.arenaPositions=placed.map(p=>({x:p.x,y:p.y}));detail.contactPlan=placed.contactPlan;
+        placed.forEach((p, i) => { combatPositions[i] = { x: p.x, y: p.y }; });
+        detail.arenaPositions = placed.map(p => ({ x: p.x, y: p.y }));
+        detail.contactPlan = placed.contactPlan;
+        if (placed.pushback) {
+          combatPositions[target].x += placed.pushback.x;
+          combatPositions[target].y += placed.pushback.y;
+        }
       }else if(['hit','block','dodge'].includes(effect)){
         const from=combatPositions[actor],to=combatPositions[target],sign=Math.sign(to.x-from.x)||(actor<size?1:-1);
         const art=root.BahaghariArt,profile=detail?.weaponProfile?weaponRanges.profiles[detail.weaponProfile]:null;
@@ -391,7 +440,7 @@
         const weapon=art?.combatContact(fighters[actor],heading,'weapon',clip),receiver=art?.combatContact(fighters[target],opposite,'body');
         const dx=weapon?(weapon.x-receiver.x)*.64:sign*((detail?.weaponRange?.contact??units[actor].reach)+12.8),dy=weapon?(weapon.y-receiver.y)*.64:0;
         const occupied=focusTargets[target]!=null&&focusTargets[target]!==actor&&hp[focusTargets[target]]>0;
-        const share=occupied ? .72 : Math.hypot(to.x-from.x,to.y-from.y)>Math.hypot(dx,dy) ? .5 : 1;
+        const share = detail.holdDefender ? 1 : detail.holdAttacker ? 0 : occupied ? .72 : Math.hypot(to.x-from.x,to.y-from.y)>Math.hypot(dx,dy) ? .5 : 1;
         const x=from.x+(to.x-from.x-dx)*share,y=from.y+(to.y-from.y-dy)*share;
         const fitX=Math.max(44-Math.min(0,dx),Math.min(340-Math.max(0,dx),x)),fitY=Math.max(82-Math.min(0,dy),Math.min(197-Math.max(0,dy),y));
         combatPositions[actor]={x:fitX,y:fitY};combatPositions[target]={x:fitX+dx,y:fitY+dy};
@@ -408,11 +457,59 @@
       return hp[ally] / units[ally].maxHp < .65 || combinations[enemy]?.target === ally ? ally : null;
     }
 
+    const facing = fighters.map((_, index) => side(index) ? -1 : 1);
+
+    function underPressure(actor) {
+      const enemies = enemiesOf(actor);
+      if (enemies.length < 2) return false;
+      if (!hp.some((health, i) => health > 0 && i !== actor && side(i) === side(actor))) return true;
+      const from = combatPositions[actor];
+      return enemies.filter(i => {
+        const other = combatPositions[i];
+        const distance = Math.hypot(other.x - from.x, other.y - from.y);
+        return distance <= units[i].reach + 16 || (focusTargets[i] === actor && distance <= 58);
+      }).length >= 2;
+    }
+
+    function frontTarget(actor) {
+      const from = combatPositions[actor];
+      const enemies = enemiesOf(actor);
+      const nearby = enemies.filter(i => {
+        const other = combatPositions[i];
+        return Math.hypot(other.x - from.x, other.y - from.y) <= Math.max(units[actor].reach, units[i].reach) + 16;
+      });
+      const candidates = nearby.length ? nearby : enemies.filter(i => focusTargets[i] === actor);
+      const threats = candidates.length ? candidates : enemies;
+      const front = threats.filter(i => (combatPositions[i].x - from.x) * facing[actor] >= 0);
+      const focus = focusTargets[actor];
+      const choice = selectCombatTarget(actor, focus, front.length ? front : threats, combatPositions, 4);
+      openingChoices[actor] = null;
+      if (choice.target !== focus) {
+        focusSelectedAt[actor] = at;
+        focusChoices[actor] = choice;
+      }
+      return focusTargets[actor] = choice.target;
+    }
+
     function targetFor(actor) {
-      const enemies=enemiesOf(actor),focus=focusTargets[actor];
-      const choice=selectCombatTarget(actor,focus,enemies,combatPositions);
-      if(choice.target!==focus){focusSelectedAt[actor]=at;focusChoices[actor]=choice;}
-      return focusTargets[actor]=choice.target;
+      const enemies = enemiesOf(actor);
+      const focus = focusTargets[actor];
+      const opening = openingChoices[actor];
+      openingChoices[actor] = null;
+      const choice = opening && enemies.includes(opening.target)
+        ? opening
+        : selectCombatTarget(actor, focus, enemies, combatPositions, 16);
+      // Allow for the gap between sprite centers and the visible contact point.
+      // A closer passerby should not break an ongoing close exchange.
+      const engagementDistance = units[actor].reach + 16;
+      if (!choice.opening && choice.previousDistance <= engagementDistance) {
+        return focus;
+      }
+      if (choice.target !== focus || choice.opening) {
+        focusSelectedAt[actor] = at;
+        focusChoices[actor] = choice;
+      }
+      return focusTargets[actor] = choice.target;
     }
 
     function result(winner, outcome) {
@@ -421,15 +518,12 @@
 
     function strike(actor, target, attackSkill = null, comboStep = 1) {
       focusTargets[actor]??=target;
+      const facingGap = combatPositions[target].x - combatPositions[actor].x;
+      if (Math.abs(facingGap) >= 4) facing[actor] = Math.sign(facingGap);
       const previousRange=spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
-      let stepBack=0;
-      if(weapon&&weapon.min>0&&previousRange<weapon.min){
-        const positions=teamArenaPositions(at,size),a=positions[actor],b=positions[target],distance=Math.hypot(a.x-b.x,a.y-b.y)||1,dx=(a.x-b.x)/distance,dy=(a.y-b.y)/distance;
-        let room=Math.min(dx>0?(340-a.x)/dx:dx<0?(44-a.x)/dx:Infinity,dy>0?(197-a.y)/dy:dy<0?(82-a.y)/dy:Infinity);
-        const needed=weapon.min+2-previousRange;
-        if(room>=needed){stepBack=needed;nextAttack[actor]+=Math.round(needed/(.085*units[actor].movement));}
-        else weapon={id:'spearCloseJab',...weaponRanges.profiles.spearCloseJab};
+      if (weapon?.type === 'spear' && previousRange < weapon.min) {
+        weapon = { id: 'spearCloseJab', ...weaponRanges.profiles.spearCloseJab };
       }
       const contactRange=weapon?Math.max(weapon.min,weapon.max-(weapon.lunge??0)-2):units[actor].reach*.65;
       spacing[actor][target]=spacing[target][actor]=contactRange;
@@ -444,8 +538,9 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
+        holdAttacker: underPressure(actor), holdDefender: underPressure(target),
         traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],focusChoice:focusChoices[actor],
-        ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
+        ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack:0,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})
       };
@@ -567,7 +662,8 @@
       at = followup?.at ?? nextAttack[actor];
       const combo = followup ? null : combinations[actor];
       const intended = followup?.target ?? combo?.target;
-      const target = hp[intended] > 0 ? intended : targetFor(actor);
+      const target = underPressure(actor) ? frontTarget(actor)
+        : hp[intended] > 0 ? intended : targetFor(actor);
       const comboStep = combo && combo.target === target ? combo.step : 1;
       if (followup?.skill && target !== followup.target) continue;
       exchange++;
@@ -652,6 +748,14 @@
   }
 
   function teamArenaPositions(elapsed, size = 2) {
+    // Give each opening row a distinct nearest opponent before free movement starts.
+    if (elapsed === 0 && size >= 2 && size <= 5) {
+      const rowGap = Math.min(44, 104 / (size - 1));
+      return Array.from({ length: size * 2 }, (_, index) => ({
+        x: index < size ? 128 : 256,
+        y: 138 + (index % size - (size - 1) / 2) * rowGap
+      }));
+    }
     const seconds = elapsed / 1000;
     const centerX = 192 + Math.sin(seconds / 5) * 18;
     const centerY = 133 + Math.sin(seconds / 6) * 9;

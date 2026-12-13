@@ -23,7 +23,7 @@
   return {id:key,...profiles[key]};
  }
  function forClip(type,clip){for(const[id,p]of Object.entries(profiles))if(p.type===type&&p.clip===clip)return{id,...p};return null;}
- const descriptions={shield:'Short reach: shield bash at touching distance, short blade cut just beyond it.',spear:'Longest reach: make room for a full thrust; use a weaker close jab when boxed in.',blade:'Medium reach: cuts and committed stepping thrusts. Dodged lunges leave extra recovery.',skirmisher:'Very short reach: close knife strikes and short lunges. Dodged lunges leave extra recovery.'};
+ const descriptions={shield:'Short reach: shield bash at touching distance, short blade cut just beyond it.',spear:'Longest reach: use a full thrust at range or a weaker jab up close.',blade:'Medium reach: cuts and committed stepping thrusts. Dodged lunges leave extra recovery.',skirmisher:'Very short reach: close knife strikes and short lunges. Dodged lunges leave extra recovery.'};
  const api={profiles,cycles,choose,forClip,descriptions};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.BahaghariWeaponRanges=api;
 })(globalThis);

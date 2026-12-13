@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-13 — Steadier combat targeting and footwork
+
+- Start team bouts in opposing rows and choose opening targets from the same starting positions. Prefer an unclaimed opponent within 12 arena units of the closest option.
+- Keep nearby targets through exchanges. When outnumbered, prioritize opponents in front and let challengers close the gap.
+- Plant fighters in usable range, use close spear jabs and keep walking frames moving during short steps and transitions. Preserve walking speed and impact pauses.
+- Updated campaign and Quick Battle script versions. The Quick Battle randomizer remains local.
+- Validation included JavaScript syntax checks, opening assignments for 2v2, 4v4 and 5v5, and player review of local combat.
+
 ## 2026-12-13 — Expand the combat and animation roadmap
 
 - Added provisional six-attribute baselines for current classes and the planned Archer and Javelin Fighter, with guidance to avoid overlap with existing combat stats. Combat behavior remains the first priority.
