@@ -12,6 +12,12 @@
     { hair: "#272633", skin: "#b88063", light: "#dfa487", shade: "#82584c",
       cloth: "#676e80", fold: "#41404d", sheen: "#8b8b9a", trim: "#cbba96", leg: "#786153" }
   ];
+  const teamCloth = {
+    indigo: { cloth: "#535a78", fold: "#34394e", sheen: "#7c85a7", trim: "#c6bd9c" },
+    crimson: { cloth: "#a45445", fold: "#663532", sheen: "#ca7660", trim: "#e5b57c" },
+    jade: { cloth: "#506b43", fold: "#304331", sheen: "#789558", trim: "#d1bc7b" },
+    gold: { cloth: "#95713a", fold: "#5d492b", sheen: "#bd9550", trim: "#f0d28c" }
+  };
   const profileClips = root.BahaghariSpriteAtlas.classes.blade.looks.map(look => look.clips["battle-idle-east"]);
   const profileSheet = new Image();
   profileSheet.src = "art/sprites/mandirigmas/" + profileClips[0].file + "?v=18";
@@ -96,7 +102,7 @@
   function fighter(ctx, x, ground, options) {
     const { gear, scale, facing, down, age, reducedMotion } = options;
     const [lean, sink, front, rear, handX, handY, degrees] = poseFor(options);
-    const p = palettes[gear];
+    const p = { ...palettes[gear], ...teamCloth[options.teamColor] };
     const shoulder = [lean, -39 + sink];
     const hip = lean * .34;
     const hipY = -21 + sink;

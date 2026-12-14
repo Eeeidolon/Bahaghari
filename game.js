@@ -8,7 +8,7 @@
   const reduceMotion = () => preferences?.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
   const get = id => document.getElementById(id);
   const previewCanvas = get("duel-scene");
-  if (previewCanvas && !["1v1", "2v2", "4v4"].includes(new URLSearchParams(location.search).get("mode"))) return;
+  if (previewCanvas && !previewCanvas.dataset?.prototypeShowdown && !["1v1", "2v2", "4v4"].includes(new URLSearchParams(location.search).get("mode"))) return;
   const overlay = get("overlay");
   const canvas = previewCanvas ?? get("scene");
   if (previewCanvas) canvas.height = A.H * 2;
@@ -270,7 +270,7 @@
     dialog("opening", "Choose your Datu",
       "<p>Lead your settlement through a 20-day rivalry. Both Datus join a 5v5 showdown on a random day from 15–20.</p>" +
       '<label class="field">Team outfit color<select id="team-color">' + Object.entries(M.teamColors).map(([id, color]) =>
-        '<option value="' + id + '">' + color.name + '</option>').join("") + '</select></label><div class="datu-grid">' + options +
+        '<option value="' + id + '">' + color.name + '</option>').join("") + '</select></label><label><input type="checkbox" id="prototype-classes"> Include five prototype classes in this campaign</label><div class="datu-grid">' + options +
       "</div><div class='actions'><button data-back-menu>Main Menu</button></div>", false);
     overlay.querySelector("[data-back-menu]").addEventListener("click", showMainMenu);
     overlay.querySelectorAll("[data-datu]").forEach(button => {
@@ -284,7 +284,7 @@
         homecomingTravel = null;
         assignmentNotice = null;
         campaignReady = true;
-        state = M.createCampaign(choice, Math.random, get("team-color").value);
+        state = M.createCampaign(choice, Math.random, get("team-color").value, get("prototype-classes").checked);
         placeDatu("village", A.villageSpawn);
         villagersById.clear();
         save();
@@ -307,6 +307,8 @@
     dialog("fighter", fighter.name, '<div class="fighter-profile"><div id="profile-art"></div><div>' +
       "<h3>" + M.classes[fighter.type].name + " · Level " + fighter.level + "</h3>" +
       "<p>" + M.personalities[fighter.personality].name + ' · “' + M.personalities[fighter.personality].dialogue + '”</p>' +
+      "<p class='attribute-line'>" + M.attributeText(fighter.attributes,true) + "</p>" +
+      (fighter.focus != null ? "<p>Next level · " + M.attributeNames[fighter.focus] + " +1</p>" : "") +
       "<p>" + fighter.xp + " / " + M.xpNeeded(fighter.level) + " XP · " + record(fighter.wins, fighter.losses) +
       "</p><p>Attack interval " + (M.stats(fighter, M.stances.balanced).interval / 1000).toFixed(1) +
       " s · Fatigue " + fighter.fatigue + " / 4</p>" + injury + assignment +
@@ -404,12 +406,28 @@
     dialog("train", "Training yard", "<p>Training grants 3 XP. That Mandirigma sits out today’s bout.</p>" +
       (practicing.length ? "<p>Training roster · " + practicing.map(fighter => fighter.name).join(", ") + ".</p>" : "") +
       (ready.length ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) +
-      "</select></label><div class='actions'><button data-train class='primary'>Assign training</button></div>"
+      "</select></label><label class='field'>Next level · +1 attribute<select name='growth'></select></label>" +
+      "<p>Natural growth favors class strengths that need work. A chosen focus lasts until the next level or until you change it. Maximum 5 per attribute.</p><div class='actions'><button data-train class='primary'>Assign training</button></div>"
       : "<p>No Mandirigmas are free to train today.</p>"));
+    const growth = overlay.querySelector("[name=growth]");
+    function showGrowth() {
+      const f = formFighter();
+      if (!f || !growth) return;
+      growth.replaceChildren(new Option("Natural growth", "-1"));
+      M.attributeNames.forEach((name,i)=>{
+        const value = f.attributes[i];
+        const option = new Option(name+" · "+value+(value===5?" (max)":" → "+(value+1)),i);
+        option.disabled = value===5;
+        growth.add(option);
+      });
+      growth.value = f.focus ?? -1;
+    }
+    overlay.querySelector("[name=fighter]")?.addEventListener("change",showGrowth);
+    if (growth) showGrowth();
     overlay.querySelector("[data-train]")?.addEventListener("click", () => {
       const fighter = formFighter();
       if (!fighter) return;
-      confirmAssignment(M.train(state, fighter), fighter, fighter.name + " is heading to a practice post.",
+      confirmAssignment(M.train(state, fighter, Number(growth.value)), fighter, fighter.name + " is heading to a practice post.",
         fighter.name + " is practicing at the post.");
     });
   }
@@ -430,7 +448,7 @@
       '<figure><canvas id="visitor-before" width="96" height="112" aria-label="Visitor in neutral travel clothes"></canvas><figcaption>Travel clothes</figcaption></figure>' +
       '<span aria-hidden="true">→</span><figure><canvas id="visitor-after" width="96" height="112" aria-label="Same visitor wearing your faction outfit"></canvas>' +
       '<figcaption>' + datuLabels[state.datu] + '</figcaption></figure></div>' +
-      '<p class="recruit-identity-note">Same fighter · faction outfit after joining</p><p>' + M.fighterStatText(offer.fighter) + "</p><p>Leaves after campaign day " + offer.expiresOn +
+      '<p class="recruit-identity-note">Same fighter · faction outfit after joining</p><p>' + M.fighterStatText(offer.fighter) + "</p><p class='attribute-line'>" + M.attributeText(offer.fighter.attributes,true) + "</p><p>Leaves after campaign day " + offer.expiresOn +
       "</p><p>Food needed each day after accepting: " + (M.consumption(state) + 1) +
       "</p><button data-recruit " + (state.gold < offer.cost ? "disabled" : "") + ">" +
       (offer.cost ? "Hire for " + offer.cost + " gold" : "Welcome volunteer") + "</button></div>" : "";
@@ -490,7 +508,7 @@
     const teams = teamSize > 1;
     const format = state.day === state.datuDay ? "5v5 Datu showdown" : teamSize + "v" + teamSize;
     const intel = state.scouted ? '<div class="scouting-lineup">' + opponents.map(enemy => "<div><strong>" + label(enemy) +
-      "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p></div>").join("") + "</div>" :
+      "</strong><p>Level " + enemy.level + " · " + M.personalities[enemy.personality].name + "</p><p>" + M.attributeText(enemy.attributes) + "</p></div>").join("") + "</div>" :
       "<strong>" + (teams ? "Opponents unknown" : "Opponent unknown") + "</strong><p>Scout for 4 gold to reveal today’s lineup.</p>";
     const maxWager = Math.min(state.gold, 30);
     const wager = Math.min(Number(choices.wager) || 0, maxWager);
@@ -510,6 +528,7 @@
     dialog("arena", "Prepare for " + format, "<p>" + explanation + '</p><div class="opponent">' + intel +
       (state.scouted ? "" : '<button data-scout ' + (state.gold < 4 ? "disabled" : "") + '>Send a scout</button>') +
       "</div>" + unavailableNote + (available.length >= teamSize ? "<form id='bout-form'>" + fields +
+      (state.day===state.datuDay ? "<p class='attribute-line' id='leader-attributes'></p>" : "") +
       '<label class="field">Gold wager<input name="wager" type="number" min="0" max="' +
       maxWager + '" value="' + wager + '" step="1" required></label>' +
       '<div id="bout-payout" aria-live="polite" aria-atomic="true"></div>' +
@@ -570,9 +589,16 @@
         stats.className = "fighter-stats";
         stats.title = "Attacks show base cadence; movement is relative to normal speed. Recovery is time after a strike. Injury, fatigue and personal speed affect all three.";
         stats.textContent = M.fighterStatText(fighter, stanceSelectors[index].value);
-        guides[index].replaceChildren(stats, document.createElement("br"), heading, document.createElement("br"),
+        guides[index].replaceChildren(stats, document.createElement("br"), M.attributeText(fighter.attributes), document.createElement("br"), heading, document.createElement("br"),
           'Passive · '+M.classTraits[fighter.type].name+' · '+M.classTraits[fighter.type].description,document.createElement('br'),skill.name + " · " + skill.description);
       });
+      const leader = get("leader-attributes");
+      if (leader) {
+        const selected = selectors.map(s=>findFighter(s.value)).filter(Boolean);
+        leader.textContent = new Set(selected).size===4 ?
+          "Your Datu · Team average · "+M.attributeText(M.leaderAttributes(selected)) :
+          "Select four different fighters to preview your Datu.";
+      }
     }
     selectors.forEach(selector => selector.addEventListener("change", updateClassGuides));
     stanceSelectors.forEach(selector => selector.addEventListener("change", updateClassGuides));
@@ -944,7 +970,8 @@
       const target = strikeTarget(event);
       const delay = Math.max(delays[event.actor], delays[target]);
       if (!isStrike(event)) {
-        event.at = precedingStrike?.sourceAt === event.at ? precedingStrike.at : event.at + delay;
+        event.at = !event.step && precedingStrike?.sourceAt === event.at ? precedingStrike.at : event.at + delay;
+        if(event.step)event.step.at=event.at;
         continue;
       }
       precedingStrike = event;
@@ -1606,7 +1633,7 @@
     const moves = new Map();
     for (const [index, fighter] of fighters.entries()) {
       if (!A.combatSet(fighter)) continue;
-      const { attacks, twoHits, threeHits, skill = "skill" } = routes[fighter.type];
+      const { attacks, twoHits, threeHits, skill = "skill" } = routes[fighter.type] ?? routes.blade;
       const strikes = events.filter(event => event.actor === index && isStrike(event));
       let regular = 0;
       let combo = twoHits;
@@ -1649,6 +1676,18 @@
       const hpBefore = previousHp;
       previousHp = source.hp;
       events.push(event);
+      if(event.effect==='reposition'){
+        const last=tracks[event.actor].at(-1);
+        event.at=Math.ceil(Math.max(event.at,(last?.at??0)+(last?.recovery??0))+event.travel+44);
+        event.step={...event.end,at:event.at,role:'move',approachOrigin:event.start,recovery:0};
+        tracks[event.actor].push(event.step);
+        continue;
+      }
+      if(event.effect==='pickup'){
+        const last=tracks[event.actor].at(-1);
+        event.at=Math.max(event.at,(last?.at??0)+540);
+        continue;
+      }
       if (!isStrike(event)) continue;
       const actor = event.actor;
       const target = strikeTarget(event);
@@ -1690,7 +1729,7 @@
       const weapon = A.combatContact(fighters[actor], attackFacing, "weapon", event.attackClip);
       const guardZone = weapon.y < -34 ? "high" : weapon.y > -17 ? "low" : "center";
       if (event.effect === "block" && guardZone === "low" && ["olive-rattan", "indigo-clay", "rust-sand"].includes(A.combatSet(fighters[target])?.faction)) {
-        event.guardClip = { blade: "low-parry", shield: "shield-low-brace", spear: "spear-low-parry", skirmisher: "crossed-low-guard" }[defenseType];
+        event.guardClip = { blade: "low-parry", shield: "shield-low-brace", spear: "spear-low-parry", skirmisher: "crossed-low-guard" }[defenseType] ?? "low-parry";
       }
       if(source.contactPlan?.guardClip)event.guardClip=source.contactPlan.guardClip;
       const receiver = A.combatContact(fighters[target], defenseFacing,
@@ -1716,7 +1755,7 @@
       const usableReach = spearRange ? Math.max(Math.abs(gapX),spearRange.max+12.8) : Math.abs(gapX);
       const withinReach = forwardGap >= 0 && forwardGap <= usableReach + .01 &&
         Math.abs(to.y - from.y - gapY) <= 8;
-      const planted = !!event.spearRetreat || !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
+      const planted = !!event.projectile || !!event.spearRetreat || !!event.shieldPush || (source.contactPlan?.planted ?? withinReach);
       const defenderFocus=tracks[target].findLast(spot=>spot.role==='attack')?.focusTarget??initialFocus?.[target];
       const defenderEngaged=defenderFocus!=null&&defenderFocus!==actor&&hpBefore[defenderFocus]>0;
       const holding = event.holdAttacker || event.holdDefender;
@@ -1735,7 +1774,7 @@
         (planted ? { x: from.x, y: from.y } : arenaContactSpot(x, y, gapX + missX, gapY + missY, occupied));
       const recovery=units[actor].recovery??M.stats(fighters[actor],M.stances.balanced).recovery;
       const chaining=comboStarts.has(source)||(fighters[actor].type!=='blade'&&event.comboStep>1);
-      const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
+      const launch = { ...anchor, role:'attack',target, facing: attackFacing, windup:event.projectile?event.projectile.draw+event.projectile.flight:event.attackSkill==='heavy'?720:event.attackSkill?250:(units[actor].windup??500)*(event.comboStep>1?.45:1),recovery:event.attackSkill?Math.min(520,recovery*.45):recovery*(chaining ? .18 : 1),boostUntil:openingUntil[actor] };
       launch.focusTarget=source.focusTarget??target;
       launch.mutualApproach=mutualApproach;launch.defenderEngaged=defenderEngaged;
       launch.crowdAdjustment = !planted && Math.hypot(anchor.x - x, anchor.y - y) > .01;
@@ -1919,6 +1958,59 @@
     ctx.restore();
   }
 
+  // Replay only recorded changes. Rendering a paused or rewound bout never spends ammo.
+  function rangedView(time, figures, reduced) {
+    const counts=playback.fighters.map(f=>M.classes[f.type].ammo);
+    const dropped=new Map(), flights=[];
+    for(const e of playback.events){
+      const shot=e.projectile, age=time-e.at;
+      if(!shot && e.effect!=="pickup")continue;
+      const f=figures[e.actor], fighter=playback.fighters[e.actor];
+      if(shot){
+        if(age < -shot.flight)continue;
+        counts[e.actor]=shot.ammo;
+        if(age<0 && !reduced){
+          const t=1+age/shot.flight, a=e.approach.launch,b=e.approach.contact;
+          const end=shot.drop??b;
+          const ex=end.x,ey=shot.drop?end.y:b.y;
+          flights.push({x:a.x+(ex-a.x)*t,y:a.y-24+(ey-a.y+24)*t-6*Math.sin(t*Math.PI),
+            angle:Math.atan2(ey-a.y+24-6*Math.PI*Math.cos(t*Math.PI),ex-a.x),kind:shot.kind});
+        }else if(age>=0 && shot.drop)dropped.set(shot.id,{...shot.drop,kind:shot.kind});
+      }else if(age>=0){
+        counts[e.actor]=e.ammo;
+        dropped.delete(e.pickupId);
+      }else if(age>=-520&&!reduced&&!f.down){
+        // Only completed pickups enter the event stream. Move the prop from
+        // the floor to the hand once, then stow it on the same timeline.
+        const pose=age < -320?'pickup':age < -140?'grasp':'stow';
+        if(age>=-320){counts[e.actor]=e.ammo;dropped.delete(e.pickupId);}
+        f.frame=A.motionFrame(fighter,pose+'-'+(f.direction.endsWith('west')?'west':'east'),0,true);
+        f.transitionFrom=null;
+        f.transitionAlpha=1;
+      }
+    }
+    function draw(item){
+      const length=item.kind==='archer'?9:14;
+      ctx.save();ctx.translate(item.x,item.y);ctx.rotate(item.angle??-.18);
+      ctx.fillStyle='#492911';ctx.fillRect(-length,-.9,length,1.8);
+      ctx.fillStyle='#f7c875';ctx.fillRect(-length,-.45,length,.8);
+      ctx.fillStyle='#fff0cc';ctx.beginPath();ctx.moveTo(2,0);ctx.lineTo(-1,-1.25);ctx.lineTo(-1,1.25);ctx.fill();ctx.restore();
+    }
+    for(const item of dropped.values())draw(item);
+    counts.forEach((count,i)=>{
+      const f=figures[i];
+      if(count==null)return;
+      f.ammo=count;
+      if(f.down)return;
+      ctx.save();ctx.fillStyle='#241911';ctx.fillRect(f.x-9,f.y+7,18,2.4);
+      const step=18/M.classes[playback.fighters[i].type].ammo;
+      ctx.fillStyle='#ffdc91';
+      for(let k=0;k<count;k++)ctx.fillRect(f.x-8.7+step*k,f.y+7.3,step-.7,1.8);
+      ctx.restore();
+    });
+    return ()=>flights.forEach(draw);
+  }
+
   function drawArenaSpectators(report, now, includePlayer = true) {
     // Leaders fighting in a Datu bout must not also appear in the audience.
     if (report.datuBout || playback.fighters.some(fighter => fighter.isDatu)) return [];
@@ -2035,11 +2127,13 @@
     function actionAt(index, action, clip, age, anchor, opponentAnchor, detail) {
       const fighter = playback.fighters[index];
       let artAge=age;
-      if(action==='attack'&&!detail.skill){
+      if(action==='attack'&&!detail.skill || detail.event?.actor===index && M.weaponRanges.prototypeMoves[fighter.type]){
+        const flight=detail.event?.projectile?.flight??0;
+        age+=flight;
         const unit=playback.units?.[index]??M.stats(fighter,M.stances.balanced),bank=A.combatSet(fighter)?.bank[clip+'-'+anchor.facing];
         if(bank){const lead=bank.frames.slice(0,bank.impactFrame).reduce((n,f)=>n+f.durationMs,0),total=bank.frames.reduce((n,f)=>n+f.durationMs,0);
           const recovery=detail.event?.approach?.launch.recovery??((unit.recovery??1050)*(fighter.type==='spear'&&detail.event?.effect==='dodge'?1.2:1)+(detail.event?.exposedFor??0));
-          artAge=age<0?age*lead/(detail.event?.approach?.launch.windup??unit.windup??500):age*(total-lead)/recovery;
+          artAge=age<0?age*lead/Math.max(1,(detail.event?.approach?.launch.windup??unit.windup??500)-flight):age*(total-lead)/recovery;
         }
       }
       const pose = A.combatPose(fighter.type, action, detail.combo ? artAge * 1.25 : artAge, reducedMotion);
@@ -2254,7 +2348,8 @@
       };
     });
     playback.figureFrame = { time: animationTime, finished: playback.finished, reducedMotion, figures };
-    drawRallyCues(figures, animationTime, false);
+    const drawFlights=playback.fighters.some(f=>M.classes[f.type].ammo)?rangedView(animationTime,figures,reducedMotion):null;
+    drawRallyCues(figures, animationTime);
     A.drawFighterHealth(ctx, figures, playback.hp, report.units, teamSize, playback.fighters.map(fighter => fighter.teamColor));
     const order = figures.map((_, index) => index).sort((a, b) => figures[a].y - figures[b].y);
     for (const index of order) {
@@ -2270,6 +2365,7 @@
           ? (Math.sin(elapsed / 170 + index) > 0 ? 1 : -1) : 0
       });
     }
+    drawFlights?.();
     for (const event of impacts) {
       if (event.effect === "foot-dust") {
         const { x, y, facing } = event.contact;
@@ -2299,7 +2395,6 @@
     const time = elapsed + tail;
     playback.damageNumbers = playback.damageNumbers.filter(number => time - number.at < damageNumberDuration);
     A.drawArenaDamage(ctx, figures, playback.damageNumbers, time, reducedMotion);
-    drawRallyCues(figures, time, true);
     drawBreakingArc(figures, nearby, animationTime, reducedMotion);
     if (previewReport) return figures;
     drawArenaSkillCues(figures, elapsed + tail);
@@ -2321,7 +2416,7 @@
     });
   }
 
-  function drawRallyCues(figures, time, labels) {
+  function drawRallyCues(figures, time) {
     const rally = playback.strikes.find(event => event.effect === "rally" && event.at <= time &&
       time < event.at + event.rallyDuration);
     if (!rally) return;
@@ -2331,21 +2426,11 @@
     for (const index of rally.rallyTargets) {
       if (playback.hp[index] <= 0) continue;
       const figure = figures[index];
-      if (!labels) {
-        ctx.strokeStyle = "#afeaa0";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.ellipse(figure.x, figure.y + 1, 12, 4, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        const x = figure.x, y = figure.y + 11;
-        A.rectangle(ctx, "#172b1e", x - 21, y - 4, 42, 8);
-        ctx.font = "5px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#c4f5b6";
-        ctx.fillText("Rally +15% block", x, y + 2);
-        A.rectangle(ctx, "#93d77f", x - 21, y + 4, 42 * Math.min(1, remaining / rally.rallyDuration), 1);
-      }
+      ctx.strokeStyle = "#afeaa0";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(figure.x, figure.y + 1, 12, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }

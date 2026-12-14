@@ -135,8 +135,18 @@
   });
 
   const mode = get("quick-mode");
-  const typeOrder = ["blade", "shield", "spear", "skirmisher"];
+  const typeOrder = ["blade", "shield", "spear", "skirmisher", ...Object.keys(root.Bahaghari.weaponRanges.prototypeMoves)];
+  const quickCards = [];
+  const attributeMode = get("attribute-mode");
+  const reroll = get("roll-attributes");
+  function refreshAttributes() {
+    reroll.disabled = attributeMode.value !== "random";
+    quickCards.forEach(card=>card.roll());
+  }
+  attributeMode.addEventListener("change",refreshAttributes);
+  reroll.addEventListener("click",refreshAttributes);
   function buildLineups() {
+    quickCards.length = 0;
     const count = Number(mode.value[0]);
     const teams = ["Riverbend", "Rivals"].map((team, side) => {
       const group = document.createElement("fieldset");
@@ -169,14 +179,14 @@
         const selection = document.createElement("input");
         const strengths = document.createElement("div");
         strengths.className = "class-guide";
-        const skill = document.createElement("div");
+        const skill = document.createElement("details");
         skill.className = "class-guide";
         const stats = document.createElement("div");
         stats.className = "class-guide fighter-stats";
         stats.title = "Speed is base attacks per minute before recovery, combos and skills. Block and dodge are chances per incoming attack.";
         selection.type = "hidden";
         selection.name = "fighter" + (side * count + slot + 1);
-        type.value = typeOrder[(slot + (count < 4 ? side * 2 : 0)) % typeOrder.length];
+        type.value = typeOrder[(slot + (count < 4 ? side * 2 : 0)) % 4];
         let previewRequest;
         function pick() {
           selection.value = type.value + ":" + variant.value;
@@ -186,18 +196,42 @@
           art.drawCombatPreview(preview, { type: type.value, look: { animationSet: variant.value } },
             { mirror: side === 1, signal: previewRequest.signal });
         }
+        const values = document.createElement("input");
+        values.type = "hidden";
+        values.name = "attrs"+(side*count+slot+1);
+        const line = document.createElement("div");
+        line.className = "attribute-line";
+        const card = {roll, side};
+        function roll() {
+          const M = root.Bahaghari;
+          const peers = quickCards.filter(c=>c.side===side);
+          const attributes = attributeMode.value==="random" ? M.rollAttributes(type.value,Math.random,peers) : M.baselines[type.value];
+          card.type = type.value;
+          card.attributes = attributes;
+          values.value = attributes.join("");
+          line.textContent = M.attributeText(attributes);
+          line.title = M.attributeText(attributes,true);
+          stats.textContent = M.fighterStatText({type:type.value, attributes, level:1, fatigue:0, speed:1, personality:1});
+          stats.append(line);
+        }
         function variants() {
-          stats.textContent = root.Bahaghari.fighterStatText({ type: type.value, level: 1, fatigue: 0, injury: null, speed: 1, personality: 1 });
+          roll();
           strengths.textContent = root.Bahaghari.classAdvantages[type.value];
-          skill.textContent = root.Bahaghari.skills[type.value].name + " · " + root.Bahaghari.skills[type.value].description;
-          variant.replaceChildren(...art.combatVariants(type.value).map(({ id, name }) => new Option(name, id)));
+          const info = root.Bahaghari.skills[type.value];
+          const summary = document.createElement("summary");
+          summary.textContent = info.name;
+          skill.replaceChildren(summary, info.description);
+          skill.open = count < 4;
+          variant.replaceChildren(...art.combatVariants(type.value)
+            .map(({ id, name }) => new Option(name, id)));
           variant.selectedIndex = side && variant.options.length > 1 ? 1 : 0;
           pick();
         }
+        quickCards.push(card);
         type.addEventListener("change", variants);
         variant.addEventListener("change", pick);
         variants();
-        fields.append(preview, type, variant, selection, stats, strengths, skill);
+        fields.append(preview, type, variant, selection, values, stats, strengths, skill);
         group.append(fields);
       }
       return group;

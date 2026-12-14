@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-15 — Mandirigma attributes and nine-class combat
+
+- Add Accuracy, Evasion, Ferocity, Instinct, Strength and Toughness. Support existing saves, individual class rolls and Datu attributes derived from teammates. Show stats in lineup preparation and offer standard or rerolled attributes in Quick Battle.
+- Enable Heavy Fighter, Brawler, Staff Fighter, Archer and Javelin Fighter in Quick Battle and through the new campaign option. Use the existing faction art and keep the temporary sprite substitutions.
+- Track remaining ammunition in combat poses. Let ranged fighters recover projectiles and use melee when depleted. Keep archers behind allies while supplied and remove the repeated Rally text.
+- Tune Ferocity and Toughness, the five added classes and matchups including Spear against Blade and Shield across 1v1, 2v2, 4v4 and 5v5. Preserve walking speed and hit pauses.
+- Checked JavaScript syntax, 2,000 attribute profiles, 24 campaign showdowns, 720 prototype bouts, 2,244 ammunition and pose combinations, 750 range simulations, 512 bout-rule simulations, 480 targeting simulations, roster timing and Quick Battle captions.
+- The team randomizer and unapproved sprite repair previews remain local. To undo this release, revert this commit. Previous main was b9092db.
+
 ## 2026-12-13 — Faction sprites and bout movement
 
 - Use the new pixel roster for three Datus and 24 Mandirigma looks in village and combat. Pack 30 additional looks for future classes without enabling new mechanics.

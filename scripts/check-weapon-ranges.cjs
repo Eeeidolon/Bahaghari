@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict'),M=require('../game-model.js'),R=M.weaponRanges;
-const types=['shield','spear','blade','skirmisher'];
+const types=Object.keys(M.classes);
 const fighter=(type,id)=>({id,name:type+id,type,level:1,speed:1,personality:1,fatigue:0,injury:null,stance:'balanced',look:{},history:[]});
 const counts={profiles:{},backsteps:0,closeJabs:0,missedLunges:0};let bouts=0;
-for(const size of [1,4,10])for(let seed=1;seed<=150;seed++){
+for(const size of [1,2,4,5,10])for(let seed=1;seed<=150;seed++){
  let state=seed*47+13;const rng=()=>((state=(state*1664525+1013904223)>>>0)/4294967296);
- const team=Array.from({length:size*2},(_,i)=>fighter(types[(i+seed)%4],i+1));
+ const team=Array.from({length:size*2},(_,i)=>fighter(types[(i+seed)%types.length],i+1));
  const report=M.simulate(team.slice(0,size),team.slice(size),Array(size).fill('balanced'),rng,{teamSupport:true});bouts++;
  for(const e of report.events){if(!e.weaponProfile)continue;
   const p=R.profiles[e.weaponProfile],r=e.weaponRange;counts.profiles[e.weaponProfile]=(counts.profiles[e.weaponProfile]??0)+1;

@@ -11,10 +11,10 @@
   }
   const WEEK = 20;
   const teamColors = {
-    indigo: { name: "Indigo", hue: 225, cloth: 1 },
-    crimson: { name: "Crimson", hue: 355, cloth: 2 },
-    jade: { name: "Jade", hue: 145, cloth: 0 },
-    gold: { name: "Gold", hue: 45, cloth: 3 }
+    indigo: { name: "Indigo", hue: 225, cloth: 1, bar: "#a4a7d5" },
+    crimson: { name: "Crimson", hue: 355, cloth: 2, bar: "#e29a80" },
+    jade: { name: "Jade", hue: 145, cloth: 0, bar: "#a7c879" },
+    gold: { name: "Gold", hue: 45, cloth: 3, bar: "#ecc374" }
   };
 
   function equipFaction(fighter, faction, variant) {
@@ -39,6 +39,66 @@
     return dressed;
   }
 
+  const attributeNames = ["Accuracy", "Evasion", "Ferocity", "Instinct", "Strength", "Toughness"];
+  const baselines = {
+    heavy:[2,1,4,2,5,4], brawler:[3,3,4,2,3,3], staff:[4,2,2,5,2,3],
+    archer:[5,2,3,4,2,2], javelin:[4,3,4,3,3,1],
+    blade: [3,2,4,3,4,2], shield: [2,1,3,3,4,5],
+    spear: [4,2,2,3,4,3], skirmisher: [3,5,3,4,2,1]
+  };
+  // Enumerate legal redistributions once. No retry loop even for a constant RNG.
+  const profiles = {};
+  for (const [type, base] of Object.entries(baselines)) {
+    profiles[type] = [];
+    function extend(values, remaining) {
+      if (values.length === base.length) {
+        if (!remaining) profiles[type].push(values);
+        return;
+      }
+      const value = base[values.length];
+      for (let n = Math.max(0,value-1); n <= Math.min(5,value+1); n++)
+        extend([...values,n], remaining-n);
+    }
+    extend([],18);
+  }
+
+  function rollAttributes(type, rng = Math.random, peers = []) {
+    const used = new Set(peers.filter(p=>p?.type===type).map(p=>p.attributes?.join("")));
+    const pool = profiles[type].filter(a=>!used.has(a.join("")));
+    return [...pick(pool.length ? pool : profiles[type],rng)];
+  }
+  function quickAttributes(type, code) {
+    return [...(profiles[type].find(a=>a.join("")===code) ?? baselines[type])];
+  }
+  function attributeText(values, full=false) {
+    return values.map((v,i)=>(full ? attributeNames[i] : attributeNames[i].slice(0,3).toUpperCase())+" "+v).join(" · ");
+  }
+  function disposition(values) {
+    const intensity = values[2] - values[3];
+    return intensity <= -2 ? 0 : intensity <= 0 ? 1 : intensity === 1 ? 2 : 3;
+  }
+  function leaderAttributes(team) {
+    const squad = team.filter(f=>!f.isDatu);
+    return attributeNames.map((_,i)=>squad.length ?
+      squad.reduce((sum,f)=>sum+(f.attributes ?? baselines[f.type])[i],0)/squad.length : 3);
+  }
+  function develop(fighter) {
+    const values = fighter.attributes;
+    if (!values || fighter.isDatu) return;
+    const choices = values.map((_,i)=>i).filter(i=>values[i]<5);
+    if (!choices.length) return;
+    // Natural growth first fills deficits relative to the class profile.
+    const base = baselines[fighter.type];
+    const deficit = i=>base[i]-values[i];
+    const best = Math.max(...choices.map(deficit));
+    const options = choices.filter(i=>deficit(i)===best);
+    const index = choices.includes(fighter.focus) ? fighter.focus : options[(fighter.id+fighter.level)%options.length];
+    delete fighter.focus;
+    values[index]++;
+    fighter.personality = disposition(values);
+    return attributeNames[index];
+  }
+
   function ensureCampaignRules(state, rng = Math.random) {
     if (!state.boutDays) {
       state.datuDay = 15 + Math.floor(rng() * 6);
@@ -58,6 +118,12 @@
       const ids = [...state.roster, state.opponent, ...(state.opponentReserves ?? [])].filter(Boolean).map(fighter => fighter.id);
       state.offer.fighter.id = Math.max(state.nextId ?? 1, ...ids.map(id => id + 1));
       state.nextId = state.offer.fighter.id + 1;
+    }
+    // Stable migration without advancing the campaign RNG.
+    for (const f of [...state.roster,state.offer?.fighter,state.opponent,state.opponentReserve,...(state.opponentReserves??[])]) {
+      if (!f || f.attributes || !baselines[f.type]) continue;
+      f.attributes = rollAttributes(f.type,()=>(Math.imul(f.id,0x9e3779b1)>>>0)/4294967296);
+      f.personality = disposition(f.attributes);
     }
     if (state.offer) prepareVisitor(state, state.offer.fighter, rng);
     const classCounts = {};
@@ -82,13 +148,32 @@
     blade: { name: "Blade Fighter", hp: 47, attack: 11, guard: .16, dodge: .12, interval: 1730, reach: 21, pressure: .09, movement: 1, windup: 350, recovery: 735 },
     skirmisher: { name: "Skirmisher", hp: 42, attack: 8, guard: .13, dodge: .29, interval: 1520, reach: 15, pressure: .16, movement: 1.2, windup: 245, recovery: 560 }
   };
+  const originalTypes = Object.keys(classes);
+  const campaignTypes = state => state.prototypeClasses ? Object.keys(classes) : originalTypes;
+  Object.assign(classes,{
+    heavy:{name:"Heavy Fighter",hp:49,attack:13,guard:.19,dodge:.07,interval:2200,reach:23,pressure:.02,movement:.8,windup:640,recovery:1020},
+    brawler:{name:"Brawler",hp:46,attack:8,guard:.14,dodge:.22,interval:1560,reach:13,pressure:.14,movement:1.12,windup:270,recovery:580},
+    staff:{name:"Staff Fighter",hp:44,attack:9,guard:.26,dodge:.16,interval:1810,reach:27,pressure:.07,movement:1,windup:395,recovery:790},
+    archer:{name:"Archer",hp:39,attack:10,guard:.08,dodge:.2,interval:1860,reach:165,pressure:0,movement:1,windup:485,recovery:720,ammo:6},
+    javelin:{name:"Javelin Fighter",hp:43,attack:11,guard:.13,dodge:.17,interval:1930,reach:142,pressure:.04,movement:1,windup:490,recovery:750,ammo:3}
+  });
   const classTraits = {
+    heavy:{id:'weight',name:'Commitment',description:'Heavy overheads pressure guards but leave a long opening on a miss.'},
+    brawler:{id:'inside',name:'Inside fighter',description:'Quick close combinations end with a knockback kick.'},
+    staff:{id:'redirect',name:'Deflection',description:'Can turn a frontal melee attack into a counter sweep.'},
+    archer:{id:'quiver',name:'Quiver',description:'Six arrows. Stay behind allies and deal 12% more shot damage against their targets. When empty, retrieve dropped arrows or fight in melee.'},
+    javelin:{id:'bundle',name:'Bundle',description:'Three javelins. Thrust up close while stocked and use a sidearm when empty. Supporting throws and sidearm strikes near allies gain damage. In 5v5, those bonuses are stronger and nearby allies also boost held thrusts.'},
     shield: { id: 'steadyGuard', name: 'Steady Guard', description: 'Blocking a combo strike ends that combo and forces recovery. Movement slows while guarding.' },
     spear: { id: 'keepDistance', name: 'Keep Your Distance', description: 'A clean hit against an approach pushes the opponent back when there is room. Misses leave a longer recovery.' },
     blade: { id: 'relentlessPressure', name: 'Relentless Pressure', description: 'Consecutive blocked strikes reduce the same opponent’s block chance by 4 percentage points each, up to 12. Resets on a hit, dodge, target switch or disengagement. Blocks still prevent all damage.' },
     skirmisher: { id: 'exploitOpening', name: 'Exploit Opening', description: 'A successful dodge briefly increases closing speed and readies the next attack sooner. Getting hit ends the opening.' }
   };
   const skills = {
+    heavy:{name:'Crushing Blow',description:'After the first exchange, a slow overhead reduces block chance and staggers on contact.'},
+    brawler:{name:'Inside Break',description:'After a close dodge, counter with a defendable two-hit combo.'},
+    staff:{name:'Turning Guard',description:'Once per bout, catch a frontal melee strike within sweep range and counter with a sweep that creates space.'},
+    archer:{name:'Piercing Aim',description:'Open with a powerful, accurate shot. Taking a hit interrupts the draw.'},
+    javelin:{name:'Driving Cast',description:'Open with a strong throw that staggers on a clean hit.'},
     rally: { name: "Rally Command", description: "Once per bout, grants the Datu and two nearby allies +15 percentage points of block chance for 6 seconds." },
     breakingArc: { name: "Breaking Arc", description: "Once per bout, delivers a heavy sweep. A clean hit interrupts the target’s combo, followed by a deliberate recovery." },
     shield: { name: "Hold the Line", description: "Below half HP, absorbs the next incoming attack without taking damage." },
@@ -97,9 +182,12 @@
     skirmisher: { name: "Slip and Strike", description: "Below half HP, follows the first successful dodge with a quick counter." }
   };
   const classAdvantages = {
-    blade: "Highest attack · Heavy Guard Break strike",
+    heavy:"High damage · Heavy stagger", brawler:"Close pressure · Counter combos",
+    staff:"Long reach · Frontal defense", archer:"Rear support · Six arrows",
+    javelin:"Three throws · Melee backup",
+    blade: "Combo pressure · Heavy Guard Break strike",
     shield: "Highest HP · Strongest blocking",
-    spear: "Longest reach · Interrupts approaches",
+    spear: "Longest melee reach · Interrupts approaches",
     skirmisher: "Fastest attacks · Highest dodge · Combo pressure"
   };
   const stances = {
@@ -137,9 +225,11 @@
       .filter(candidate => !state.usedNames.includes(candidate));
     const name = pick(available, rng) ?? pick(compound, rng) ?? pick(names, rng) + " " + state.nextId;
     state.usedNames.push(name);
+    const type = appearance.type ?? pick(campaignTypes(state), rng);
+    const attributes = rollAttributes(type,rng,[...state.roster,state.opponent,...(state.opponentReserves??[])]);
     return {
-      id: state.nextId++, name, type: appearance.type ?? pick(Object.keys(classes), rng),
-      personality: pick(personalities.map((_, i) => i), rng),
+      id: state.nextId++, name, type, attributes,
+      personality: disposition(attributes),
       speed: .88 + rng() * .24,
       look: {
         hair: appearance.hair ?? Math.floor(rng() * 8),
@@ -184,6 +274,7 @@
     const unlocked = state.day === state.datuDay ? 4 : unlockedTeamSize(state);
     if (state.opponentBalance === OPPONENT_BALANCE && state.opponentReserves?.length === unlocked - 1) return;
     const reserves = state.opponentReserves ?? (state.opponentReserve ? [state.opponentReserve] : []);
+    state.opponentReserves = reserves;
     while (reserves.length < unlocked - 1) reserves.push(createOpponent(state, rng));
     state.opponentReserves = reserves;
     delete state.opponentReserve;
@@ -193,6 +284,13 @@
       .sort((a, b) => b - a).slice(0, unlocked);
     const level = state.rivalry === 1 ? 1 : levels[Math.floor(levels.length / 2)] ?? 1;
     for (const enemy of [state.opponent, ...reserves]) {
+      if (enemy.level !== level && enemy.attributes) {
+        enemy.initialAttributes ??= [...enemy.attributes];
+        enemy.attributes = [...enemy.initialAttributes];
+        enemy.level = 1;
+        while (enemy.level < level) { enemy.level++; develop(enemy); }
+        enemy.personality = disposition(enemy.attributes);
+      }
       enemy.level = level;
       if (state.rivalry === 1 && state.day <= 2) enemy.stance = "balanced";
     }
@@ -212,23 +310,23 @@
       const hired = state.rivalry > 1 && rng() < .35;
       const fighter = createFighter(state, rng);
       prepareVisitor(state, fighter, rng);
-      if (hired) fighter.level = 2;
+      if (hired) { fighter.level = 2; develop(fighter); }
       state.offer = { fighter, cost: hired ? 24 : 0, expiresOn: state.totalDay + 2,
         reason: hired ? "An experienced fighter seeking a paid place in your lineup." : "A traveler seeking a new home and a chance to earn honor." };
       state.nextVisitorDay = state.day + 2 + Math.floor(rng() * 2);
     }
   }
 
-  function createCampaign(datu, rng = Math.random, teamColor = "indigo") {
+  function createCampaign(datu, rng = Math.random, teamColor = "indigo", prototypeClasses = false) {
     const state = {
-      version: 1, datu, teamColor: Object.hasOwn(teamColors, teamColor) ? teamColor : "indigo", nextId: 1, usedNames: [], totalDay: 1, rivalry: 1,
+      version: 1, datu, prototypeClasses, teamColor: Object.hasOwn(teamColors, teamColor) ? teamColor : "indigo", nextId: 1, usedNames: [], totalDay: 1, rivalry: 1,
       settlement: settlements[0], gold: 40, food: 18, farm: 1, infirmary: 1,
       healer: pick(healers, rng), roster: [], report: null
     };
     const hairOffset = Math.floor(rng() * 8);
     const clothOffset = Math.floor(rng() * 6);
-    const firstClass = pick(Object.keys(classes), rng);
-    const secondClass = pick(Object.keys(classes).filter(type => type !== firstClass), rng);
+    const firstClass = pick(campaignTypes(state), rng);
+    const secondClass = pick(campaignTypes(state).filter(type => type !== firstClass), rng);
     for (let i = 0; i < 3; i++) {
       const fighter = createFighter(state, rng, {
         hair: (hairOffset + i * 3) % 8, cloth: (clothOffset + i * 2) % 6,
@@ -254,6 +352,8 @@
     while (fighter.xp >= xpNeeded(fighter.level)) {
       fighter.xp -= xpNeeded(fighter.level);
       fighter.level++;
+      const attribute = develop(fighter);
+      if (attribute) fighter.history.push(entry(day,attribute+' +1.'));
       fighter.history.push(entry(day, "Reached level " + fighter.level + "."));
     }
   }
@@ -280,8 +380,11 @@
     };
   }
 
-  function train(state, fighter) {
+  function train(state, fighter, focus = -1) {
     if (state.phase !== "village" || !fighter || availability(fighter) || fighter.injury) return false;
+    if (focus !== -1 && (!Number.isInteger(focus) || !(fighter.attributes?.[focus]<5))) return false;
+    if (focus === -1) delete fighter.focus;
+    else fighter.focus = focus;
     fighter.trained = true;
     fighter.history.push(entry(state.totalDay, "Trained in the village yard."));
     gainXp(fighter, 3, state.totalDay);
@@ -324,17 +427,21 @@
     const injury = fighter.injury ? .86 : 1;
     const fatigue = 1 - fighter.fatigue * .06;
     const rank = fighter.level - 1;
+    const [accuracy,evasion,ferocity,instinct,strength,toughness] =
+      fighter.attributes?.map((v,i)=>v-(fighter.isDatu ? 3 : baselines[fighter.type][i])) ?? [0,0,0,0,0,0];
     return {
-      maxHp: Math.round((base.hp + rank * 10) * injury),
-      attack: (base.attack + rank * 1.25) * injury * fatigue * stance.force,
-      dodge: Math.max(.03, (base.dodge + stance.defense) * fatigue * injury),
-      guard: Math.max(.05, (base.guard + stance.defense) * injury),
+      maxHp: Math.round((base.hp + rank * 10) * injury * (1 + toughness * .025)),
+      attack: (base.attack + rank * 1.25) * injury * fatigue * stance.force * (1 + strength * .04),
+      accuracyBonus: accuracy * .02,
+      comboForce: 1 + ferocity * .065,
+      dodge: Math.max(.03, (base.dodge + stance.defense) * fatigue * injury + evasion * .02),
+      guard: Math.max(.05, (base.guard + stance.defense) * injury + instinct * .02),
       interval: Math.round(Math.max(1250, base.interval * stance.tempo /
         ((fighter.speed ?? 1) * fatigue * injury * (1 + Math.min(rank, 12) * .025)))),
       windup: Math.round(Math.max(220,base.windup*stance.tempo/((fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.015)))),
       recovery: Math.round(Math.max(520,base.recovery*stance.tempo/((fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.015)))),
       movement: Math.max(.45,Math.min(1.55,base.movement*(fighter.speed??1)*fatigue*injury*(1+Math.min(rank,12)*.01))),
-      reach: base.reach, pressure: base.pressure + stance.pressure + fighter.personality * .025
+      reach: base.reach, pressure: base.pressure + stance.pressure + (fighter.attributes ? .025 + ferocity * .05 : fighter.personality * .025)
     };
   }
 
@@ -393,7 +500,8 @@
     const rivals = Array.isArray(enemy) ? enemy : [enemy];
     const choices = Array.isArray(choice) ? choice : [choice];
     const size = team.length;
-    const fighters = [...team, ...rivals];
+    const fighters = [...team, ...rivals].map((f,i)=>f.isDatu ?
+      {...f,attributes:leaderAttributes(i<size ? team : rivals)} : f);
     const side = index => Number(index >= size);
     const units = fighters.map((fighter, index) => stats(fighter, stances[side(index) ? fighter.stance : choices[index]] ?? stances.balanced));
     const hp = units.map(unit => unit.maxHp);
@@ -408,6 +516,9 @@
       const datu=fighters.findIndex((f,i)=>i>=base&&i<base+size&&f.isDatu);
       if(datu>=0)[combatPositions[datu],combatPositions[base+2]]=[combatPositions[base+2],combatPositions[datu]];
     }
+    if(size>1)fighters.forEach((f,i)=>{
+      if(f.type==='archer')combatPositions[i].x+=side(i)?30:-30;
+    });
     const origins=combatPositions.map(p=>({...p}));
     const openingChoices = planOpeningTargets(size, combatPositions);
     const followups = [];
@@ -418,12 +529,28 @@
     const trait=(index,type)=>!fighters[index].isDatu&&fighters[index].type===type;
     // Open each exchange as soon as the bout starts; movement and weapon windup
     // determine when contact can happen instead of an arbitrary opening delay.
-    const nextAttack = units.map(() => 0);
+    const hasShooters=fighters.some(f=>classes[f.type].ammo);
+    const nextAttack = units.map((u,i) => hasShooters && !classes[fighters[i].type].ammo ?
+      Math.min(1250,Math.round((openingChoices[i]?.distance ?? 120)/(.085*u.movement))) : 0);
     let at = 0;
     const ready = (index, type) => !fighters[index].isDatu && fighters[index].type === type && !usedSkill[index];
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
     const enemiesOf = index => fighters.map((_, other) => other).filter(other => side(other) !== side(index) && hp[other] > 0);
     const record = (actor, target, effect, text, detail) => {
+      if(effect==='hit'){
+        interrupted[target]++;
+        // A hit can interrupt the draw, but cannot recall a shot in flight.
+        for(const action of followups)if(action.actor===target && action.draw &&
+          at<action.at-action.flight)action.cancelled=true;
+      }
+      if(detail?.projectile && effect!=='hit'){
+        const p=detail.projectile, to=combatPositions[target], from=combatPositions[actor];
+        // A blocked projectile can bounce back behind the front line.
+        const span=gap(from,to)||1;
+        const ratio=effect==='block' ? -Math.min(55,span*.72)/span : 11/span;
+        p.drop={id:p.id,owner:actor,x:Math.max(44,Math.min(340,to.x+(to.x-from.x)*ratio)),y:Math.max(82,Math.min(197,to.y+(to.y-from.y)*ratio))};
+        loose.push({...p.drop});
+      }
       const notes=(detail?.traits??[]).map(proc=>({steadyGuard:'Steady Guard ends the combo.',exploitOpening:'Exploit Opening quickens the next approach.',keepDistance:'Keep Your Distance pushes the approach back.',relentlessPressure:'Relentless Pressure lowers block chance by '+Math.round((proc.penalty??0)*100)+' points.'}[proc.id]));
       if(detail?.weaponRange?.stepBack)notes.push('Makes room before the thrust.');
       if (detail?.weaponProfile === 'spearCloseJab') notes.push('Uses a short jab at close range.');
@@ -437,6 +564,8 @@
           combatPositions[target].x += placed.pushback.x;
           combatPositions[target].y += placed.pushback.y;
         }
+      }else if(detail?.projectile){
+        detail.arenaPositions=combatPositions.map(p=>({...p}));
       }else if(detail?.shieldPush){
         if(effect==='hit'){
           combatPositions[target].x+=detail.shieldPush.x;
@@ -469,6 +598,8 @@
 
     const facing = fighters.map((_, index) => side(index) ? -1 : 1);
 
+    // Projectile reach never counts as a body crowding the front line.
+    const meleeReach=i=>trait(i,'archer')?15:trait(i,'javelin')?24:units[i].reach;
     function underPressure(actor) {
       const enemies = enemiesOf(actor);
       if (enemies.length < 2) return false;
@@ -477,7 +608,7 @@
       return enemies.filter(i => {
         const other = combatPositions[i];
         const distance = Math.hypot(other.x - from.x, other.y - from.y);
-        return distance <= units[i].reach + 16 || (focusTargets[i] === actor && distance <= 58);
+        return distance <= meleeReach(i) + 16 || (focusTargets[i] === actor && distance <= 58);
       }).length >= 2;
     }
 
@@ -486,7 +617,7 @@
       const enemies = enemiesOf(actor);
       const nearby = enemies.filter(i => {
         const other = combatPositions[i];
-        return Math.hypot(other.x - from.x, other.y - from.y) <= Math.max(units[actor].reach, units[i].reach) + 16;
+        return Math.hypot(other.x - from.x, other.y - from.y) <= Math.max(meleeReach(actor), meleeReach(i)) + 16;
       });
       const candidates = nearby.length ? nearby : enemies.filter(i => focusTargets[i] === actor);
       const threats = candidates.length ? candidates : enemies;
@@ -554,6 +685,132 @@
 
     const shoveReady = fighters.map(() => 0), pushImmune = fighters.map(() => 0);
     const spearRetreatReady=fighters.map(()=>0);
+    const ammo=fighters.map(f=>classes[f.type].ammo??0);
+    const loose=[], interrupted=fighters.map(()=>0), pending=fighters.map(()=>null);
+    const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    const distance=(a,b)=>gap(combatPositions[a],combatPositions[b]);
+    const ranged=i=>classes[fighters[i].type].ammo;
+    const safePickup=i=>enemiesOf(i).every(j=>distance(i,j)>30);
+    const hasNearbyAlly = actor => hp.some((health, ally) =>
+      health > 0 && ally !== actor && side(ally) === side(actor) && distance(ally, actor) < 65);
+    const retreatReady=fighters.map(()=>0), keepLast=fighters.map(()=>null);
+    function frontLine(i){
+      const forward=side(i)?-1:1;
+      let line=-Infinity;
+      for(const [k,p] of combatPositions.entries()){
+        if(i!==k&&hp[k]>0&&side(i)===side(k)&&!trait(k,'archer'))line=Math.max(line,forward*p.x);
+      }
+      return line;
+    }
+    function reposition(i,end){
+      const start=combatPositions[i];
+      const travel=Math.ceil(gap(start,end)/(.085*units[i].movement));
+      combatPositions[i]=end;
+      record(i,i,'reposition',fighters[i].name+' changes position.',{start,end,travel});
+      return travel;
+    }
+    function retrieve(i,j){
+      const archer=trait(i,'archer');
+      if(ammo[i]>=ranged(i)||(!archer&&!safePickup(i)))return false;
+      const start=combatPositions[i];
+      // Empty archers share loose arrows. A pending pickup reserves one
+      // until it succeeds, is interrupted or the collector goes down.
+      const candidates=loose.filter(d=>!d.taken && (archer
+        ? trait(d.owner,'archer') && !followups.some(f=>f.pickup===d && hp[f.actor]>0 && f.token===interrupted[f.actor])
+        : d.owner===i)).sort((a,b)=>gap(start,a)-gap(start,b));
+      for(const d of candidates){
+        const span=gap(start,d);
+        if(!archer && span>(ammo[i]?22:44))break;
+        const t=Math.max(0,1-9/Math.max(1,span));
+        const end={x:start.x+(d.x-start.x)*t,y:start.y+(d.y-start.y)*t};
+        // Javelin fighters still take only safe pickups.
+        const unsafe=!archer && enemiesOf(i).some(k=>{
+          const p=combatPositions[k],dx=end.x-start.x,dy=end.y-start.y;
+          const u=Math.min(1,Math.max(0,((p.x-start.x)*dx+(p.y-start.y)*dy)/(dx*dx+dy*dy||1)));
+          return gap(p,{x:start.x+u*dx,y:start.y+u*dy})<34;
+        });
+        if(unsafe)continue;
+        const travel=span>14?reposition(i,end):0;
+        queueFollowup({actor:i,target:j,at:at+travel+520,pickup:d,token:interrupted[i]});
+        nextAttack[i]=at+travel+850;
+        return true;
+      }
+      return false;
+    }
+    function handleRanged(i,j,queued) {
+      if(!ranged(i))return false;
+      if(queued?.pickup){
+        const drop=queued.pickup;
+        if(!drop.taken && queued.token===interrupted[i] && (trait(i,'archer')||safePickup(i)) && gap(combatPositions[i],drop)<=24){
+          drop.taken=true;
+          ammo[i]++;
+          record(i,i,'pickup',fighters[i].name+' retrieves ammunition.',{pickupId:drop.id,ammo:ammo[i],ground:{x:drop.x,y:drop.y}});
+          nextAttack[i]=at+300;
+        }
+        return true;
+      }
+      if(queued?.draw){
+        if(queued.cancelled || queued.target!==j)return true;
+        if(distance(i,j)>=(trait(i,'archer')?30:35))pending[i]=queued;
+        else return true;
+        return false;
+      }
+      if(queued)return false;
+      if((!trait(i,'archer')||!ammo[i])&&retrieve(i,j))return true;
+      if(trait(i,'archer')){
+        if(!ammo[i])return false;
+        const line=frontLine(i),forward=side(i)?-1:1;
+        const p=combatPositions[i],threat=distance(i,j);
+        if(at>=retreatReady[i] &&
+            (threat<39 || Number.isFinite(line)&&forward*p.x>line-18)){
+          const end={x:Math.max(44,Math.min(340,p.x-forward*25)),y:p.y};
+          if(gap(p,end)>=12 && enemiesOf(i).every(k=>gap(end,combatPositions[k])>=36) &&
+              combatPositions.every((q,k)=>k===i||!hp[k]||gap(end,q)>18)){
+            retreatReady[i]=at+4300;
+            nextAttack[i]=at+reposition(i,end);
+            return true;
+          }
+        }
+        if(threat<30)return false;
+      }else{
+        if(!ammo[i]||distance(i,j)<39)return false;
+        // Against an exposed bow, sometimes keep the last javelin for a
+        // thrust. Commit to the approach instead of rerolling each turn.
+        if(ammo[i]===1 && trait(j,'archer') && !Number.isFinite(frontLine(j))){
+          if(keepLast[i]?.target!==j)keepLast[i]={target:j,close:rng()<.5};
+          if(keepLast[i].close)return false;
+        }
+      }
+      const draw=usedSkill[i] ? units[i].windup : 700;
+      const flight=Math.min(410,Math.round(distance(i,j)*2.1));
+      queueFollowup({actor:i,target:j,at:at+draw+flight,draw,flight});
+      nextAttack[i]=at+draw+flight+units[i].recovery;
+      return true;
+    }
+    function prototypeWeapon(actor,skill,step,weapon){
+      const type=fighters[actor].type;
+      const profile=id=>({id,...weaponRanges.profiles[id]});
+      if(type==='heavy')return skill||step===3?profile('overhead'):step===2?profile('chop'):weapon;
+      if(type==='staff'){
+        if(skill)return {...profile('staffSweep'),damage:.82};
+        return step===3?profile('staffSweep'):step===2?profile('staffSwing'):weapon;
+      }
+      if(type==='brawler')return skill?profile('punch'):step===3?profile('kick'):step===2?profile('elbow'):weapon;
+      if(!ranged(actor))return weapon;
+      const shot=pending[actor];pending[actor]=null;
+      if(!shot){
+        const move=profile(type==='archer'?'shove':ammo[actor]?'shortThrust':'sidearm');
+        // The larger formation rewards fighting close enough to receive cover.
+        if (move.id === 'sidearm' && hasNearbyAlly(actor)) move.damage *= size === 5 ? 1.40 : 1.16;
+        if (size === 5 && move.id === 'shortThrust' && hasNearbyAlly(actor)) move.damage *= 1.24;
+        return move;
+      }
+      const id=type==='javelin'?'cast':skill?'aim':weapon.id;
+      const move=profile(id);
+      const covering=focusTargets.some((t,k)=>k!==actor&&t===shot.target&&side(k)===side(actor)&&hp[k]>0&&!trait(k,'archer'));
+      if (covering) move.damage *= size === 5 && type === 'javelin' ? 1.30 : 1.12;
+      return {...move,covering,projectile:{kind:type,draw:shot.draw,flight:shot.flight,ammo:--ammo[actor],id:events.length}};
+    }
     function shieldPush(actor, target) {
       if (!trait(actor,'shield') || at < shoveReady[actor] || at < pushImmune[target]) return null;
       const a = combatPositions[actor], b = combatPositions[target];
@@ -592,6 +849,7 @@
         ? Math.max(0,Math.abs(combatPositions[target].x-combatPositions[actor].x)-12.8)
         : spacing[actor][target];
       let weapon=!attackSkill&&!fighters[actor].isDatu?weaponRanges.choose(fighters[actor].type,attackTurns[actor]++,comboStep):null;
+      weapon=prototypeWeapon(actor,attackSkill,comboStep,weapon);
       // Keep at Bay uses the same full-range contact geometry as a thrust.
       if(attackSkill==='spear')weapon={id:'spearThrust',...weaponRanges.profiles.spearThrust};
       if (weapon?.type==='blade' && comboStep>1) {
@@ -629,7 +887,10 @@
       spacing[actor][target]=spacing[target][actor]=contactRange;
       const approaching=at-lastContact[actor][target]>=1050&&units[target].reach<=units[actor].reach;
       if(pressure[actor]&&(pressure[actor].target!==target||pressure[actor].until<at))pressure[actor]=null;
-      const guardPenalty=trait(actor,'blade')
+      const fullThrust = weapon?.id === "spearThrust";
+      const fullThrustAgainstShield = fullThrust && trait(target, "shield");
+      // The spear can threaten an opening at full extension. A shield catch still stops it outright.
+      const guardPenalty=fullThrustAgainstShield ? .10 : attackSkill==='heavy'?.12:trait(actor,'blade')
         ? Math.min(.12,(pressure[actor]?.stacks??0)*.04+(attackSkill==='blade'?.08:0)):0;
       lastContact[actor][target] = lastContact[target][actor] = at;
       const a = fighters[actor].name;
@@ -639,9 +900,10 @@
       const ally = threatenedAlly(actor, target);
       const prefix = (ally === null ? "" : a + " covers " + fighters[ally].name + ". ") + action;
       const detail = {
+        ...(weapon?.projectile?{projectile:weapon.projectile,covering:weapon.covering}:{}),
         ...(spearRetreat?{spearRetreat}:{}),
         ...(push ? {shieldPush:push} : {}),
-        holdAttacker: underPressure(actor), holdDefender: underPressure(target),
+        holdAttacker: underPressure(actor), holdDefender: trait(target,'archer') || underPressure(target),
         traits:[],guardPenalty,focusTarget:focusTargets[actor]??target,focusSelectedAt:focusSelectedAt[actor],focusChoice:focusChoices[actor],
         ...(weapon?{weaponProfile:weapon.id,weaponRange:{min:weapon.min,max:weapon.max,contact:contactRange,previous:Number.isFinite(previousRange)?previousRange:null,stepBack:0,lunge:weapon.lunge??0,damage:weapon.damage}}:{}),
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
@@ -659,6 +921,16 @@
           detail.traits.push({id:'steadyGuard',owner:target,target:actor});
         }
       }
+      const frontal = facingGap*facing[target]<=0;
+      if(ready(target,'staff') && frontal && contactRange<=weaponRanges.profiles.staffSweep.max &&
+          !weapon?.projectile && !push && !attackSkill){
+        usedSkill[target]=true;
+        blockedTraits();
+        record(actor,target,"block",b+" uses Turning Guard.",{...detail,defenseSkill:"staff"});
+        queueFollowup({at:at+480,actor:target,target:actor,skill:"staff"});
+        nextAttack[target]=Math.max(nextAttack[target],at+1150);
+        return {effect:"block",defenseSkill:"staff"};
+      }
       if (ready(target, "shield") && belowHalf(target)) {
         usedSkill[target] = true;
         attacksBlocked[actor]++;
@@ -669,7 +941,14 @@
       }
       // A counter follows the verified opening from the dodge, so it needs no second evasion roll.
       const roll = attackSkill === "skirmisher" ? 1 : rng();
-      if (roll < units[target].dodge) {
+      // Spear can punish a blade approach when there is room for a full thrust.
+      const fullThrustAgainstBlade = fullThrust && trait(target, "blade");
+      const shortJabAgainstBrawler = trait(target, "brawler") &&
+        (weapon?.id === "spearCloseJab" || weapon?.id === "spearJab");
+      const dodgeChance = Math.max(.03, units[target].dodge - units[actor].accuracyBonus +
+        (attackSkill === "archer" ? -.06 : weapon?.id === "quickShot" ? .05 : 0) -
+        (shortJabAgainstBrawler ? .04 : fullThrustAgainstBlade ? .055 : 0));
+      if (roll < dodgeChance) {
         pressure[actor]=null;
         if(trait(actor,'blade') && (comboStep===3 || attackSkill==='blade')){
           combinations[actor]=null;
@@ -679,6 +958,11 @@
         }
         if(trait(actor,'spear'))nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery*1.2);
         if(weapon?.lunge){detail.missedLunge=true;detail.exposedFor=weapon.missRecovery;nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].recovery)+weapon.missRecovery;forcedRecoveryUntil[actor]=Math.max(forcedRecoveryUntil[actor],nextAttack[actor]);}
+        if(ready(target,'brawler') && !weapon?.projectile && contactRange<=18){
+          usedSkill[target]=true;
+          queueFollowup({at:at+390,actor:target, target:actor,skill:"brawler"});
+          nextAttack[target]=Math.max(nextAttack[target],at+1350);
+        }
         if(trait(target,'skirmisher')){
           openingUntil[target]=at+1100;
           nextAttack[target]=Math.max(forcedRecoveryUntil[target],Math.min(nextAttack[target],at+Math.max(260,(nextAttack[target]-at)*.72)));
@@ -688,8 +972,16 @@
         return { effect: "dodge", push: !!push };
       }
       const rallyGuard = at < rallyUntil[target] ? .15 : 0;
-      const blocked = roll < units[target].dodge + Math.max(.03,units[target].guard-guardPenalty) + rallyGuard;
-      if (blocked && rallyGuard && roll >= units[target].dodge + Math.max(.03,units[target].guard-guardPenalty)) detail.rallyBlock = true;
+      // Blade can read close javelin attacks in a pair or when the thrower is isolated.
+      // A Staff Fighter can brace against the follow-up in a Blade combo.
+      const parryingCloseJavelin = trait(target, "blade") && trait(actor, "javelin") && !weapon?.projectile;
+      const bracingForBladeCombo = trait(target, "staff") && trait(actor, "blade") && comboStep > 1;
+      const guardBonus = parryingCloseJavelin && (size === 2 || !hasNearbyAlly(actor))
+        ? (size === 2 ? .05 : .055)
+        : bracingForBladeCombo ? .12 : 0;
+      const blockThreshold = dodgeChance + Math.max(.03, units[target].guard + guardBonus - guardPenalty);
+      const blocked = roll < blockThreshold + rallyGuard;
+      if (blocked && rallyGuard && roll >= blockThreshold) detail.rallyBlock = true;
       if (blocked) attacksBlocked[actor]++;
       if(blocked)blockedTraits();else pressure[actor]=null;
       if (push) {
@@ -703,8 +995,15 @@
         record(actor,target,blocked?'block':'hit',prefix+b+(blocked?' blocks the push and takes no damage.':' is pushed back.'),detail);
         return {effect:blocked?'block':'hit',push:true};
       }
-      const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : attackSkill === "breakingArc" ? .60 : .54) : comboStep > 1 ? .32 : .43;
-      const rolledDamage = Math.max(1, Math.round(units[actor].attack * (.8 + rng() * .4) * force*(weapon?.damage??1)));
+      // A committed overhead finisher retains full swing force and Ferocity scaling.
+      const comboForce = weapon?.id === "overhead" ? .43 : .32;
+      const force = attackSkill ? (attackSkill === "skirmisher" ? .44 : attackSkill === "breakingArc" ? .60 : .54)
+        : comboStep > 1 ? comboForce * units[actor].comboForce : .43;
+      const staffJabAgainstBlade = weapon?.id === "staffJab" && trait(target, "blade");
+      const matchupForce = fullThrustAgainstShield ? 1.57 : fullThrustAgainstBlade ? 1.33
+        : shortJabAgainstBrawler ? 1.12 : staffJabAgainstBlade ? 1.16 : 1;
+      const rolledDamage = Math.max(1, Math.round(
+        units[actor].attack * (.8 + rng() * .4) * force * (weapon?.damage ?? 1) * matchupForce));
       const damage = blocked ? 0 : rolledDamage;
       const remaining = hp[target] - damage;
       hp[target] = Math.max(0, remaining);
@@ -723,6 +1022,21 @@
           }
         }
       }
+      if(!blocked && hp[target]>0){
+        const displacement=weapon?.id==='shove'?30:weapon?.id==='kick'?12:
+          ({staff:18,heavy:12,javelin:14})[attackSkill];
+        if(displacement)detail.pushback={distance:displacement,duration:300};
+        if(ammo[actor] && (weapon?.id==='shove'||weapon?.id==='shortThrust') && !underPressure(actor)){
+          nextAttack[actor]=at+610;
+          if(weapon.id==='shortThrust' && at>=spearRetreatReady[actor]){
+            spearRetreatReady[actor]=at+4700;
+            detail.pushback={distance:19,duration:300};
+          }
+        }
+        if(attackSkill==='brawler'){
+          combinations[actor]={target,step:2}; nextAttack[actor]=at+480;
+        }
+      }
       const effect = blocked ? "block" : "hit";
       record(actor, target, effect, prefix + (blocked ? b + " blocks and takes no damage."
         : a + " hits " + b + " for " + damage + "."), detail);
@@ -731,6 +1045,7 @@
         nextAttack[target] = Math.max(forcedRecoveryUntil[target],at + Math.round(units[target].interval * (.55 + rng() * .26)));
       }
       if(detail.pushback)nextAttack[target]=Math.max(nextAttack[target],at+units[target].recovery)+220;
+      if(detail.pushback && ranged(actor))nextAttack[target]=Math.max(nextAttack[target],at+1400);
       if (remaining > 0) return { effect };
       if (!fighters[target].isDatu && rng() < (remaining <= -5 ? .14 : .035)) {
         record(actor, target, "fatal", b + " dies from the finishing blow.");
@@ -775,6 +1090,7 @@
     }
 
     function considerCombo(actor, target, step, outcome) {
+      if(trait(actor,'archer') || trait(actor,'javelin') && (step>=2 || ammo[actor]>0))return;
       if (trait(actor,'skirmisher') && step>=2) return;
       if (step >= 3 || hp[target] === 0 || outcome === "dodge") return;
       const opening = outcome === "hit" ? .35 : fighters[actor].type === "blade" ? .25 : .08;
@@ -800,8 +1116,18 @@
       if(counter && (counter.until<at || hp[counter.target]<=0))counterOpening[actor]=null;
       const combo = followup ? null : combinations[actor];
       const intended = followup?.target ?? combo?.target ?? counterOpening[actor]?.target;
-      const target = underPressure(actor) ? frontTarget(actor)
+      let target = underPressure(actor) ? frontTarget(actor)
         : hp[intended] > 0 ? intended : targetFor(actor);
+      if(!followup&&trait(actor,'archer')){
+        const nearest=enemiesOf(actor).sort((a,b)=>distance(actor,a)-distance(actor,b))[0];
+        if(!ammo[actor]||distance(actor,nearest)<39)target=focusTargets[actor]=nearest;
+        else if(size>1){
+          // Concentrate fire on an ally's fight, favouring an exposed front liner.
+          const supports=focusTargets.filter((t,k)=>hp[k]>0&&side(k)===side(actor)&&!trait(k,'archer')&&hp[t]>0);
+          const score=k=>supports.filter(t=>t===k).length*2-hp[k]/units[k].maxHp+(target===k ? .2 : 0);
+          if(supports.length)target=focusTargets[actor]=supports.sort((a,b)=>score(b)-score(a))[0];
+        }
+      }
       const comboStep = combo && combo.target === target ? combo.step : 1;
       if (followup?.skill && target !== followup.target) continue;
       exchange++;
@@ -814,6 +1140,7 @@
         combinations[actor] = null;
         recover(actor);
       }
+      if(handleRanged(actor,target,followup))continue;
       let datuSkill = null;
       if (fighters[actor].isDatu && !usedSkill[actor] && at >= 4500) {
         usedSkill[actor] = true;
@@ -860,10 +1187,16 @@
       const spearOpening=!followup && comboStep===1 && ready(actor,'spear') &&
         lastContact[actor][target]===-Infinity;
       if(spearOpening)usedSkill[actor]=true;
-      const skill = datuSkill ?? followup?.skill ?? (breakingGuard ? "blade" : spearOpening?'spear':null);
+      const prototypeSkill = pending[actor] && !usedSkill[actor] ? fighters[actor].type :
+        ready(actor,'heavy') && attackTurns[actor]>0 && comboStep===1 ? 'heavy' : null;
+      if(prototypeSkill)usedSkill[actor]=true;
+      const skill = datuSkill ?? followup?.skill ?? prototypeSkill ?? (breakingGuard ? "blade" : spearOpening?'spear':null);
       const countering=!skill && counterOpening[actor]?.target===target;
       if(countering)counterOpening[actor]=null;
       const swing = strike(actor, target, skill, comboStep);
+      if(skill==='heavy' && swing.effect!=='hit'){
+        nextAttack[actor]=Math.max(nextAttack[actor],at+units[actor].interval+450);
+      }
       if(skill==='breakingArc' && swing.effect==='hit'){
         combinations[target]=null;
         nextAttack[target]=Math.max(nextAttack[target],at+units[target].recovery*.45);
@@ -993,6 +1326,8 @@
       state.playerDatu = leader("Your Datu", -1, state.teamColor, state.datu);
       team = [...team, state.playerDatu];
       opponents = [...opponents, leader(state.rival, -2, state.enemyColor, Math.max(0, ["olive-rattan","indigo-clay","rust-sand"].indexOf(state.enemyFaction)))];
+      state.playerDatu.attributes = leaderAttributes(team);
+      opponents.at(-1).attributes = leaderAttributes(opponents);
       choices = [...choices, "balanced"];
       teamSize = 5;
     }
@@ -1227,7 +1562,7 @@
     return true;
   }
 
-  const api = { selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
+  const api = { attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };

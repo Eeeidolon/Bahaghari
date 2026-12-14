@@ -92,6 +92,7 @@
   .quick-slot-headings { display: flex; flex-wrap: wrap; gap: 0 .25rem; }
   .quick-slot-headings span + span::before { content: "/ "; }
 }
+@media (max-width: 390px) { .quick-lineups { grid-template-columns: 1fr; } }
 .quick-battle-open { overflow: hidden; }
 .quick-battle-open #main-menu { visibility: hidden; }
 #quick-battle-frame { position: fixed; inset: 0; width: 100%; height: 100dvh; border: 0; z-index: 20; }
@@ -129,4 +130,26 @@
   .menu-brand { grid-row: span 2; align-self: center; margin: 0; }
   #menu-quick .field { grid-template-columns: max-content minmax(0, 10rem); align-items: center; gap: .6rem; }
   .quick-lineups { --quick-preview-width: 2.35rem; }
+}
+.attribute-controls { display:grid; grid-template-columns:1fr 1fr auto; align-items:end; gap:.6rem; }
+#menu-quick .attribute-controls .field { margin:0; display:grid; grid-template-columns:1fr; }
+.attribute-controls button:disabled { opacity:.52; }
+.attribute-line { color:#f1cb8a; font-variant-numeric:tabular-nums; line-height:1.45; }
+#menu-quick { width:min(97vw,72rem); padding:clamp(.45rem,1.5vh,1rem); }
+#menu-quick header { margin-bottom:.4rem; }
+#menu-quick .quick-lineups { gap:.55rem; margin:.45rem 0; }
+#menu-quick .quick-slot { gap:.18rem .35rem; }
+#menu-quick .quick-slot summary { cursor:pointer; color:#d7c495; }
+#menu-quick .quick-lineups fieldset { padding:.35rem; }
+#menu-quick .quick-slot .fighter-stats { color:var(--ink); }
+@media (max-height:800px) {
+  #menu-quick .quick-slot { margin-top:.15rem; padding:.15rem; row-gap:.08rem; }
+  #menu-quick .quick-sprite-preview { height:2rem; }
+  #menu-quick .quick-slot-headings { display:none; }
+  #menu-quick .quick-slot select { padding:.12rem; }
+  #menu-quick .primary { padding-block:.36rem; }
+}
+@media (max-width:580px) {
+  .attribute-controls { gap:.25rem; }
+  #menu-quick .attribute-controls :is(button, select) { font-size:.78rem; padding:.35rem .18rem; min-width:0; }
 }

@@ -1172,6 +1172,22 @@
         frameWidth * scale / density, (target.size ?? height) * heightScale / density);
       ctx.restore();
     }
+    // Pick one hand position through a dissolve. Blending two inventories
+    // would briefly display duplicate ammunition, especially on release.
+    if(frame.rosterNumber && (fighter.type==="archer"||fighter.type==="javelin") && root.DangalAmmo){
+      const previous=options.transitionFrom;
+      const target=previous?.rosterNumber===frame.rosterNumber && previous.mirror===frame.mirror &&
+        options.transitionAlpha<.5 && !options.down && !options.still &&
+        previous.rosterPose<6 && frame.rosterPose<6 ? previous : frame;
+      const layer=root.DangalAmmo.render(image,target,options.ammo);
+      if(layer){
+        if(target.mirror)ctx.scale(-1,1);
+        ctx.drawImage(layer.canvas,-layer.pivotX*scale/density,-layer.pivotY*heightScale/density,
+          layer.width*scale/density,layer.size*heightScale/density);
+        ctx.restore();
+        return true;
+      }
+    }
     const blend = frame.unified && options.transitionFrom?.unified && !options.still && !options.down && !options.dead
       && Boolean(options.transitionFrom.mirror) === Boolean(frame.mirror);
     if (blend && options.transitionAlpha > 0 && options.transitionAlpha < 1) {
@@ -1498,7 +1514,7 @@
 
   const damageNumberDuration = 1400;
 
-  function drawFighterHealth(ctx, figures, hp, units, teamSize) {
+  function drawFighterHealth(ctx, figures, hp, units, teamSize, fighterColors = []) {
     const large = teamSize > 2;
     const width = large ? 16 : 22;
     const placed = [];
@@ -1519,7 +1535,7 @@
       }
       placed.push({left,top});
       rectangle(ctx, "#4a3b2c", left, top, width, 2);
-      rectangle(ctx, index < teamSize ? "#c4d48c" : "#e4aa8c",
+      rectangle(ctx, root.Bahaghari?.teamColors[fighterColors[index]]?.bar ?? (index < teamSize ? "#c4d48c" : "#e4aa8c"),
         left, top, Math.round(width * hp[index] / units[index].maxHp), 2);
     });
   }

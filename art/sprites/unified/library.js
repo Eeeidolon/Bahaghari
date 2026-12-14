@@ -90,6 +90,7 @@
   if(fighter.sprite&&villages.has(fighter.sprite))return fighter.sprite;
   if(fighter.isDatu)return"datu-"+(Number.isInteger(fighter.look?.hair)?Math.abs(fighter.look.hair)%3:fighter.id===-1?0:1);
   if(!fighter.type)return;
+  if(fighter.look?.animationSet?.startsWith("visitor-") && !villages.has('visitor-'+fighter.type+'-a'))return fighter.look.animationSet.slice(8);
   if(fighter.look?.animationSet?.startsWith("visitor-"))return`visitor-${fighter.type}-${fighter.factionVariant??fighter.appearanceIdentity?.variant??fighter.look.animationSet.slice(-1)}`;
   const saved=fighter.look?.animationSet;
   if(sets.has(saved))return saved;
@@ -97,6 +98,25 @@
   const variant=fighter.factionVariant??fighter.appearanceIdentity?.variant??((fighter.look?.gear??0)%2?"b":"a");
   return `${faction}-${fighter.type}-${variant}`;
  }
- root.BahaghariUnifiedSprites={setFor:fighter=>sets.get(idFor(fighter)),villageFor:fighter=>villages.get(idFor(fighter)),variants,
+ // New sheets reuse only timing and clip metadata from a matching faction.
+ function register(id,type){
+  const template=id.replace('-'+type+'-','-blade-');
+  const copy=bank=>Object.fromEntries(Object.entries(bank).map(([k,v])=>[k,{...v}]));
+  const source=sets.get(template);
+  if(!source)throw Error('Missing template '+template);
+  const bank=copy(source.bank);
+  for(const key of Object.keys(bank).filter(k=>k.startsWith('attack-'))){
+   const dir=key.slice(7);
+   for(const name of root.BahaghariWeaponRanges.cycles[type]){
+    const p=root.BahaghariWeaponRanges.profiles[name];
+    bank[name+'-'+dir]={...bank[key],contact:[p.max/.64,-25]};
+   }
+  }
+  sets.set(id,{...source,id,bank});
+  villages.set(id,copy(villages.get(template)));
+  (variants[type]??=[]).push({id,name:source.faction+' '+id.slice(-1).toUpperCase()});
+  root.BahaghariUnifiedSprites.ids.push(id);
+ }
+ root.BahaghariUnifiedSprites={register,setFor:fighter=>sets.get(idFor(fighter)),villageFor:fighter=>villages.get(idFor(fighter)),variants,
   ids:[...villages.keys()],files:[...Object.values(source.characters).flatMap(c=>[c.village.file,...(c.combat?[c.combat.file]:[])])]};
 })(globalThis);

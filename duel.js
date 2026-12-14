@@ -12,6 +12,9 @@
   const spearSprites = globalThis.BahaghariSpearSprites;
   const skirmisherSprites = globalThis.BahaghariSkirmisherSprites;
   const spriteLibraries = { blade: bladeSprites, shield: shieldSprites, spear: spearSprites, skirmisher: skirmisherSprites };
+  for(const [type,rows] of Object.entries(model.weaponRanges.prototypeMoves)){
+    spriteLibraries[type]={moves:Object.fromEntries(rows.map(([id,label])=>[id,{...bladeSprites.moves.attack??bladeSprites.moves["planted-lunge"],label}]))};
+  }
   const arenaArt = globalThis.BahaghariArt;
   const canvas = document.getElementById("duel-scene");
   const ctx = canvas.getContext("2d");
@@ -191,12 +194,14 @@
     return roster.map(([name, defaultType, defaultSet], index) => {
       const [requestedType, requestedSet] = (parameters.get("fighter" + (index + 1)) ?? "").split(":");
       const type = Object.hasOwn(spriteLibraries, requestedType) ? requestedType : defaultType;
+      const attributes = model.quickAttributes(type,parameters.get("attributes")==="random" ?
+        parameters.get("attrs"+(index+1)) : null);
       const variants = arenaArt.combatVariants(type);
       const animationSet = variants.find(({ id }) => id === requestedSet)?.id ??
         variants.find(({ id }) => id === defaultSet)?.id ?? variants[index % variants.length].id;
       return {
         name, type, look: { gear: index % 2, hair: index % 4, cloth: index % 4, skin: index % 4, face: 0, detail: 0, animationSet },
-        injury: null, fatigue: 0, level: 1, speed: 1, personality: 1, stance: "balanced"
+        injury: null, fatigue: 0, level: 1, speed: 1, attributes, personality: parameters.get("attributes")==="random" ? model.disposition(attributes) : 1, stance: "balanced"
       };
     });
   }
