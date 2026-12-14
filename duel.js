@@ -191,6 +191,11 @@
   }
 
   function makeFighters(roster) {
+    const outfitColors = { "olive-rattan": "jade", "indigo-clay": "indigo", "rust-sand": "crimson" };
+    const palettes = [parameters.get("teamColor1"), parameters.get("teamColor2")];
+    if (!Object.hasOwn(outfitColors, palettes[0])) palettes[0] = "olive-rattan";
+    if (!Object.hasOwn(outfitColors, palettes[1])) palettes[1] = "indigo-clay";
+    if (palettes[0] === palettes[1]) palettes[1] = ["olive-rattan", "indigo-clay", "rust-sand"].find(palette => palette !== palettes[0]);
     return roster.map(([name, defaultType, defaultSet], index) => {
       const [requestedType, requestedSet] = (parameters.get("fighter" + (index + 1)) ?? "").split(":");
       const type = Object.hasOwn(spriteLibraries, requestedType) ? requestedType : defaultType;
@@ -200,7 +205,7 @@
       const animationSet = variants.find(({ id }) => id === requestedSet)?.id ??
         variants.find(({ id }) => id === defaultSet)?.id ?? variants[index % variants.length].id;
       return {
-        name, type, look: { gear: index % 2, hair: index % 4, cloth: index % 4, skin: index % 4, face: 0, detail: 0, animationSet },
+        name, type, teamColor: outfitColors[palettes[side(index)]], look: { gear: index % 2, hair: index % 4, cloth: index % 4, skin: index % 4, face: 0, detail: 0, animationSet },
         injury: null, fatigue: 0, level: 1, speed: 1, attributes, personality: parameters.get("attributes")==="random" ? model.disposition(attributes) : 1, stance: "balanced"
       };
     });
@@ -524,7 +529,7 @@
     const hudFigures = positions.map(x => ({ x: x / 2, y: ground / 2 }));
     ctx.save();
     ctx.scale(2, 2);
-    arenaArt.drawFighterHealth(ctx, hudFigures, hp, bout.units, teamSize);
+    arenaArt.drawFighterHealth(ctx, hudFigures, hp, bout.units, teamSize, fighters.map(fighter => fighter.teamColor));
     ctx.restore();
     for (const i of [target, actor]) {
       const down = pastContact && event.hp[i] === 0;
@@ -534,7 +539,7 @@
       const action = i === actor ? "attack" : i === target ? event.effect : null;
       const walk = moving && !reducedMotion ? (elapsed - start) * (backpedal ? -.72 : .72) : null;
       art.fighter(ctx, positions[i], ground, {
-        gear: fighters[i].look.gear, scale, facing: facing(i), action,
+        gear: fighters[i].look.gear, teamColor: fighters[i].teamColor, scale, facing: facing(i), action,
         blockLean: started && i === target && block && !down ? actorFacing * arenaArt.blockRecoil(age, reducedMotion) : 0,
         age: started ? age : -Infinity, step, walk, down, reducedMotion
       });

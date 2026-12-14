@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151a14">
   <title>Dangal ng Nayon</title>
-  <link rel="stylesheet" href="styles.css?v=32">
-  <link rel="stylesheet" href="main-menu.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=33">
+  <link rel="stylesheet" href="main-menu.css?v=15">
   <link rel="stylesheet" href="campaign-ui.css?v=4">
   <script src="weapon-ranges.js?v=178" defer></script>
   <script src="preferences.js?v=1" defer></script>
-  <script src="game-model.js?v=182" defer></script>
+  <script src="game-model.js?v=183" defer></script>
   <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
   <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
   <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
@@ -32,9 +32,9 @@
   <script src="pixel-art.js?v=86" defer></script>
   <script src="combat-audio.js?v=2" defer></script>
   <script src="arena-audience.js?v=4" defer></script>
-  <script src="main-menu.js?v=175" defer></script>
+  <script src="main-menu.js?v=176" defer></script>
   <script src="arena-navigation.js?v=1" defer></script>
-  <script src="game.js?v=176" defer></script>
+  <script src="game.js?v=177" defer></script>
 </head>
 <body>
   <main id="main-menu" class="main-menu">
@@ -70,6 +70,7 @@
       <div class="attribute-controls"><label class="field">Battle format<select name="mode" id="quick-mode"><option value="1v1">1v1</option><option value="2v2">2v2</option><option value="4v4">4v4</option></select></label>
         <label class="field">Attributes<select id="attribute-mode" name="attributes"><option value="standard">Standard</option><option value="random">Randomized</option></select></label>
         <button type="button" id="roll-attributes" disabled>Reroll stats</button>
+        <button type="button" id="quick-random-teams" class="quick-random-teams">Randomize teams</button>
       </div>
       <div id="quick-lineups" class="quick-lineups"></div>
       <button type="submit" class="primary">Go to the Arena</button>

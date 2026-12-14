@@ -174,7 +174,8 @@
     staff:{name:'Turning Guard',description:'Once per bout, catch a frontal melee strike within sweep range and counter with a sweep that creates space.'},
     archer:{name:'Piercing Aim',description:'Open with a powerful, accurate shot. Taking a hit interrupts the draw.'},
     javelin:{name:'Driving Cast',description:'Open with a strong throw that staggers on a clean hit.'},
-    rally: { name: "Rally Command", description: "Once per bout, grants the Datu and two nearby allies +15 percentage points of block chance for 6 seconds." },
+    rally: { name: "Rally Command", description: "Once per bout, grants the Datu and two nearby allies +7 percentage points of block chance for 6 seconds." },
+    measuredCounter: { name: "Measured Counter", description: "Once per bout, the Datu and up to four nearby allies have 8 seconds to block or dodge and then make one more accurate attack each." },
     breakingArc: { name: "Breaking Arc", description: "Once per bout, delivers a heavy sweep. A clean hit interrupts the target’s combo, followed by a deliberate recovery." },
     shield: { name: "Hold the Line", description: "Below half HP, absorbs the next incoming attack without taking damage." },
     spear: { name: "Keep at Bay", description: "Meets an opponent as they enter spear range. A clean hit interrupts their attack and delays the next one." },
@@ -495,6 +496,13 @@
     return choices;
   }
 
+  const leadership = { "olive-rattan": "rally", "indigo-clay": "measuredCounter", "rust-sand": "breakingArc" };
+  function leadershipSkill(fighter) {
+    const faction = fighter.faction ?? Object.keys(leadership)[fighter.look?.hair]
+      ?? Object.keys(leadership).find(id => fighter.look?.animationSet?.startsWith(id + "-"));
+    return leadership[faction] ?? "rally";
+  }
+
   function simulate(player, enemy, choice, rng = Math.random, { teamSupport = false } = {}) {
     const team = Array.isArray(player) ? player : [player];
     const rivals = Array.isArray(enemy) ? enemy : [enemy];
@@ -508,6 +516,7 @@
     const events = [];
     const usedSkill = fighters.map(() => false);
     const rallyUntil = fighters.map(() => 0);
+    const measured = fighters.map(() => null);
     const attacksBlocked = fighters.map(() => 0);
     const lastContact = fighters.map(() => fighters.map(() => -Infinity));
     const recentTargets = fighters.map(() => null),focusTargets=fighters.map(()=>null),focusSelectedAt=fighters.map(()=>null),focusChoices=fighters.map(()=>null);
@@ -537,6 +546,12 @@
     const belowHalf = index => hp[index] * 2 < units[index].maxHp;
     const enemiesOf = index => fighters.map((_, other) => other).filter(other => side(other) !== side(index) && hp[other] > 0);
     const record = (actor, target, effect, text, detail) => {
+      const order = measured[target];
+      if (order && at < order.until && !order.ready && (effect === "block" || effect === "dodge")) {
+        order.ready = true;
+        order.readyAt = at;
+        detail.counterReady = true;
+      }
       if(effect==='hit'){
         interrupted[target]++;
         // A hit can interrupt the draw, but cannot recall a shot in flight.
@@ -909,6 +924,13 @@
         ...(attackSkill ? { attackSkill } : {}),...(comboStep > 1 ? { comboStep } : {}),
         ...(ally !== null ? { assist: ally } : {})
       };
+      const order = measured[actor];
+      const precise = order?.ready && at < order.until && !push && attackSkill !== "skirmisher" &&
+        (!detail.projectile || at - detail.projectile.flight >= order.readyAt);
+      if (precise) {
+        measured[actor] = null;
+        detail.measuredStrike = true;
+      }
       function blockedTraits(){
         if(trait(actor,'blade')){
           const stacks=Math.min(3,(pressure[actor]?.stacks??0)+1);
@@ -945,7 +967,7 @@
       const fullThrustAgainstBlade = fullThrust && trait(target, "blade");
       const shortJabAgainstBrawler = trait(target, "brawler") &&
         (weapon?.id === "spearCloseJab" || weapon?.id === "spearJab");
-      const dodgeChance = Math.max(.03, units[target].dodge - units[actor].accuracyBonus +
+      const dodgeChance = Math.max(.03, units[target].dodge - units[actor].accuracyBonus - (precise ? .15 : 0) +
         (attackSkill === "archer" ? -.06 : weapon?.id === "quickShot" ? .05 : 0) -
         (shortJabAgainstBrawler ? .04 : fullThrustAgainstBlade ? .055 : 0));
       if (roll < dodgeChance) {
@@ -971,7 +993,7 @@
         record(actor, target, "dodge", prefix + b + " dodges " + a + "'s attack.", detail);
         return { effect: "dodge", push: !!push };
       }
-      const rallyGuard = at < rallyUntil[target] ? .15 : 0;
+      const rallyGuard = at < rallyUntil[target] ? .07 : 0;
       // Blade can read close javelin attacks in a pair or when the thrower is isolated.
       // A Staff Fighter can brace against the follow-up in a Blade combo.
       const parryingCloseJavelin = trait(target, "blade") && trait(actor, "javelin") && !weapon?.projectile;
@@ -979,7 +1001,7 @@
       const guardBonus = parryingCloseJavelin && (size === 2 || !hasNearbyAlly(actor))
         ? (size === 2 ? .05 : .055)
         : bracingForBladeCombo ? .12 : 0;
-      const blockThreshold = dodgeChance + Math.max(.03, units[target].guard + guardBonus - guardPenalty);
+      const blockThreshold = dodgeChance + Math.max(.03, units[target].guard + guardBonus - guardPenalty - (precise ? .15 : 0));
       const blocked = roll < blockThreshold + rallyGuard;
       if (blocked && rallyGuard && roll >= blockThreshold) detail.rallyBlock = true;
       if (blocked) attacksBlocked[actor]++;
@@ -1144,17 +1166,23 @@
       let datuSkill = null;
       if (fighters[actor].isDatu && !usedSkill[actor] && at >= 4500) {
         usedSkill[actor] = true;
-        datuSkill = fighters[actor].id === -1 ? "rally" : "breakingArc";
-        if (datuSkill === "rally") {
+        datuSkill = leadershipSkill(fighters[actor]);
+        if (datuSkill !== "breakingArc") {
           const positions = combatPositions;
+          const coordinated = datuSkill === 'measuredCounter';
           const allies = fighters.map((_, index) => index).filter(index => index !== actor && side(index) === side(actor) && hp[index] > 0 &&
-            Math.hypot(positions[index].x-positions[actor].x,positions[index].y-positions[actor].y)<=64)
+            Math.hypot(positions[index].x-positions[actor].x,positions[index].y-positions[actor].y)<=(coordinated ? 96 : 64))
             .sort((a, b) => Math.hypot(positions[a].x - positions[actor].x, positions[a].y - positions[actor].y) -
-              Math.hypot(positions[b].x - positions[actor].x, positions[b].y - positions[actor].y)).slice(0, 2);
+              Math.hypot(positions[b].x - positions[actor].x, positions[b].y - positions[actor].y)).slice(0, coordinated ? 4 : 2);
           const targets = [actor, ...allies];
-          targets.forEach(index => { rallyUntil[index] = at + 6000; });
-          record(actor, target, "rally", fighters[actor].name + " uses Rally Command. Nearby allies brace for incoming attacks.",
-            { attackSkill: "rally", rallyTargets: targets, rallyDuration: 6000 });
+          const duration = datuSkill === "rally" ? 6000 : 8000;
+          for (const index of targets) {
+            if (datuSkill === "rally") rallyUntil[index] = at + duration;
+            else measured[index] = { until: at + duration, ready: false };
+          }
+          // Both orders use the non-contact command event and its existing animation timing.
+          record(actor, target, "rally", fighters[actor].name + " uses " + skills[datuSkill].name + ".",
+            { attackSkill: datuSkill, rallyTargets: targets, rallyDuration: duration });
           continue;
         }
         combinations[actor] = null;
@@ -1320,6 +1348,7 @@
     const datuBout = state.day === state.datuDay;
     if (datuBout) {
       const leader = (name, id, color, appearance) => ({ id, name, type: "blade", isDatu: true, teamColor: color,
+        faction: id === -1 ? state.faction : state.enemyFaction,
         level: Math.max(2, state.rivalry + 1), speed: 1, personality: 1, fatigue: 0, injury: null,
         stance: "balanced", look: { hair: appearance, cloth: teamColors[color].cloth, skin: 1, face: 0, gear: 1, detail: 2,
           animationSet: "reed-mantle" }, history: [], wins: 0, losses: 0 });
@@ -1431,7 +1460,7 @@
         target.outcome = event.effect;
         knockouts.push({ actor: actor.name, target: target.name, outcome: event.effect });
       } else if (event.effect === "rally") {
-        actor.skills.push("rally");
+        actor.skills.push(event.attackSkill ?? "rally");
       }
     }
     const sides = [fighters.slice(0, teamSize), fighters.slice(teamSize)];
@@ -1562,7 +1591,7 @@
     return true;
   }
 
-  const api = { attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
+  const api = { leadershipSkill, attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };

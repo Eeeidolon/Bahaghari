@@ -136,6 +136,22 @@
 
   const mode = get("quick-mode");
   const typeOrder = ["blade", "shield", "spear", "skirmisher", ...Object.keys(root.Bahaghari.weaponRanges.prototypeMoves)];
+  const outfitPalettes = [
+    { id: "olive-rattan", name: "Olive & Rattan", teamColor: "jade" },
+    { id: "indigo-clay", name: "Indigo & Clay", teamColor: "indigo" },
+    { id: "rust-sand", name: "Rust & Sand", teamColor: "crimson" }
+  ];
+  const paletteIds = outfitPalettes.map(palette => palette.id);
+  const paletteById = Object.fromEntries(outfitPalettes.map(palette => [palette.id, palette]));
+  const colorSelects = [0,1].map(side => {
+    const select = document.createElement("select");
+    select.name = "teamColor" + (side+1);
+    select.setAttribute("aria-label", (side ? "Rivals" : "Riverbend") + " faction");
+    for (const palette of outfitPalettes) select.add(new Option(palette.name, palette.id));
+    select.value = paletteIds[side];
+    return select;
+  });
+  const choose = list => list[Math.floor(Math.random()*list.length)];
   const quickCards = [];
   const attributeMode = get("attribute-mode");
   const reroll = get("roll-attributes");
@@ -153,7 +169,7 @@
       const legend = document.createElement("legend");
       const teamCount = document.createElement("span");
       teamCount.textContent = count === 1 ? "1 fighter" : count + " fighters";
-      legend.append(team, " ", teamCount);
+      legend.append(team, " ", teamCount, colorSelects[side]);
       const headings = document.createElement("div");
       headings.className = "quick-slot-headings";
       headings.setAttribute("aria-hidden", "true");
@@ -166,6 +182,8 @@
       for (let slot = 0; slot < count; slot++) {
         const fields = document.createElement("div");
         fields.className = "quick-slot";
+        const previewWrap = document.createElement("div");
+        previewWrap.className = "quick-preview-wrap";
         const preview = document.createElement("canvas");
         preview.className = "quick-sprite-preview";
         preview.width = 144;
@@ -177,6 +195,11 @@
         const variant = document.createElement("select");
         variant.setAttribute("aria-label", team + " fighter " + (slot + 1) + " variant");
         const selection = document.createElement("input");
+        const randomButton = document.createElement("button");
+        randomButton.type = "button";
+        randomButton.className = "quick-random-fighter";
+        randomButton.textContent = "↻";
+        randomButton.setAttribute("aria-label", "Randomize " + team + " fighter " + (slot + 1));
         const strengths = document.createElement("div");
         strengths.className = "class-guide";
         const skill = document.createElement("details");
@@ -190,10 +213,12 @@
         let previewRequest;
         function pick() {
           selection.value = type.value + ":" + variant.value;
+          const palette = paletteById[colorSelects[side]?.value];
+          if (palette) previewWrap.style.setProperty("--team-color", root.Bahaghari.teamColors[palette.teamColor].bar);
           previewRequest?.abort();
           previewRequest = new AbortController();
           preview.getContext("2d").clearRect(0, 0, preview.width, preview.height);
-          art.drawCombatPreview(preview, { type: type.value, look: { animationSet: variant.value } },
+          art.drawCombatPreview(preview, { type: type.value, ...(palette ? { teamColor: palette.id } : {}), look: { animationSet: variant.value } },
             { mirror: side === 1, signal: previewRequest.signal });
         }
         const values = document.createElement("input");
@@ -201,7 +226,7 @@
         values.name = "attrs"+(side*count+slot+1);
         const line = document.createElement("div");
         line.className = "attribute-line";
-        const card = {roll, side};
+        const card = {randomize, refreshPalette, roll, side};
         function roll() {
           const M = root.Bahaghari;
           const peers = quickCards.filter(c=>c.side===side);
@@ -222,16 +247,30 @@
           summary.textContent = info.name;
           skill.replaceChildren(summary, info.description);
           skill.open = count < 4;
-          variant.replaceChildren(...art.combatVariants(type.value)
+          refreshPalette(side);
+        }
+        function refreshPalette(index = variant.selectedIndex) {
+          const palette = colorSelects[side].value;
+          variant.replaceChildren(...art.combatVariants(type.value).filter(({ id }) => id.startsWith(palette + "-"))
             .map(({ id, name }) => new Option(name, id)));
-          variant.selectedIndex = side && variant.options.length > 1 ? 1 : 0;
+          variant.selectedIndex = index < variant.options.length ? index : 0;
           pick();
         }
+        function randomize() {
+          const previous = selection.value;
+          type.value = choose(typeOrder);
+          variants();
+          const choices = Array.from(variant.options).filter(option => type.value + ":" + option.value !== previous);
+          if (choices.length) variant.value = choose(choices).value;
+          pick();
+        }
+        randomButton.addEventListener("click", randomize);
         quickCards.push(card);
         type.addEventListener("change", variants);
         variant.addEventListener("change", pick);
+        previewWrap.append(preview, randomButton);
         variants();
-        fields.append(preview, type, variant, selection, values, stats, strengths, skill);
+        fields.append(previewWrap, type, variant, selection, values, stats, strengths, skill);
         group.append(fields);
       }
       return group;
@@ -239,6 +278,19 @@
     get("quick-lineups").replaceChildren(...teams);
   }
   mode.addEventListener("change", buildLineups);
+  for (const [index, select] of colorSelects.entries()) {
+    select.addEventListener("change", () => {
+      const other = colorSelects[1 - index];
+      if (other.value === select.value) other.value = choose(paletteIds.filter(id => id !== select.value));
+      quickCards.forEach(card => card.refreshPalette());
+    });
+  }
+  get("quick-random-teams").addEventListener("click", () => {
+    const pairs = paletteIds.flatMap(a => paletteIds.filter(b => a !== b).map(b => [a,b]));
+    const next = choose(pairs.filter(pair => pair.some((id,i) => colorSelects[i].value !== id)));
+    colorSelects.forEach((select,i) => select.value = next[i]);
+    quickCards.forEach(card => card.randomize());
+  });
   buildLineups();
   root.DangalMenu = { enterFullscreen, toggleFullscreen, fullscreenMode, openQuickBattle, returnFromQuickBattle };
   syncQuickBattle();

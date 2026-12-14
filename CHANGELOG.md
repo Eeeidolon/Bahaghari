@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-15 — Faction leadership and Quick Battle randomizer
+
+- Both sides use faction-specific Datu skills once per showdown. Campaign selection shows each skill. Existing command and sweep animations, walking speed, recovery and hit pauses remain in place.
+- Olive and Rattan uses Rally Command for a 7 percentage point block bonus over 6 seconds for the Datu and up to two nearby allies. Green rings mark recipients.
+- Indigo and Clay uses Measured Counter for 8 seconds. The Datu and up to four nearby allies can each earn one more accurate strike after a block or dodge. Blue diamonds brighten when ready. No extra turns.
+- Rust and Sand uses Breaking Arc. Its gold sweep interrupts a combo on a clean hit and can be blocked or dodged.
+- Quick Battle supports whole-team and single-slot rerolls, distinct faction colors and class appearances. Stat rerolls remain separate.
+- Ran node scripts/check-leadership.cjs 2000 for 12,000 seeded mirrored 5v5 bouts across the original lineup and mixed rosters. Olive won 2,028/4,000 vs Indigo and 2,002/4,000 vs Rust. Indigo won 1,905/4,000 vs Rust. Checked campaign attributes, prototypes, bout rules, Quick Battle captions, all three Quick Battle formats and local 5v5 playback.
+- Revert this commit to undo both changes. Previous main was 9a909f3. Sprite repairs remain deferred.
+
 ## 2026-12-15 — Mandirigma attributes and nine-class combat
 
 - Add Accuracy, Evasion, Ferocity, Instinct, Strength and Toughness. Support existing saves, individual class rolls and Datu attributes derived from teammates. Show stats in lineup preparation and offer standard or rerolled attributes in Quick Battle.

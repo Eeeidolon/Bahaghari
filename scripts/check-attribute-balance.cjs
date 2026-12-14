@@ -51,7 +51,7 @@ function add(b,{r,all,seconds}){
  const n=all.length/2;
  b.seconds+=seconds;b.left+=r.winningSide===0;
  const records=all.map((f,i)=>{
- const key=f.isDatu?(i<n?'Rally':'Arc'):f.type;
+ const key=f.isDatu?M.leadershipSkill(f):f.type;
  const row=b.classes[key]??={count:0,wins:0,damage:0,alive:0};
  row.count++;row.wins+=r.winningSide===Number(i>=n);row.alive+=r.events.at(-1).hp[i]>0;
  return row;

@@ -275,6 +275,10 @@
     overlay.querySelector("[data-back-menu]").addEventListener("click", showMainMenu);
     overlay.querySelectorAll("[data-datu]").forEach(button => {
       const choice = Number(button.dataset.datu);
+      const skill = M.skills[M.leadershipSkill({look:{hair:choice}})];
+      const description = document.createElement("small");
+      description.textContent = skill.description;
+      button.append(skill.name, description);
       const art = portrait({ sprite: "datu-" + choice, look: A.datuLooks[choice] });
       art.className = "datu-art";
       button.prepend(art);
@@ -1639,7 +1643,7 @@
       let combo = twoHits;
       for (const [step, event] of strikes.entries()) {
         if (event.attackSkill) {
-          moves.set(event, fighter.isDatu ? event.attackSkill : skill);
+          moves.set(event, fighter.isDatu ? (event.effect === "rally" ? "rally" : event.attackSkill) : skill);
         } else if (event.comboStep > 1) {
           moves.set(event, combo[event.comboStep - 1]);
         } else if (strikes[step + 1]?.comboStep === 2) {
@@ -2407,7 +2411,7 @@
       const x = Math.min(324, Math.max(10, figure.x));
       const y = Math.max(54, figure.y - 34);
       const name = M.skills[cue.type].name;
-      ctx.font = cue.type === "rally" || cue.type === "breakingArc" ? "5.5px sans-serif" : "7px monospace";
+      ctx.font = ["rally","measuredCounter","breakingArc"].includes(cue.type) ? "5.5px sans-serif" : "7px monospace";
       const width = Math.ceil(ctx.measureText(name).width) + 6;
       A.rectangle(ctx, "#4b3820", x - width / 2, y - 8, width, 11);
       ctx.fillStyle = "#ffe2a0";
@@ -2417,22 +2421,34 @@
   }
 
   function drawRallyCues(figures, time) {
-    const rally = playback.strikes.find(event => event.effect === "rally" && event.at <= time &&
-      time < event.at + event.rallyDuration);
-    if (!rally) return;
-    const remaining = rally.at + rally.rallyDuration - time;
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, remaining / 350);
-    for (const index of rally.rallyTargets) {
-      if (playback.hp[index] <= 0) continue;
-      const figure = figures[index];
-      ctx.strokeStyle = "#afeaa0";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(figure.x, figure.y + 1, 12, 4, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    for (const order of playback.strikes) {
+      if (order.effect !== "rally" || order.at > time) continue;
+      const remaining = order.at + order.rallyDuration - time;
+      if (remaining <= 0) continue;
+      const measured = order.attackSkill === "measuredCounter";
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, remaining / 350);
+      for (const index of order.rallyTargets) {
+        if (playback.hp[index] <= 0) continue;
+        const figure = figures[index];
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        if (measured) {
+          const active = event => event.at >= order.at && event.at <= time;
+          if (playback.strikes.some(e => e.actor === index && e.measuredStrike && active(e))) continue;
+          const ready = playback.strikes.some(e => e.target === index && e.counterReady && active(e));
+          ctx.strokeStyle = ready ? "#e4fbff" : "#80bcff";
+          ctx.lineWidth = ready ? 2 : 1.2;
+          const {x,y} = figure;
+          ctx.moveTo(x-11,y); ctx.lineTo(x,y-4); ctx.lineTo(x+11,y); ctx.lineTo(x,y+4); ctx.closePath();
+        } else {
+          ctx.strokeStyle = "#afeaa0";
+          ctx.ellipse(figure.x, figure.y + 1, 12, 4, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   function drawBreakingArc(figures, nearby, time, reducedMotion) {
