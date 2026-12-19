@@ -1,5 +1,14 @@
 # Change history
 
+## Visitor recruitment panel
+
+- Show class advantages, passive and special skills, existing visitor background and personality dialogue before recruitment.
+- Display recruitment cost, current gold, projected remaining gold and the additional daily food cost.
+- Add a roster selector and comparison table for HP, attack, attacks per minute, block, dodge and all six attributes. Prefer a fighter of the same class when available.
+- Compare current levels with both fighters rested, uninjured and in Balanced stance. Explain the selected roster fighter's current fatigue and injury separately.
+- Validated JavaScript syntax and attribute regression checks. The local panel was tested and approved by the player.
+- To undo this change, revert this commit. Previous main was 2db8feb. Sprite repairs remain deferred.
+
 ## Training and rest
 
 - Training grants 3 XP, supports an attribute focus for the next level, and adds 1 fatigue up to the existing cap of 4.

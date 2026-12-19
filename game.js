@@ -472,6 +472,64 @@
       (ready.length && jobs ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) + "</select></label>" : "") +
       (jobs || "<p>No more requests today.</p>") + recruitment);
     if (offer) {
+      const visitor = offer.fighter;
+      const panel = document.createElement("section");
+      panel.className = "recruit-details";
+      const info = document.createElement("p");
+      const personality = M.personalities[visitor.personality];
+      info.textContent = M.classAdvantages[visitor.type] + " · " +
+        M.classTraits[visitor.type].name + " — " + M.classTraits[visitor.type].description;
+      const skill = document.createElement("p");
+      skill.textContent = M.skills[visitor.type].name + " — " + M.skills[visitor.type].description;
+      const background = document.createElement("p");
+      background.textContent = "Background · " + (offer.reason ?? "A visitor seeking a place in the settlement.");
+      const character = document.createElement("p");
+      character.textContent = personality.name + ' · “' + personality.dialogue + '”';
+      const cost = document.createElement("p");
+      cost.textContent = "Recruitment cost " + offer.cost + " gold · Your gold " + state.gold +
+        " · Balance after recruiting " + (state.gold-offer.cost) +
+        " · Adds 1 food per day" + (state.gold<offer.cost ? " · Not enough gold" : "");
+      const label = document.createElement("label");
+      label.textContent = "Compare with your Mandirigma ";
+      const select = document.createElement("select");
+      select.setAttribute("aria-label","Compare visitor with Mandirigma");
+      const roster = M.living(state);
+      roster.forEach(f=>select.add(new Option(f.name+" · "+M.classes[f.type].name,f.id)));
+      const match = roster.find(f=>f.type===visitor.type);
+      if(match)select.value=match.id;
+      label.append(select);
+      const comparison = document.createElement("div");
+      comparison.style.overflowX="auto";
+      function compare() {
+        const own = roster.find(f=>String(f.id)===select.value);
+        if(!own){comparison.textContent="Your roster is empty.";return;}
+        const normal = f=>({...f,fatigue:0,injury:null});
+        const a=M.stats(normal(visitor),M.stances.balanced),b=M.stats(normal(own),M.stances.balanced);
+        const table=document.createElement("table");
+        table.style.width="100%";
+        const row = cells=>{
+          const tr=document.createElement("tr");
+          cells.forEach(text=>{const td=document.createElement("td");td.textContent=text;tr.append(td)});
+          table.append(tr);
+        };
+        row(["Rested · Balanced",visitor.name,own.name,"Visitor difference"]);
+        const values=[
+          ["HP",a.maxHp,b.maxHp],["Attack",a.attack,b.attack],
+          ["Attacks/min",60000/a.interval,60000/b.interval],
+          ["Block %",a.guard*100,b.guard*100],["Dodge %",a.dodge*100,b.dodge*100],
+          ...M.attributeNames.map((name,i)=>[name,visitor.attributes[i],own.attributes[i]])
+        ];
+        values.forEach(([name,x,y])=>row([name,Number(x.toFixed(1)),Number(y.toFixed(1)),(x>y?"+":"")+Number((x-y).toFixed(1))]));
+        comparison.replaceChildren(table);
+        const note=document.createElement("p");
+        note.textContent="Both compared at their current level, fully rested and uninjured. "+own.name+
+          " currently has fatigue "+own.fatigue+"/4"+(own.injury?" and an injury.":".");
+        comparison.append(note);
+      }
+      select.addEventListener("change",compare);
+      panel.append(info,skill,background,character,cost,label,comparison);
+      overlay.querySelector("[data-recruit]").before(panel);
+      compare();
       const signal = new AbortController().signal;
       A.drawCombatPreview(get("visitor-before"), offer.fighter, { signal });
       A.drawCombatPreview(get("visitor-after"), M.recruitmentAppearance(state, offer.fighter), { signal });
