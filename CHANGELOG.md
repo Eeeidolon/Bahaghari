@@ -1,5 +1,14 @@
 # Change history
 
+## Farmer and River Weaver interactions
+
+- Let the Datu approach the Garden Tender and River Weaver and press E to talk.
+- Show their purpose and short dialogue, food stores, daily production and consumption, projected supplies, gold and current community requests. Link to the steward for assignments.
+- Keep residents roaming between work tasks and pause their movement during conversation.
+- Add occasional ambient dialogue above residents without interaction. Alternate speakers with one five-second bubble per twelve seconds. Lines respond to food shortages and available requests. Respect reduced-motion settings.
+- Validated JavaScript syntax, attribute regression checks and local HTTP availability. The player approved the interaction panels before adding ambient bubbles.
+- To undo this release, revert this commit. Previous main was 54222f7. Sprite repairs remain deferred.
+
 ## Mandirigma village conversations and automatic healing
 
 - Expand nearby Mandirigma profiles with dialogue responding to personality, fatigue, training, rest, injuries and the latest bout result.

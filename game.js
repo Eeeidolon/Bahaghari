@@ -299,6 +299,36 @@
     });
   }
 
+  function showResident(character) {
+    if (state.phase !== "village") return;
+    const farmer = character.fighter.sprite === "garden-tender";
+    const made = M.production(state), used = M.consumption(state), net = made-used;
+    const speech = farmer
+      ? (net<0 ? "We're using food faster than the crops can replace it, Datu. We should plan for that." : "The beds are growing well. I'll keep tending them between my rounds.")
+      : (state.requests.length ? "Our neighbors could use a few helping hands. The steward has the details." : "The requests are taken care of for now. I'll return to my weaving.");
+    dialog("resident",farmer ? "Garden Tender" : "River Weaver","");
+    const content=document.createElement("section");
+    const say=document.createElement("blockquote");say.textContent="“"+speech+"”";
+    const purpose=document.createElement("p");
+    purpose.textContent=farmer ? "I tend the crop beds and watch over our food supply." : "I weave near the Gathering Place and keep up with the village's community requests.";
+    const supplies=document.createElement("p");
+    supplies.textContent="Food in store "+state.food+" · Daily production "+made+" · Daily consumption "+used+
+      " · Daily change "+(net>0?"+":"")+net+" · After today "+Math.max(0,state.food+net);
+    const gold=document.createElement("p");gold.textContent="Gold in store "+state.gold;
+    const heading=document.createElement("h3");heading.textContent="Community requests";
+    content.append(say,purpose,supplies,gold,heading);
+    if(!state.requests.length){const empty=document.createElement("p");empty.textContent="No open requests today.";content.append(empty);}
+    state.requests.forEach(request=>{
+      const line=document.createElement("p");
+      line.textContent=request.title+" · "+request.days+" day"+(request.days===1?"":"s")+" away · "+request.pay+" gold";
+      content.append(line);
+    });
+    const note=document.createElement("p");note.textContent="Assigned Mandirigmas miss bouts until they return.";
+    const button=document.createElement("button");button.textContent="Visit the steward's requests";button.onclick=showRequests;
+    content.append(note,button);
+    overlay.querySelector(".dialog").append(content);
+  }
+
   function showFighter(fighter) {
     if (state.phase !== "village") return;
     const skill = M.skills[fighter.type];
@@ -1556,6 +1586,37 @@
     return true;
   }
 
+  function drawResidentDialogue(now) {
+    if (screen || state?.phase !== "village") return;
+    // One speaker at a time, with a quiet interval between lines.
+    const cycle = Math.floor(now / 12000);
+    const age = now % 12000;
+    if (age >= 5000) return;
+    const resident = villageResidents[cycle % villageResidents.length];
+    const farmer = resident.fighter.sprite === "garden-tender";
+    const lines = farmer
+      ? [M.production(state)<M.consumption(state) ? "We should store more food." : "The crops are growing well.", "A little care for every bed.", "I'll check the tools next."]
+      : [state.requests.length ? "Our neighbors need a hand." : "A quiet day for weaving.", "One more row of thread.", "I'll stretch my legs soon."];
+    const text = lines[Math.floor(cycle / villageResidents.length) % lines.length];
+    ctx.save();
+    ctx.font = "5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = reduceMotion() ? 1 : Math.min(1,age/250,(5000-age)/350);
+    const width = ctx.measureText(text).width + 8;
+    const x = resident.x, y = resident.y - 37;
+    ctx.fillStyle = "#172014ee";
+    ctx.strokeStyle = "#ba965e";
+    ctx.lineWidth = .5;
+    ctx.fillRect(x-width/2,y-5,width,10);
+    ctx.strokeRect(x-width/2,y-5,width,10);
+    ctx.beginPath();ctx.moveTo(x-2,y+5);ctx.lineTo(x,y+7);ctx.lineTo(x+2,y+5);
+    ctx.fill();ctx.stroke();
+    ctx.fillStyle = "#f6e5c4";
+    ctx.fillText(text,x,y);
+    ctx.restore();
+  }
+
   function drawVillage(now, dt, viewWidth, viewHeight) {
     const reducedMotion = reduceMotion();
     const canMove = canWalkVillage();
@@ -1607,7 +1668,8 @@
       guide = villageGuide(room, index, now, reducedMotion);
       characters.push(guide);
     } else if (state) {
-      updateVillageResidents(now, dt);
+      if (!screen) updateVillageResidents(now, dt);
+      else for (const resident of villageResidents) resident.walking = false;
       characters.push(...villageResidents);
     }
     if (state) {
@@ -1646,6 +1708,7 @@
     ctx.globalAlpha = .52;
     silhouettes.forEach(drawActor);
     ctx.restore();
+    if (!room) drawResidentDialogue(now);
     ctx.restore();
     const sites = room ? [
       { x: guide.x, y: guide.y, action: "service", name: room.service },
@@ -1653,8 +1716,8 @@
     ] : A.villageEntrances.map(entrance => ({
       ...entrance, action: "enter"
     }));
-    const people = characters.filter(character => !character.datu && !character.service && !character.resident)
-      .map(character => ({ ...character, name: character.fighter.name }));
+    const people = characters.filter(character => !character.datu && !character.service)
+      .map(character => ({ ...character, name: character.resident ? (character.fighter.sprite === "garden-tender" ? "Garden Tender" : "River Weaver") : character.fighter.name }));
     let distance = 20;
     nearest = null;
     if (exploring) for (const candidate of [...sites, ...people]) {
@@ -1664,7 +1727,7 @@
       distance = gap;
     }
     const prompt = get("location-prompt");
-    const showPrompt = room && nearest;
+    const showPrompt = nearest && (room || nearest.resident || !!nearest.fighter);
     prompt.hidden = !showPrompt;
     if (showPrompt) {
       const text = nearest.action === "exit" ? nearest.name : "E · " + nearest.name;
@@ -2638,6 +2701,7 @@
     if (nearest.action === "enter") enterPlace(nearest.id, nearest);
     else if (nearest.action === "exit") leavePlace();
     else if (nearest.action === "service") openService(villageArea);
+    else if (nearest.resident) showResident(nearest);
     else if (nearest.fighter === state.offer?.fighter) showRequests();
     else if (nearest.fighter) showFighter(nearest.fighter);
   }
