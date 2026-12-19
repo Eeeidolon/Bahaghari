@@ -1,5 +1,14 @@
 # Change history
 
+## Training and rest
+
+- Training grants 3 XP, supports an attribute focus for the next level, and adds 1 fatigue up to the existing cap of 4.
+- Add rest assignments at the Training Yard to remove up to 2 fatigue. Training and resting fighters sit out that day's bout.
+- Prevent passive daily recovery from cancelling training fatigue or adding extra recovery to rest assignments. Clear daily rest assignments when the day ends.
+- Show current fatigue, selected training focus and a rested-stat comparison in lineup preparation.
+- Validated JavaScript syntax, attribute regression checks and training/rest assignment exclusivity. Local game served successfully for player testing and was approved.
+- To undo this change, revert this commit. Previous main was 06b1efd. Sprite repairs remain deferred.
+
 ## 2026-12-15 — Faction leadership and Quick Battle randomizer
 
 - Both sides use faction-specific Datu skills once per showdown. Campaign selection shows each skill. Existing command and sweep animations, walking speed, recovery and hit pauses remain in place.

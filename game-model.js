@@ -364,6 +364,7 @@
     if (fighter.departed) return "Departed";
     if (fighter.assignment) return "Returns day " + fighter.assignment.returnDay;
     if (fighter.injury?.type === "serious") return "In treatment";
+    if (fighter.resting) return "Resting today";
     if (fighter.trained) return "Training today";
     return "";
   }
@@ -387,8 +388,17 @@
     if (focus === -1) delete fighter.focus;
     else fighter.focus = focus;
     fighter.trained = true;
+    fighter.fatigue = Math.min(4, (fighter.fatigue ?? 0) + 1);
     fighter.history.push(entry(state.totalDay, "Trained in the village yard."));
     gainXp(fighter, 3, state.totalDay);
+    return true;
+  }
+
+  function rest(state, fighter) {
+    if (state.phase !== "village" || !fighter || availability(fighter) || fighter.fatigue <= 0) return false;
+    fighter.resting = true;
+    fighter.fatigue = Math.max(0, fighter.fatigue - 2);
+    fighter.history.push(entry(state.totalDay, "Rested and reduced fatigue by up to 2."));
     return true;
   }
 
@@ -1485,7 +1495,7 @@
       if (!participatingIds.includes(fighter.id) && !fighter.trained && !fighter.assignment) {
         gainXp(fighter, 1, state.totalDay);
       }
-      if (!participatingIds.includes(fighter.id)) fighter.fatigue = Math.max(0, fighter.fatigue - 1);
+      if (!participatingIds.includes(fighter.id) && !fighter.trained && !fighter.resting && !fighter.assignment) fighter.fatigue = Math.max(0, fighter.fatigue - 1);
       if (state.food === 0) fighter.fatigue = Math.min(4, fighter.fatigue + 1);
       if (fighter.injury?.fresh) {
         delete fighter.injury.fresh;
@@ -1498,6 +1508,7 @@
         }
       }
       fighter.trained = false;
+      fighter.resting = false;
     }
   }
 
@@ -1592,7 +1603,7 @@
   }
 
   const api = { leadershipSkill, attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
-    farmPrice, healerPrice, xpNeeded, foe, availability, train, assign, recruit, upgrade, stats, fighterStatText,
+    farmPrice, healerPrice, xpNeeded, foe, availability, train, rest, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };
   if (typeof module === "object" && module.exports) module.exports = api;

@@ -407,12 +407,23 @@
   function showTraining() {
     const ready = M.living(state).filter(fighter => !M.availability(fighter) && !fighter.injury);
     const practicing = M.living(state).filter(fighter => fighter.trained);
-    dialog("train", "Training yard", "<p>Training grants 3 XP. That Mandirigma sits out today’s bout.</p>" +
+    dialog("train", "Training yard", "<p>Training grants 3 XP toward the next level and adds 1 fatigue (maximum 4). Rest removes up to 2 fatigue. Either assignment sits out today’s bout.</p>" +
       (practicing.length ? "<p>Training roster · " + practicing.map(fighter => fighter.name).join(", ") + ".</p>" : "") +
       (ready.length ? "<label class='field'>Mandirigma<select name='fighter'>" + fighterOptions(ready) +
       "</select></label><label class='field'>Next level · +1 attribute<select name='growth'></select></label>" +
       "<p>Natural growth favors class strengths that need work. A chosen focus lasts until the next level or until you change it. Maximum 5 per attribute.</p><div class='actions'><button data-train class='primary'>Assign training</button></div>"
       : "<p>No Mandirigmas are free to train today.</p>"));
+    const resting = M.living(state).filter(f => !M.availability(f) && f.fatigue > 0);
+    const restPanel = document.createElement("div");
+    for (const f of resting) {
+      const button = document.createElement("button");
+      button.textContent = "Rest " + f.name + " · Fatigue " + f.fatigue + " → " + Math.max(0,f.fatigue-2);
+      button.onclick = () => {
+        if (M.rest(state,f)) { save(); renderHud(); showTraining(); }
+      };
+      restPanel.append(button);
+    }
+    overlay.append(restPanel);
     const growth = overlay.querySelector("[name=growth]");
     function showGrowth() {
       const f = formFighter();
@@ -593,6 +604,11 @@
         stats.className = "fighter-stats";
         stats.title = "Attacks show base cadence; movement is relative to normal speed. Recovery is time after a strike. Injury, fatigue and personal speed affect all three.";
         stats.textContent = M.fighterStatText(fighter, stanceSelectors[index].value);
+        const recovery = document.createElement("span");
+        recovery.textContent = "Fatigue " + fighter.fatigue + "/4" +
+          (fighter.focus != null ? " · Training focus " + M.attributeNames[fighter.focus] : "") +
+          (fighter.fatigue ? " · Rested stats: " + M.fighterStatText({...fighter,fatigue:0}, stanceSelectors[index].value) : " · Fully rested");
+        stats.append(document.createElement("br"), recovery);
         guides[index].replaceChildren(stats, document.createElement("br"), M.attributeText(fighter.attributes), document.createElement("br"), heading, document.createElement("br"),
           'Passive · '+M.classTraits[fighter.type].name+' · '+M.classTraits[fighter.type].description,document.createElement('br'),skill.name + " · " + skill.description);
       });
