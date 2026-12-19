@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="campaign-ui.css?v=4">
   <script src="weapon-ranges.js?v=178" defer></script>
   <script src="preferences.js?v=1" defer></script>
-  <script src="game-model.js?v=185" defer></script>
+  <script src="game-model.js?v=186" defer></script>
   <script src="art/sprites/mandirigmas/atlas.js?v=20" defer></script>
   <script src="art/sprites/mandirigmas/blade-sprites.js?v=1" defer></script>
   <script src="art/sprites/mandirigmas/shield-sprites.js?v=1" defer></script>
@@ -34,7 +34,7 @@
   <script src="arena-audience.js?v=4" defer></script>
   <script src="main-menu.js?v=176" defer></script>
   <script src="arena-navigation.js?v=1" defer></script>
-  <script src="game.js?v=183" defer></script>
+  <script src="game.js?v=184" defer></script>
 </head>
 <body>
   <main id="main-menu" class="main-menu">
@@ -185,6 +185,7 @@
                 </svg>
                 <span data-fullscreen-label>Enter Fullscreen</span>
               </button>
+              <button type="button" data-end-calendar>End Day</button>
               <button id="back-to-menu">
                 <svg class="campaign-tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path fill="#382619" d="M10 2h4v2h2v2h2v2h2v2h3v5h-3v7H4v-7H1v-5h3V8h2V6h2V4h2z"/>
@@ -216,6 +217,8 @@
       <p id="grievance">Seven days of one-on-one bouts.</p>
       <div class="days" id="days" aria-label="Rivalry days"></div>
       <div class="score"><span id="day-label">Day 1 of 7</span><strong id="score">0 wins &middot; 0 losses</strong></div>
+      <section id="campaign-calendar" aria-label="Campaign calendar"></section>
+      <button type="button" data-end-calendar>End Day</button>
       <button id="prepare" class="primary" disabled>Prepare for the bout</button>
       <button id="last-bout" class="quiet" hidden>Last bout summary</button>
       <button id="reset" class="quiet" hidden>New campaign</button>

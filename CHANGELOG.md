@@ -1,5 +1,14 @@
 # Change history
 
+## Campaign calendar and preparation days
+
+- Add a calendar within the Rivalry panel showing upcoming bouts, the Datu showdown, fighter availability, injuries, training/rest status, visitor departures and community assignment return dates.
+- Schedule regular bouts every other day from day 2 through day 20. Keep the random Datu showdown on days 15–20, replacing the regular bout on that day when applicable.
+- Preserve past calendar entries and in-progress bouts when migrating existing campaigns to the new future schedule.
+- Add End Day controls to the village toolbar and Rivalry panel. Preparation days can advance without visiting the Arena Gate. Scheduled bout days require completion of the bout.
+- Validated syntax, attribute regression checks, alternate-day scheduling, preparation-day advancement, bout-day restrictions and save migration. Player approved locally.
+- To undo this release, revert this commit. Previous main was 2784438. Sprite repairs remain deferred.
+
 ## Farmer and River Weaver interactions
 
 - Let the Datu approach the Garden Tender and River Weaver and press E to talk.

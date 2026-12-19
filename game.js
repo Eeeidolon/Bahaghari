@@ -184,6 +184,22 @@
       state.losses - Number(pending && !state.report.won));
     get("prepare").disabled = state.phase !== "village";
     get("prepare").textContent = M.isBoutDay(state) ? (state.day === state.datuDay ? "Prepare for the 5v5 Datu showdown" : "Prepare for the bout") : "Preparation day · View schedule";
+    const calendar = get("campaign-calendar");
+    calendar.replaceChildren();
+    const line = text => {const p=document.createElement("p");p.textContent=text;calendar.append(p);};
+    line("Upcoming bouts · "+state.boutDays.filter(day=>day>=state.day).map(day=>"Day "+day+(day===state.datuDay?" (5v5 Datu showdown)":"")).join(" · "));
+    line("Preparation days allow training, rest and community work. Complete scheduled bouts before ending a bout day.");
+    for(const f of M.living(state)){
+      line(f.name+" · "+(M.availability(f)||"Available")+
+        (f.injury?" · "+f.injury.type+" injury ("+f.injury.days+" care days remaining)":"")+
+        (f.trained||f.resting?" · Free tomorrow":"")+
+        (f.assignment?" · Returns rivalry day "+(state.day+f.assignment.returnDay-state.totalDay)+" / campaign day "+f.assignment.returnDay:""));
+    }
+    if(state.offer)line("Visitor "+state.offer.fighter.name+" · Leaves after rivalry day "+(state.day+state.offer.expiresOn-state.totalDay)+" / campaign day "+state.offer.expiresOn);
+    for(const button of document.querySelectorAll("[data-end-calendar]")){
+      button.disabled=state.phase!=="village" || M.isBoutDay(state);
+      button.title=M.isBoutDay(state)?"Complete today's scheduled bout first":"Finish today's preparation and advance one day";
+    }
     get("last-bout").hidden = state.phase !== "village" || !state.lastBout;
     get("reset").hidden = false;
     const mustering = state.phase === "muster";
@@ -903,8 +919,11 @@
     }
   }
 
+  document.querySelectorAll("[data-end-calendar]").forEach(button => button.addEventListener("click",nextDay));
+
   function nextDay() {
     if (!M.endDay(state)) return;
+    closeCampaignPanel();
     playback = null;
     assignmentNotice = null;
     if (state.phase === "returning") {

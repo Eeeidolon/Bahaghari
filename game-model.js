@@ -107,6 +107,16 @@
       if (["bout", "muster", "returning", "forfeit"].includes(state.phase) && !state.boutDays.includes(state.day)) state.boutDays.push(state.day);
       state.boutDays.sort((a, b) => a - b);
     }
+    if (state.calendarVersion !== 2) {
+      state.boutDays = [...new Set([
+        ...(state.boutDays ?? []).filter(day => day < state.day),
+        ...Array.from({length:10},(_,i)=>(i+1)*2).filter(day=>day>=state.day),
+        state.datuDay
+      ])].sort((a,b)=>a-b);
+      if (["bout","muster","returning","forfeit"].includes(state.phase) && !state.boutDays.includes(state.day)) state.boutDays.push(state.day);
+      state.boutDays.sort((a,b)=>a-b);
+      state.calendarVersion = 2;
+    }
     state.teamColor ??= "indigo";
     state.faction = ["olive-rattan", "indigo-clay", "rust-sand"][state.datu];
     state.enemyFaction ??= state.datu === 0 ? "indigo-clay" : "olive-rattan";
@@ -252,6 +262,7 @@
     state.losses = 0;
     state.phase = "village";
     delete state.boutDays;
+    delete state.calendarVersion;
     state.nextVisitorDay = 1;
     state.enemyColor = pick(Object.keys(teamColors).filter(color => color !== state.teamColor), rng);
     state.enemyFaction = pick(["olive-rattan", "indigo-clay", "rust-sand"].filter(faction => faction !== ["olive-rattan", "indigo-clay", "rust-sand"][state.datu]), rng);
