@@ -1499,8 +1499,8 @@
       if (state.food === 0) fighter.fatigue = Math.min(4, fighter.fatigue + 1);
       if (fighter.injury?.fresh) {
         delete fighter.injury.fresh;
-      } else if (treatedIds.has(fighter.id)) {
-        fighter.injury.days -= state.healer.bonus === fighter.injury.type ? 2 : 1;
+      } else if (fighter.injury && !fighter.assignment) {
+        fighter.injury.days -= 1 + (treatedIds.has(fighter.id) ? 1 + Number(state.healer.bonus === fighter.injury.type) : 0);
         if (fighter.injury.days <= 0) {
           fighter.injury = null;
           fighter.priority = false;

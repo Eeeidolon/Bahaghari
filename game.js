@@ -302,7 +302,7 @@
   function showFighter(fighter) {
     if (state.phase !== "village") return;
     const skill = M.skills[fighter.type];
-    const history = fighter.history.slice().reverse().map(item =>
+    const history = fighter.history.slice(-20).reverse().map(item =>
       "<li>Day " + item.day + " · " + item.text + "</li>").join("");
     const injury = fighter.injury ? "<p>" + (fighter.injury.type === "serious" ? "Serious injury" : "Minor injury") +
       " · Care remaining: " + fighter.injury.days + "</p>" : "";
@@ -320,6 +320,46 @@
       ' Once per bout.</p><h3>Passive · '+M.classTraits[fighter.type].name+'</h3><p>'+M.classTraits[fighter.type].description+'</p><p>'+M.fighterStatText(fighter)+'</p></div>' +
       "</div></div><ol class='history'>" + history + "</ol>");
     get("profile-art").append(portrait(fighter));
+    const personality = M.personalities[fighter.personality];
+    const latest = fighter.history.slice().reverse().find(item => /^(Won|Lost) \d+v\d+ against /.test(item.text));
+    let line = personality.dialogue;
+    if (fighter.resting) line = "I'm taking a quiet day, Datu. I'll return with steadier hands.";
+    else if (fighter.injury) line = "I'm still feeling that injury. Give me time to recover.";
+    else if (fighter.trained) line = "The practice is tiring, but I'll carry what I learn into the arena.";
+    else if (fighter.assignment) line = "I'll see this task through and return to the tribe.";
+    else if (fighter.fatigue >= 3) line = "I'm worn out, Datu. A day's rest would help.";
+    else if (latest?.text.startsWith("Lost")) line = ["We lost, but we still have each other.","I know where I need more practice.","I remember that defeat. I'll be ready next time.","Let me earn another chance in the arena."][fighter.personality];
+    else if (latest?.text.startsWith("Won")) line = ["I'm glad we returned together.","A good result. We should prepare for the next bout.","We gave them a fight worth remembering.","That victory makes me hungry for the next bout."][fighter.personality];
+    const speech = document.createElement("blockquote");
+    speech.className = "mandirigma-dialogue";
+    speech.textContent = "“" + line + "”";
+    overlay.querySelector(".fighter-profile").before(speech);
+    const readiness = document.createElement("p");
+    readiness.textContent = "Assignment · " + (M.availability(fighter) || "Available in the village") +
+      " · Fatigue " + fighter.fatigue + "/4 · Training focus · " +
+      (fighter.focus == null ? "Natural growth" : M.attributeNames[fighter.focus] + " at the next level") +
+      " · " + fighter.xp + "/" + M.xpNeeded(fighter.level) + " XP";
+    const results = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.textContent = "Recent bouts";
+    results.append(heading);
+    const bouts = fighter.history.filter(item => /^(Won|Lost) \d+v\d+ against /.test(item.text)).slice(-5).reverse();
+    if (!bouts.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "No bouts recorded yet.";
+      results.append(empty);
+    }
+    for (const item of bouts) {
+      const result = document.createElement("p");
+      result.textContent = "Campaign day " + item.day + " · " + item.text;
+      results.append(result);
+    }
+    const log = overlay.querySelector(".history");
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Recent activity · latest 20 entries";
+    log.before(readiness,results,details);
+    details.append(summary,log);
   }
 
   function fighterOptions(fighters, { showReadiness = false, unavailable } = {}) {
@@ -385,9 +425,9 @@
       "</strong><p>" + fighter.injury.type + " injury · Care remaining: " + fighter.injury.days +
       (fighter.assignment ? " · away" : active.has(fighter.id) ? " · assigned a bed" : " · waiting for a bed") + "</p>" +
       (fighter.assignment ? "" : '<button data-priority="' + fighter.id + '">' +
-      (fighter.priority && active.has(fighter.id) ? "Clear priority" : "Assign to treatment") + "</button>") + "</div>").join("");
+      (fighter.priority && active.has(fighter.id) ? "Clear priority" : "Prioritize automatic treatment") + "</button>") + "</div>").join("");
     dialog("healer", "Healing house", "<p>" + state.healer.name + " · " + state.healer.specialty +
-      "</p><p>" + state.healer.description + "</p><p>Level " + state.infirmary + " · " +
+      "</p><p>" + state.healer.description + "</p><p>Injuries recover automatically at home when each day ends. Recovery starts the day after injury. All recovering fighters regain 1 care day; a bed adds 1 more, plus 1 for the healer’s specialty. Away fighters resume recovery after returning.</p><p>Level " + state.infirmary + " · " +
       state.infirmary + " treatment " + (state.infirmary === 1 ? "bed" : "beds") + "</p>" +
       (details || "<p>No one needs treatment today.</p>") +
       "<div class='actions'><button data-upgrade class='primary' " +

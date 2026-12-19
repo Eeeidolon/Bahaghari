@@ -1,5 +1,14 @@
 # Change history
 
+## Mandirigma village conversations and automatic healing
+
+- Expand nearby Mandirigma profiles with dialogue responding to personality, fatigue, training, rest, injuries and the latest bout result.
+- Show current assignment, training focus and XP alongside existing stats and skills. Show the latest five bout results and an expandable list of the latest twenty activity entries.
+- Every injured fighter at home automatically recovers one care day at day end. Treatment beds add one care day and the matching healer specialty adds another. Preserve fresh-injury delay, bed priority, away assignments and existing injury penalties.
+- Explain automatic recovery in the Healing House and label manual controls as optional treatment priority.
+- Validated syntax, existing attribute regression checks and automatic recovery with bed bonuses, triage and fresh-injury delay. Player approved village interactions locally.
+- To undo this release, revert this commit. Previous main was 2605bd3. Sprite repairs remain deferred.
+
 ## Visitor recruitment panel
 
 - Show class advantages, passive and special skills, existing visitor background and personality dialogue before recruitment.
