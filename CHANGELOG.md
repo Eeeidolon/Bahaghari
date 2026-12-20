@@ -1,5 +1,15 @@
 # Change history
 
+## Remodeled village and outdoor activities
+
+- Replace the village environment with the approved river-side remodel, connected plaza and paths, repositioned buildings and natural terrain.
+- Keep Farm and Training Yard activities outside. Both Farm access points stay in the village; nearby interaction opens management without entering a separate room.
+- Route assigned Mandirigmas to visible outdoor practice posts. Keep farmer and weaver work locations and roaming in the village.
+- Update service entrances, walkable areas, character scale and practice-prop scale. Move saved Datu positions out of newly blocked ground. Remove the flat brown training circle.
+- This version uses a painted environment layer. Previous roof-and-leaf fading is unavailable; building footprints block movement.
+- Validated syntax, attribute regression checks, service routes, all 20 trainee positions, worker routes and both Farm access points. Player approved the local remodel.
+- To undo this release, revert this commit. Previous main was 7efa26d. Character sprite repairs remain deferred.
+
 ## Cinematic main menu
 
 - Replace the staging scene with approved cinematic key art showing the Datu and all nine Mandirigma classes, including the Brawler and Staff Fighter.

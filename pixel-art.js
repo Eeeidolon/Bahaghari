@@ -5,7 +5,7 @@
   const H = 256;
   const villageWidth = 576;
   const villageHeight = 384;
-  const villageSpawn = { x: 256, y: 197 };
+  const villageSpawn = { x: 290, y: 216 };
   const atlas = root.BahaghariSpriteAtlas;
   const spriteFiles = new Set([...Object.values(atlas?.classes ?? {}), ...Object.values(atlas?.citizens ?? {})]
     .map(definition => definition.file));
@@ -23,7 +23,7 @@
   }
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
-    const file = { arena: "arena-ring", village: "village-terrain" }[name] ?? name;
+    const file = { arena: "arena-ring", village: "village-remodel" }[name] ?? name;
     const revision = { arena: 1, props: 18 }[name] ?? 13;
     image.src = "art/scenery/" + file + ".png?v=" + revision;
     return [name, image];
@@ -48,14 +48,14 @@
   const arenaEquipment = new Image();
   arenaEquipment.src = "art/scenery/arena-staging-equipment.png";
   const places = {
-    farm: { name: "Farm", x: 138, y: 129, halfWidth: 12 },
-    healer: { name: "Healing House", x: 320, y: 136, halfWidth: 13 },
-    train: { name: "Training Yard", x: 155, y: 254, halfWidth: 18 },
-    requests: { name: "Gathering Place", x: 341, y: 276, halfWidth: 15 },
-    arena: { name: "Arena Gate", x: 499, y: 196, halfWidth: 20 }
+    farm: { name: "Farm", x: 212, y: 271, halfWidth: 12 },
+    healer: { name: "Healing House", x: 165, y: 113, halfWidth: 13 },
+    train: { name: "Training Yard", x: 212, y: 224, halfWidth: 18 },
+    requests: { name: "Gathering Place", x: 420, y: 239, halfWidth: 15 },
+    arena: { name: "Arena Gate", x: 276, y: 112, halfWidth: 20 }
   };
   const villageEntrances = Object.entries(places).map(([id, place]) => ({ id, ...place }));
-  villageEntrances.push({ id: "farm", name: places.farm.name, x: 136, y: 353, halfWidth: 11 });
+  villageEntrances.push({ id: "farm", name: places.farm.name, x: 239, y: 330, halfWidth: 11 });
   const rooms = {
     farm: {
       service: "Talk to the farming leader", guide: { x: 192, y: 96, artScale: .76 },
@@ -89,13 +89,12 @@
     { backLeft: 223, backRight: 314, frontLeft: 227, frontRight: 330 }
   ];
   // Ground footprints follow the posts and steps, leaving space to pass behind roofs.
-  const walls = [[104, 83, 183, 124], [290, 97, 390, 132], [126, 213, 206, 250],
+  const walls = [[104, 83, 183, 124], [290, 97, 390, 132],
     [302, 235, 382, 272], [436, 176, 476, 194],
     [524, 176, 559, 194], [106, 315, 180, 348]];
   const villageBuildings = [
     { tile: 0, x: 98, y: 126, width: 91, height: 70 },
     { tile: 1, x: 277, y: 134, width: 124, height: 112 },
-    { tile: 2, x: 115, y: 252, width: 103, height: 96 },
     { tile: 6, x: 292, y: 274, width: 98, height: 94 },
     { tile: 4, x: 428, y: 196, width: 142, height: 109 },
     { tile: 0, x: 104, y: 350, width: 72, height: 54 }
@@ -271,7 +270,20 @@
   }
 
   function areaWalkable(area, x, y, practiceCount = 4) {
-    if (area === "village") return walkable(x, y);
+    if (area === "village") {
+      if(x<42||x>567||y<108||y>375)return false;
+      const blocks=[[70,108,145,116],[360,142,558,226],[428,108,557,137],[429,260,570,330],[361,119,381,142],
+        [49,266,180,282],[49,299,206,310],[65,326,224,344],
+        [39,139,69,173]];
+      if(blocks.some(([l,t,r,b])=>x>l&&x<r&&y>t&&y<b))return false;
+      // Short fence segments keep both outdoor areas open to the main paths.
+      if(y>242&&y<248&&x>53&&x<191)return false;
+      if(x>222&&x<228&&y>283&&y<316)return false;
+      if(y>133&&y<139&&x>69&&x<224)return false;
+      if(x>222&&x<228&&y>139&&y<192)return false;
+      if(x>212&&x<218&&y>207&&y<234)return false;
+      return true;
+    }
     if (area === "requests" && x >= 330 && x <= 359 && y >= 129 && y <= 141) return true;
     if (!rooms[area] || x <= 34 || x >= 350 || y <= 51 || y >= 236) return false;
     if (area === "healer") {
@@ -368,6 +380,14 @@
   const trainingPosts = Array.from({ length: 20 }, (_, slot) => {
     const spot = taskSpot("train", slot);
     return { x: spot.x + 16, y: spot.y + 2, trainingPost: true };
+  });
+
+  function outdoorTrainingSpot(index) {
+    return {x:87+(index%4)*30,y:169+Math.floor(index/4)*15};
+  }
+  const outdoorTrainingPosts=Array.from({length:20},(_,i)=>{
+    const spot=outdoorTrainingSpot(i);
+    return {x:spot.x+13,y:spot.y+1,trainingPost:true,outdoor:true};
   });
 
   const gatheringTables = [108, 273].map(x => ({ x, y: 174, gatheringTable: true }));
@@ -756,7 +776,8 @@
     }
   }
 
-  function drawTrainingPost(ctx, { x, y }) {
+  function drawTrainingPost(ctx, { x, y, outdoor }) {
+    if(outdoor) {ctx.save();ctx.translate(x,y);ctx.scale(.55,.55);drawTrainingPost(ctx,{x:0,y:0});ctx.restore();return;}
     ellipse(ctx, "#64432755", x, y, 12, 4);
     if (practiceDummy.naturalWidth) ctx.drawImage(practiceDummy, x - 10, y - 34, 20, 35);
     else {
@@ -1587,7 +1608,7 @@
   }
 
   root.BahaghariArt = { W, H, villageWidth, villageHeight, villageSpawn, places, villageEntrances, rooms, roomDoor, roomDoorFor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
-    taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
+    outdoorTrainingSpot, outdoorTrainingPosts, taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
     gatheringTables, drawGatheringTable, stagingBenches, drawStagingBench, makeArena, sprite, portrait,
     battleFrame, motionFrame, combatContact, combatSet, combatVariants, drawCombatPreview, preloadCombat, sheetReady, arenaImage: sceneArt.arena,
     drawScenery, drawRoom, drawVillageProp, updateVillagePropFade, villageLabels, villageProps,

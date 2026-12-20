@@ -51,13 +51,13 @@
   const villagersById = new Map();
   const villageResidents = [
     {
-      sprite: "river-weaver", home: { x: 270, y: 250 },
-      work: { x: 284, y: 277, direction: "southeast", delay: 700 },
+      sprite: "river-weaver", home: { x: 428, y: 248 },
+      work: { x: 481, y: 236, direction: "southeast", delay: 700 },
       look: { hair: 4, cloth: 4, skin: 1, face: 1, detail: 2 }
     },
     {
-      sprite: "garden-tender", home: { x: 190, y: 326 },
-      work: { x: 183, y: 351, direction: "southwest", delay: 1600 },
+      sprite: "garden-tender", home: { x: 191, y: 290 },
+      work: { x: 180, y: 318, direction: "southwest", delay: 1600 },
       look: { hair: 0, cloth: 2, skin: 2, face: 2, detail: 3 }
     }
   ].map(({ sprite, home, work, look }) => ({
@@ -823,6 +823,8 @@
 
   function enterPlace(place, entrance = A.places[place]) {
     if (screen || state?.phase !== "village" || !A.rooms[place]) return;
+    if (place === "train") { showTraining(); return; }
+    if (place === "farm") { showFarm(); return; }
     if (villageArea === place) {
       openService(place);
       return;
@@ -919,7 +921,7 @@
     }
   }
 
-  document.querySelectorAll("[data-end-calendar]").forEach(button => button.addEventListener("click",nextDay));
+  document.querySelectorAll?.("[data-end-calendar]").forEach(button => button.addEventListener("click",nextDay));
 
   function nextDay() {
     if (!M.endDay(state)) return;
@@ -1334,8 +1336,8 @@
   }
 
   function villageHome(id) {
-    const homes = [[226, 162], [263, 220], [372, 299], [245, 116], [210, 307], [430, 140],
-      [137, 286], [158, 170], [419, 151], [497, 269], [315, 321], [268, 279]];
+    const homes = [[270,170],[302,217],[326,274],[244,127],[260,299],[404,247],
+      [222,289],[246,182],[333,218],[394,296],[312,336],[280,259]];
     const [x, y] = homes[id % homes.length];
     return { x, y };
   }
@@ -1485,7 +1487,7 @@
       if (fighter.assignment) {
         goal = { ...A.dispatchExit, role: "away", area: "requests" };
       } else if (fighter.trained) {
-        goal = { ...A.taskSpot("train", trainer), role: "train", area: "train", slot: trainer++ };
+        goal = { ...A.outdoorTrainingSpot(trainer), role: "train", area: "village", slot: trainer++ };
       } else if (beds.has(fighter.id)) {
         const slot = beds.get(fighter.id);
         goal = { ...A.taskSpot("care", slot), role: "care", area: "healer", slot };
@@ -1598,7 +1600,7 @@
       leavePlace();
       return true;
     }
-    const entrance = A.villageEntrances.find(({ x, y, halfWidth }) =>
+    const entrance = A.villageEntrances.filter(e=>e.id!=="train" && e.id!=="farm").find(({ x, y, halfWidth }) =>
       beforeY > y && position.y <= y && Math.abs(position.x - x) <= halfWidth);
     if (!entrance) return false;
     enterPlace(entrance.id, entrance);
@@ -1623,7 +1625,7 @@
     ctx.textBaseline = "middle";
     ctx.globalAlpha = reduceMotion() ? 1 : Math.min(1,age/250,(5000-age)/350);
     const width = ctx.measureText(text).width + 8;
-    const x = resident.x, y = resident.y - 37;
+    const x = resident.x, y = resident.y - 23;
     ctx.fillStyle = "#172014ee";
     ctx.strokeStyle = "#ba965e";
     ctx.lineWidth = .5;
@@ -1638,6 +1640,7 @@
 
   function drawVillage(now, dt, viewWidth, viewHeight) {
     const reducedMotion = reduceMotion();
+    if (villageArea === "village" && !A.areaWalkable("village",position.x,position.y)) Object.assign(position,A.villageSpawn);
     const canMove = canWalkVillage();
     const xMove = canMove ? Number(keys.has("right")) - Number(keys.has("left")) : 0;
     const yMove = canMove ? Number(keys.has("down")) - Number(keys.has("up")) : 0;
@@ -1697,11 +1700,12 @@
         walking: travel > 0, time: travel ? position.walkTime : now, artScale: .76,
         step: travel && !reducedMotion ? Math.round(Math.sin(position.walkTime / 83) * 2) : 0 });
     }
-    const layers = !room && painted ? [...characters, ...A.villageProps] : characters.slice();
+    const layers = characters.slice();
+    if (villageArea === "village") layers.push(...A.outdoorTrainingPosts.slice(0,activeTrainingPosts()));
     if (villageArea === "train") layers.push(...A.trainingPosts.slice(0, practiceCount ?? activeTrainingPosts()));
     if (villageArea === "requests") layers.push(...A.gatheringTables);
     if (villageArea === "arena") layers.push(...A.stagingBenches);
-    const silhouettes = !room && painted ? A.updateVillagePropFade(characters, dt, reducedMotion) : [];
+    const silhouettes = [];
     const exploring = state?.phase === "village" && !screen && !openCampaignPanel();
     if (!room && exploring) A.villageLabels(ctx, position, villageSignOpacities, dt, reducedMotion);
     function drawActor(character) {
@@ -1710,6 +1714,7 @@
         : room ? {} : character.datu ? { artScale: .69, heightScale: .77 }
         : globalThis.BahaghariMandirigmaVillageSprites?.setFor(character.fighter)
           ? { artScale: .66, heightScale: .66 } : { artScale: .66, heightScale: .74 };
+      if (!room) {proportions.artScale=.36;proportions.heightScale=.36;}
       const spriteY = character.resting ? character.y - 4 : character.y;
       A.sprite(ctx, character.x, spriteY, character.fighter.look, {
         ...character, ...proportions, smoothArt: true, still: character.still || reducedMotion,
@@ -1733,7 +1738,7 @@
       { x: guide.x, y: guide.y, action: "service", name: room.service },
       { ...A.roomDoorFor(villageArea), action: "exit", name: "Walk out to the village" }
     ] : A.villageEntrances.map(entrance => ({
-      ...entrance, action: "enter"
+      ...entrance, action: entrance.id === "train" ? "training" : entrance.id === "farm" ? "farming" : "enter"
     }));
     const people = characters.filter(character => !character.datu && !character.service)
       .map(character => ({ ...character, name: character.resident ? (character.fighter.sprite === "garden-tender" ? "Garden Tender" : "River Weaver") : character.fighter.name }));
@@ -1746,7 +1751,7 @@
       distance = gap;
     }
     const prompt = get("location-prompt");
-    const showPrompt = nearest && (room || nearest.resident || !!nearest.fighter);
+    const showPrompt = nearest && (room || ["training","farming"].includes(nearest.action) || nearest.resident || !!nearest.fighter);
     prompt.hidden = !showPrompt;
     if (showPrompt) {
       const text = nearest.action === "exit" ? nearest.name : "E · " + nearest.name;
@@ -2717,7 +2722,9 @@
 
   function interact() {
     if (!nearest || screen || state?.phase !== "village") return;
-    if (nearest.action === "enter") enterPlace(nearest.id, nearest);
+    if (nearest.action === "farming") showFarm();
+    else if (nearest.action === "training") showTraining();
+    else if (nearest.action === "enter") enterPlace(nearest.id, nearest);
     else if (nearest.action === "exit") leavePlace();
     else if (nearest.action === "service") openService(villageArea);
     else if (nearest.resident) showResident(nearest);
