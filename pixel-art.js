@@ -1075,7 +1075,7 @@
       const clip = village[name] ?? village["idle-south"];
       // Wait for the casual sheet rather than flashing the armed combat pose.
       loadSheet(clip.file);
-      return withSheet(clip, timedFrame(clip, options.time ?? 0, false, options.still));
+      return withSheet(clip, timedFrame(clip, (options.time ?? 0) * (clip.clockRate ?? 1), false, options.still));
     }
     const variant = combatSet(fighter);
     if (!variant || !loadSheet(variant.file).naturalWidth) return null;
@@ -1209,12 +1209,20 @@
       image = frame?.file ? loadSheet(frame.file) : baseSheetFor(fighter);
     }
     if (!frame || !image?.naturalWidth) return Boolean(frame?.village || frame?.unified);
-    const scale = options.artScale ?? .65;
-    const heightScale = options.heightScale ?? scale;
+    const artScale = options.artScale ?? .65;
+    const scale = artScale * (frame.renderScale ?? 1);
+    const heightScale = (options.heightScale ?? artScale) * (frame.renderScale ?? 1);
     ctx.save();
     ctx.imageSmoothingEnabled = Boolean(options.smoothArt) && !frame.unified && !frame.village && !frame.file?.endsWith("-v2.png");
     if (options.smoothArt) ctx.imageSmoothingQuality = "high";
     ctx.translate(options.smoothArt ? x : Math.round(x), options.smoothArt ? y : Math.round(y));
+    // A tiny, slow breath around the foot pivot: no hovering, extra limbs or
+    // weapon cross-fade. Only the casual standing pose uses this transform.
+    if(frame.relaxedIdle && !options.still && !options.reducedMotion){
+      const phase=(fighter.id??0)*.71+(fighter.sprite?.length??0)*.19;
+      const breath=Math.sin(performance.now()/3600*Math.PI*2+phase);
+      ctx.scale(1,1+breath*.008);
+    }
     if (options.blockLean) ctx.transform(1, 0, -options.blockLean, 1, 0, 0);
     const { width, height } = atlas.cell;
     const pivot = atlas.pivot;

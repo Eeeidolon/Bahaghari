@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-20 — Relaxed village characters, measured walking and breathing
+
+- Apply approved relaxed village sheets for all 54 Mandirigma looks (nine classes, two looks, three factions) and all three Datus. Keep faction identities and securely carried equipment consistent with their bout appearances.
+- Use four authored directions with eight walk cells, preserving equipment sides rather than mirroring. Keep the existing character scale using measured frame registration.
+- Slow the village animation clocks, especially the Datu's previously accelerated cycle. Keep world travel speed, combat timing, combat artwork, training practice and patient resting clips unchanged.
+- Use a feet-down stopping pose instead of freezing a raised-foot passing pose. Add subtle 3.6-second idle breathing anchored at the feet; respect reduced-motion settings.
+- Validation: JavaScript syntax; 57 clip registrations and directional aliases; unchanged combat/practice/rest banks; slower Datu cadence checks; 912 actual game-renderer samples across all identities and four directions. Local campaign checks passed exterior/interior entry and exit in all three factions without runtime exceptions or page scrolling. Player approved locally.
+- Known art follow-up: some approved walking cells repeat. This release uses the approved sheets; it does not include deferred sprite repairs or redraw those cells.
+- Scope: no compact-map or scenery-mask changes are included in this commit.
+- Rollback: revert this commit to return to previous main 608ada8bb53fb4d71e3f7ba0c2deb4299bed106a. Campaign save data is unchanged.
+
 ## 2026-12-20 — Indigo and Clay / Rust and Sand villages and interiors
 
 - Implement both approved faction layouts with matching buildings, faction palettes and motifs, northern boundary gates/palisades, rivers and connected paths.
