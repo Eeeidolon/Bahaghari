@@ -10,6 +10,8 @@
     return{target,nearest,distance:target==null?Infinity:distance(target),nearestDistance,previousDistance,margin};
   }
   const WEEK = 20;
+  const MAX_HEALING_BEDS = 4;
+  const healingBeds = state => Math.max(1, Math.min(MAX_HEALING_BEDS, Math.floor(Number(state.infirmary) || 1)));
   const teamColors = {
     indigo: { name: "Indigo", hue: 225, cloth: 1, bar: "#a4a7d5" },
     crimson: { name: "Crimson", hue: 355, cloth: 2, bar: "#e29a80" },
@@ -355,7 +357,7 @@
   const production = state => 5 + (state.farm - 1) * 3;
   const consumption = state => 3 + living(state).length;
   const farmPrice = state => state.farm * 22;
-  const healerPrice = state => state.infirmary * 20;
+  const healerPrice = state => healingBeds(state) * 20;
   const xpNeeded = level => 20 + 15 * (level - 1);
   const foe = state => state.opponent;
 
@@ -437,6 +439,7 @@
 
   function upgrade(state, building) {
     if (state.phase !== "village" || !["farm", "infirmary"].includes(building)) return false;
+    if (building === "infirmary" && healingBeds(state) >= MAX_HEALING_BEDS) return false;
     const price = building === "farm" ? farmPrice(state) : healerPrice(state);
     if (state.gold < price) return false;
     state.gold -= price;
@@ -1439,7 +1442,7 @@
     const healing = living(state).filter(fighter => fighter.injury && !fighter.injury.fresh && !fighter.assignment);
     healing.sort((a, b) => Number(b.priority ?? 0) - Number(a.priority ?? 0) ||
       Number(b.injury.type === "serious") - Number(a.injury.type === "serious"));
-    return healing.slice(0, state.infirmary);
+    return healing.slice(0, healingBeds(state));
   }
 
   function setCarePriority(state, fighter, preferred) {
@@ -1613,7 +1616,7 @@
     return true;
   }
 
-  const api = { leadershipSkill, attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
+  const api = { MAX_HEALING_BEDS, healingBeds, leadershipSkill, attributeNames, attributeText, baselines, rollAttributes, quickAttributes, disposition, leaderAttributes, selectCombatTarget, WEEK, MAX_TEAM_SIZE, teamColors, weaponRanges, ensureCampaignRules, recruitmentAppearance, isBoutDay, classes, skills, classTraits, classAdvantages, stances, personalities, createCampaign, living, production, consumption,
     farmPrice, healerPrice, xpNeeded, foe, availability, train, rest, assign, recruit, upgrade, stats, fighterStatText,
     simulate, arenaPositions, teamArenaPositions, boutLineup, boutPayout, ensureRivalLineup, startBout, musterBout, enterMusteredBout,
     treatmentPatients, setCarePriority, summarizeBout, advance, endDay, finishHomecoming, forfeit, nextRivalry };

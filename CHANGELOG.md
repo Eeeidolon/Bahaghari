@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-20 — Compact Olive and Rattan village and matching interiors
+
+- Replace the painted Olive and Rattan village with approved layered pixel scenery, connected paths, the northern boundary palisade, a shared two-row garden and an outdoor Training Yard. Keep workers and assigned trainees visible.
+- Preserve character identity and combat pacing. Use the approved 1.4x following village camera, optional overview in the local walking page and proportional building/character scale.
+- Fix farm occlusion throughout the aisle: soil and planted rows stay behind people; only isolated fence pieces can cover them. Keep both garden entrances accessible.
+- Apply the approved Healing House, Gathering Place and Arena staging interiors. Use consistent .88 interior character scale, clear walk-in exits, reachable guides/visitors, furniture collision footprints and five-fighter rear-gate routes.
+- Show the purchased number of beds from one through four using separate cot/stool pieces. Cap upgrades, effective treatment and bed rendering at four without charging for a fifth upgrade. Preserve older stored infirmary values while limiting effective capacity; healing rates and valid upgrade prices stay the same.
+- Validate syntax, village routes, both garden entrances, 20 training slots, interior guides and exits, visitors, 1–4 bed slots, five-fighter muster paths and faction restoration. Browser checks covered actual campaign room entry, patients, automatic walk-out from all rooms, camera/overview, full-body visibility at 137 farm positions, and no scrolling or runtime exceptions.
+- Rollback: revert this commit to return to previous main 26e5a0e. Other faction-specific village designs are the next local development step; sprite repairs remain deferred.
+
 ## Remodeled village and outdoor activities
 
 - Replace the village environment with the approved river-side remodel, connected plaza and paths, repositioned buildings and natural terrain.

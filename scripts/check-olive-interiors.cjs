@@ -1,0 +1,6 @@
+require('./check-attribute-balance.cjs');require('../olive-village.js');require('../olive-interiors.js');
+const assert=require('node:assert/strict'),A=global.BahaghariArt,I=global.BahaghariOliveInteriors,V=global.BahaghariOliveVillage;
+V.configure('olive-rattan');const state={infirmary:4};I.configure('olive-rattan',state);
+for(const room of ['healer','requests','arena']){const door=A.roomDoorFor(room),goals=[A.rooms[room].guide,{x:192,y:door.y+2}];if(room==='healer')for(let i=0;i<4;i++)goals.push(I.care(i));if(room==='requests')goals.push(I.visitor,A.dispatchDesk,A.dispatchExit);if(room==='arena')for(let i=0;i<5;i++)goals.push(A.musterSpot(i,5),A.musterSpot(i,5,true));for(const p of goals){assert.ok(A.areaWalkable(room,p.x,p.y),room+' blocked '+JSON.stringify(p));assert.ok(A.walkRoute(room,{x:192,y:door.y-24},p).length,room+' unreachable '+JSON.stringify(p));}}
+for(let n=1;n<=4;n++){state.infirmary=n;assert.equal(I.props('healer',state).filter(p=>p.kind==='beds'&&!p.ellipse).length,n);}
+I.configure('indigo-clay',state);assert.equal(A.rooms.healer.door.y,208);console.log('Interior services, exits, visitors, 1–4 care slots, 5v5 gate routes, visual bed counts and faction restoration passed.');

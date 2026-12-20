@@ -52,16 +52,16 @@
   const villageResidents = [
     {
       sprite: "river-weaver", home: { x: 428, y: 248 },
-      work: { x: 481, y: 236, direction: "southeast", delay: 700 },
+      work: { x: 479, y: 248, direction: "southeast", delay: 700 },
       look: { hair: 4, cloth: 4, skin: 1, face: 1, detail: 2 }
     },
     {
       sprite: "garden-tender", home: { x: 191, y: 290 },
-      work: { x: 180, y: 318, direction: "southwest", delay: 1600 },
+      work: { x: 205, y: 319, direction: "southwest", delay: 1600 },
       look: { hair: 0, cloth: 2, skin: 2, face: 2, detail: 3 }
     }
   ].map(({ sprite, home, work, look }) => ({
-    ...home, home, work, area: "village", route: [], direction: "southeast", fighter: { sprite, look },
+    ...home, home, work, defaultHome: {...home}, defaultWork: {...work}, area: "village", route: [], direction: "southeast", fighter: { sprite, look },
     resident: true, workStartedAt: null
   }));
 
@@ -155,6 +155,10 @@
   }
 
   function renderHud() {
+    const oliveVillage=globalThis.BahaghariOliveVillage,wasOlive=oliveVillage?.active;
+    oliveVillage?.configure(state?.faction);
+    globalThis.BahaghariOliveInteriors?.configure(state?.faction,state);
+    if(oliveVillage?.active&&!wasOlive&&villageArea==="village")Object.assign(position,oliveVillage.spawn);
     if (!state) return;
     const pending = Boolean(playback && !playback.finished);
     get("resources").hidden = false;
@@ -467,6 +471,7 @@
     const patients = M.living(state).filter(fighter => fighter.injury);
     const active = new Set(M.treatmentPatients(state).map(fighter => fighter.id));
     const price = M.healerPrice(state);
+    const bedCount = M.healingBeds(state), atCapacity = bedCount >= M.MAX_HEALING_BEDS;
     const details = patients.map(fighter => '<div class="infirmary-row"><strong>' + fighter.name +
       "</strong><p>" + fighter.injury.type + " injury · Care remaining: " + fighter.injury.days +
       (fighter.assignment ? " · away" : active.has(fighter.id) ? " · assigned a bed" : " · waiting for a bed") + "</p>" +
@@ -474,10 +479,10 @@
       (fighter.priority && active.has(fighter.id) ? "Clear priority" : "Prioritize automatic treatment") + "</button>") + "</div>").join("");
     dialog("healer", "Healing house", "<p>" + state.healer.name + " · " + state.healer.specialty +
       "</p><p>" + state.healer.description + "</p><p>Injuries recover automatically at home when each day ends. Recovery starts the day after injury. All recovering fighters regain 1 care day; a bed adds 1 more, plus 1 for the healer’s specialty. Away fighters resume recovery after returning.</p><p>Level " + state.infirmary + " · " +
-      state.infirmary + " treatment " + (state.infirmary === 1 ? "bed" : "beds") + "</p>" +
+      bedCount + " / " + M.MAX_HEALING_BEDS + " treatment beds</p>" +
       (details || "<p>No one needs treatment today.</p>") +
       "<div class='actions'><button data-upgrade class='primary' " +
-      (state.gold < price ? "disabled" : "") + ">Add a bed for " + price + " gold</button></div>");
+      (atCapacity || state.gold < price ? "disabled" : "") + ">" + (atCapacity ? "Maximum 4 beds reached" : "Add a bed for " + price + " gold") + "</button></div>");
     overlay.querySelector("[data-upgrade]").addEventListener("click", () => rerender("healer", M.upgrade(state, "infirmary")));
     overlay.querySelectorAll("[data-priority]").forEach(button => button.addEventListener("click", () => {
       const fighter = findFighter(button.dataset.priority);
@@ -1336,6 +1341,7 @@
   }
 
   function villageHome(id) {
+    if(globalThis.BahaghariOliveVillage?.active){const homes=globalThis.BahaghariOliveVillage.homes;return {...homes[id%homes.length]};}
     const homes = [[270,170],[302,217],[326,274],[244,127],[260,299],[404,247],
       [222,289],[246,182],[333,218],[394,296],[312,336],[280,259]];
     const [x, y] = homes[id % homes.length];
@@ -1375,7 +1381,7 @@
   }
 
   function activeTrainingPosts() {
-    return Math.max(4, M.living(state).filter(fighter => fighter.trained).length);
+    return Math.max(globalThis.BahaghariOliveVillage?.active?3:4, M.living(state).filter(fighter => fighter.trained).length);
   }
 
   function routeVillager(actor, goal) {
@@ -1483,11 +1489,11 @@
     for (const fighter of living) {
       const home = villageHome(fighter.id);
       let goal = { ...home, role: "home", area: "village" };
-      if (fighter === state.offer?.fighter) goal = { x: 264, y: 106, role: "visitor", area: "requests" };
+      if (fighter === state.offer?.fighter) goal = { ...(globalThis.BahaghariOliveInteriors?.active?globalThis.BahaghariOliveInteriors.visitor:{x:264,y:106}), role: "visitor", area: "requests" };
       if (fighter.assignment) {
         goal = { ...A.dispatchExit, role: "away", area: "requests" };
       } else if (fighter.trained) {
-        goal = { ...A.outdoorTrainingSpot(trainer), role: "train", area: "village", slot: trainer++ };
+        goal = { ...(globalThis.BahaghariOliveVillage?.active ? globalThis.BahaghariOliveVillage.training(trainer) : A.outdoorTrainingSpot(trainer)), role: "train", area: "village", slot: trainer++ };
       } else if (beds.has(fighter.id)) {
         const slot = beds.get(fighter.id);
         goal = { ...A.taskSpot("care", slot), role: "care", area: "healer", slot };
@@ -1530,7 +1536,7 @@
         step: walking ? Math.round(Math.sin(time / 80) * 2) : 0,
         direction: drill ? "east" : actor.role === "care" && !moving ? "south" : actor.direction,
         mirror: drill || actor.role === "care" ? false : actor.mirror,
-        back: !drill && actor.role !== "care" && actor.back, resting: !moving && actor.role === "care",
+        back: !drill && actor.role !== "care" && actor.back, resting: !moving && actor.role === "care",careSlot:actor.role==="care"?actor.slot:null,
         drill
       });
     }
@@ -1538,6 +1544,8 @@
   }
 
   function villageGuide(room, index, now, reducedMotion) {
+    const interior=globalThis.BahaghariOliveInteriors;
+    if(interior?.active&&interior.has(villageArea))return interior.guide(villageArea,now);
     const phase = (now + index * 1310) % 7200;
     const duration = 790;
     const outbound = phase >= 1700 && phase < 1700 + duration;
@@ -1561,6 +1569,12 @@
 
   function updateVillageResidents(now, dt) {
     for (const resident of villageResidents) {
+      if(globalThis.BahaghariOliveVillage?.active){
+        const farmer=resident.fighter.sprite==="garden-tender";
+        const job=globalThis.BahaghariOliveVillage.residents[farmer?"farmer":"weaver"];
+        resident.work={...job.work};resident.home={...job.home};
+      } else { resident.home={...resident.defaultHome};resident.work={...resident.defaultWork}; }
+      if(!A.areaWalkable("village",resident.x,resident.y)){Object.assign(resident,resident.home);resident.route=[];resident.workStartedAt=null;}
       const { work } = resident;
       resident.nextWorkAt ??= now + work.delay;
       if (resident.workStartedAt !== null) {
@@ -1625,7 +1639,7 @@
     ctx.textBaseline = "middle";
     ctx.globalAlpha = reduceMotion() ? 1 : Math.min(1,age/250,(5000-age)/350);
     const width = ctx.measureText(text).width + 8;
-    const x = resident.x, y = resident.y - 23;
+    const x = resident.x, y = resident.y - 34;
     ctx.fillStyle = "#172014ee";
     ctx.strokeStyle = "#ba965e";
     ctx.lineWidth = .5;
@@ -1672,6 +1686,7 @@
     const walkCadence = globalThis.BahaghariUnifiedSprites ? 1.75 : oliveDatu ? .38 : 1;
     position.walkTime = travel ? position.walkTime + strideTime(travel, .76, position.direction) * walkCadence : 0;
     const room = A.rooms[villageArea];
+    const interior=room&&globalThis.BahaghariOliveInteriors?.active&&globalThis.BahaghariOliveInteriors.has(villageArea)&&globalThis.BahaghariOliveInteriors.ready?globalThis.BahaghariOliveInteriors:null;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     if (!room) {
@@ -1679,10 +1694,14 @@
       const cameraY = Math.max(0, Math.min(position.y - viewHeight / 2, A.villageHeight - viewHeight));
       ctx.translate(-cameraX, -cameraY);
     }
+    const oliveVillage = globalThis.BahaghariOliveVillage;
+    const oliveActive = !room && oliveVillage?.active && oliveVillage.ready;
     let painted = false;
-    if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
+    if(oliveActive){oliveVillage.drawGround(ctx);painted=true;}
+    else if(interior)interior.drawGround(ctx,villageArea);
+    else if (room) A.drawRoom(ctx, villageArea, scenery.rooms[villageArea]);
     else painted = A.drawScenery(ctx, "village", scenery.village);
-    if (room && state) A.roomFixtures(ctx, villageArea, state);
+    if (room && state&&!interior) A.roomFixtures(ctx, villageArea, state);
     const characters = villagers(now, dt);
     let guide;
     if (room) {
@@ -1700,12 +1719,15 @@
         walking: travel > 0, time: travel ? position.walkTime : now, artScale: .76,
         step: travel && !reducedMotion ? Math.round(Math.sin(position.walkTime / 83) * 2) : 0 });
     }
-    const layers = characters.slice();
-    if (villageArea === "village") layers.push(...A.outdoorTrainingPosts.slice(0,activeTrainingPosts()));
+    const layers = interior?[...characters,...interior.props(villageArea,state)]:oliveActive ? [...characters,...oliveVillage.objects.map(p=>Object.assign(p,{oliveProp:true}))] : !room && painted ? [...characters,...A.villageProps,...A.outdoorVillageProps] : characters.slice();
+    if (villageArea === "village") {
+      if(oliveActive)for(let i=0;i<activeTrainingPosts();i++)layers.push({...oliveVillage.dummy(i),oliveProp:true});
+      else layers.push(...A.outdoorTrainingPosts.slice(0,activeTrainingPosts()));
+    }
     if (villageArea === "train") layers.push(...A.trainingPosts.slice(0, practiceCount ?? activeTrainingPosts()));
-    if (villageArea === "requests") layers.push(...A.gatheringTables);
-    if (villageArea === "arena") layers.push(...A.stagingBenches);
-    const silhouettes = [];
+    if (villageArea === "requests"&&!interior) layers.push(...A.gatheringTables);
+    if (villageArea === "arena"&&!interior) layers.push(...A.stagingBenches);
+    const silhouettes = !oliveActive && !room && painted ? A.updateVillagePropFade(characters,dt,reducedMotion) : [];
     const exploring = state?.phase === "village" && !screen && !openCampaignPanel();
     if (!room && exploring) A.villageLabels(ctx, position, villageSignOpacities, dt, reducedMotion);
     function drawActor(character) {
@@ -1714,15 +1736,20 @@
         : room ? {} : character.datu ? { artScale: .69, heightScale: .77 }
         : globalThis.BahaghariMandirigmaVillageSprites?.setFor(character.fighter)
           ? { artScale: .66, heightScale: .66 } : { artScale: .66, heightScale: .74 };
-      if (!room) {proportions.artScale=.36;proportions.heightScale=.36;}
-      const spriteY = character.resting ? character.y - 4 : character.y;
-      A.sprite(ctx, character.x, spriteY, character.fighter.look, {
+      if (!room) {proportions.artScale=.60;proportions.heightScale=.60;}
+      if(interior){proportions.artScale=interior.scale;proportions.heightScale=interior.scale;}
+      let spriteX=character.x,spriteY = character.resting ? character.y - 4 : character.y;
+      if(interior&&character.resting&&Number.isInteger(character.careSlot)){const bed=interior.careRender(character.careSlot);spriteX=bed.x;spriteY=bed.y;}
+      A.sprite(ctx, spriteX, spriteY, character.fighter.look, {
         ...character, ...proportions, smoothArt: true, still: character.still || reducedMotion,
         working: character.resident && character.workStartedAt !== null
       });
     }
     layers.sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y)).forEach(layer => {
-      if (layer.tile !== undefined) A.drawVillageProp(ctx, layer);
+      if(layer.interiorProp)interior.drawProp(ctx,layer);
+      else if(layer.oliveProp) oliveVillage.drawProp(ctx,layer,characters,dt,reducedMotion);
+      else if(layer.outdoorCrop||layer.outdoorFence||layer.outdoorPalisade) A.drawOutdoorVillageProp(ctx,layer);
+      else if (layer.tile !== undefined) A.drawVillageProp(ctx, layer);
       else if (layer.trainingPost) A.drawTrainingPost(ctx, layer);
       else if (layer.gatheringTable) A.drawGatheringTable(ctx, layer);
       else if (layer.stagingBench) A.drawStagingBench(ctx, layer);
@@ -2697,8 +2724,9 @@
       campaignView.style.setProperty("--campaign-ratio", viewRatio);
       lastViewRatio = viewRatio;
     }
-    const viewWidth = Math.max(A.W, A.H * viewRatio);
-    const viewHeight = Math.max(A.H, A.W / viewRatio);
+    const villageZoom = exterior ? 1.4 : 1;
+    const viewWidth = Math.max(A.W, A.H * viewRatio) / villageZoom;
+    const viewHeight = Math.max(A.H, A.W / viewRatio) / villageZoom;
     const density = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(canvas.clientWidth * density);
     const height = Math.round(canvas.clientHeight * density);

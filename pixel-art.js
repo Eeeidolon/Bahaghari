@@ -23,7 +23,7 @@
   }
   const sceneArt = Object.fromEntries(["village", "arena", "props", "hall", "yard"].map(name => {
     const image = new Image();
-    const file = { arena: "arena-ring", village: "village-remodel" }[name] ?? name;
+    const file = { arena: "arena-ring", village: "village-layered-terrain" }[name] ?? name;
     const revision = { arena: 1, props: 18 }[name] ?? 13;
     image.src = "art/scenery/" + file + ".png?v=" + revision;
     return [name, image];
@@ -52,7 +52,7 @@
     healer: { name: "Healing House", x: 165, y: 113, halfWidth: 13 },
     train: { name: "Training Yard", x: 212, y: 224, halfWidth: 18 },
     requests: { name: "Gathering Place", x: 420, y: 239, halfWidth: 15 },
-    arena: { name: "Arena Gate", x: 276, y: 112, halfWidth: 20 }
+    arena: { name: "Arena Gate", x: 276, y: 82, halfWidth: 20 }
   };
   const villageEntrances = Object.entries(places).map(([id, place]) => ({ id, ...place }));
   villageEntrances.push({ id: "farm", name: places.farm.name, x: 239, y: 330, halfWidth: 11 });
@@ -93,15 +93,16 @@
     [302, 235, 382, 272], [436, 176, 476, 194],
     [524, 176, 559, 194], [106, 315, 180, 348]];
   const villageBuildings = [
-    { tile: 0, x: 98, y: 126, width: 91, height: 70 },
-    { tile: 1, x: 277, y: 134, width: 124, height: 112 },
-    { tile: 6, x: 292, y: 274, width: 98, height: 94 },
-    { tile: 4, x: 428, y: 196, width: 142, height: 109 },
-    { tile: 0, x: 104, y: 350, width: 72, height: 54 }
+    {tile:1,x:115,y:113,width:98,height:89},
+    {tile:4,x:229,y:82,width:96,height:77},
+    {tile:6,x:371,y:239,width:102,height:96},
+    {tile:1,x:438,y:108,width:104,height:94},
+    {tile:3,x:449,y:330,width:85,height:68},
+    {tile:2,x:510,y:151,width:58,height:51}
   ];
-  const villageTrees = [[94, 56, 52], [224, 64, 64], [427, 62, 62], [529, 58, 60],
-    [554, 96, 47], [547, 285, 69], [515, 369, 76], [217, 351, 60], [90, 278, 48], [316, 357, 55], [386, 312, 46]]
-    .map(([x, y, width]) => ({ tile: 5, x: x - width / 2, y, width, height: width * 1.1 }));
+  const villageTrees = [[77,81,43],[217,73,49],[358,145,58],[409,86,47],[552,233,50],
+    [505,367,48],[325,367,44],[67,352,40],[82,245,43],[547,59,44]]
+    .map(([x,y,width])=>({tile:5,x:x-width/2,y,width,height:width*1.1}));
   for (const { x, y, width, height } of villageTrees) {
     walls.push([x + width * .42, y - height * .13, x + width * .61, y]);
   }
@@ -270,18 +271,23 @@
   }
 
   function areaWalkable(area, x, y, practiceCount = 4) {
+    const interior=root.BahaghariOliveInteriors;
+    if(interior?.active&&interior.has(area))return interior.walkable(area,x,y);
+    if (area === "village" && root.BahaghariOliveVillage?.active) return root.BahaghariOliveVillage.walkable(x,y);
     if (area === "village") {
-      if(x<42||x>567||y<108||y>375)return false;
-      const blocks=[[70,108,145,116],[360,142,558,226],[428,108,557,137],[429,260,570,330],[361,119,381,142],
-        [49,266,180,282],[49,299,206,310],[65,326,224,344],
-        [39,139,69,173]];
+      if(x<58||x>567||y<22||y>375)return false;
+      if(y<79 && (x<255||x>300))return false;
+      const blocks=[[126,82,197,105],[239,66,252,81],[303,66,316,81],
+        [382,202,458,233],[451,78,527,105],[459,300,523,328],[519,131,560,150],
+        [87,286,199,292],[87,310,199,316],[87,337,199,343]];
+      if(villageTrees.some(p=>x>p.x+p.width*.42&&x<p.x+p.width*.61&&y>p.y-p.height*.13&&y<p.y))return false;
       if(blocks.some(([l,t,r,b])=>x>l&&x<r&&y>t&&y<b))return false;
       // Short fence segments keep both outdoor areas open to the main paths.
       if(y>242&&y<248&&x>53&&x<191)return false;
       if(x>222&&x<228&&y>283&&y<316)return false;
       if(y>133&&y<139&&x>69&&x<224)return false;
       if(x>222&&x<228&&y>139&&y<192)return false;
-      if(x>212&&x<218&&y>207&&y<234)return false;
+      if(x>222&&x<228&&y>207&&y<219)return false;
       return true;
     }
     if (area === "requests" && x >= 330 && x <= 359 && y >= 129 && y <= 141) return true;
@@ -325,8 +331,8 @@
 
   function walkRoute(area, start, end, practiceCount) {
     const step = 4;
-    const columns = (area === "village" ? villageWidth : W) / step;
-    const rows = (area === "village" ? villageHeight : H) / step;
+    const columns = (area === "village" ? root.BahaghariArt.villageWidth : W) / step;
+    const rows = (area === "village" ? root.BahaghariArt.villageHeight : H) / step;
     const encode = (x, y) => y * columns + x;
     const valid = (x, y) => x >= 0 && x < columns && y >= 0 && y < rows &&
       areaWalkable(area, x * step, y * step, practiceCount);
@@ -345,7 +351,7 @@
     const first = gridPoint(start);
     const goal = gridPoint(end);
     if (first < 0 || goal < 0) return [];
-    const parents = new Int16Array(columns * rows).fill(-1);
+    const parents = new Int32Array(columns * rows).fill(-1);
     parents[first] = first;
     const queue = [first];
     for (let index = 0; index < queue.length && parents[goal] < 0; index++) {
@@ -372,6 +378,9 @@
   }
 
   function taskSpot(mode, index) {
+    const interior=root.BahaghariOliveInteriors;
+    if(interior?.active&&mode==="care")return interior.care(index);
+    if(interior?.active&&mode==="waiting")return interior.waiting(index);
     if (mode === "train") return { x: [69, 120, 225, 278][index % 4], y: 112 + Math.floor(index / 4) % 5 * 21 };
     if (mode === "care") return { x: [86, 141, 243, 298][index % 4], y: 108 + Math.floor(index / 4) * 22 };
     return { x: 68 + index % 11 * 23, y: 205 - Math.floor(index / 11) % 2 * 12 };
@@ -387,13 +396,44 @@
   }
   const outdoorTrainingPosts=Array.from({length:20},(_,i)=>{
     const spot=outdoorTrainingSpot(i);
-    return {x:spot.x+13,y:spot.y+1,trainingPost:true,outdoor:true};
+    return {x:spot.x+17,y:spot.y+1,trainingPost:true,outdoor:true};
   });
+
+  const outdoorVillageProps = [
+    ...Array.from({length:62},(_,i)=>({x:58+i*8.2,y:76,outdoorPalisade:true}))
+      .filter(p=>p.x<239||p.x>=315),
+    ...[289,313,340].flatMap(y=>[106,145,184].map(x=>({x,y,outdoorCrop:true}))),
+    ...[76,100,124,148,172,196].map(x=>({x,y:248,outdoorFence:true})),
+    ...[76,100,124,148,172,196].map(x=>({x,y:353,outdoorFence:true})),
+    ...[85,109,133,157,181,205].map(x=>({x,y:139,outdoorFence:true}))
+  ];
+  function drawOutdoorVillageProp(ctx,prop) {
+    if(prop.outdoorPalisade) {
+      const x=prop.x,y=prop.y,h=27+Math.round(Math.sin(x*2)*2);
+      ctx.fillStyle="#382a1b";ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-h+5);ctx.lineTo(x+3.8,y-h);ctx.lineTo(x+7.5,y-h+5);ctx.lineTo(x+7.5,y);ctx.closePath();ctx.fill();
+      rectangle(ctx,"#8e6940",x+1,y-h+7,5.5,h-7);
+      rectangle(ctx,"#bd9154",x+1,y-h+7,1,h-8);
+      rectangle(ctx,"#5c4229",x+5,y-h+6,1.5,h-6);
+      rectangle(ctx,"#4b3722",x,y-9,8.3,2);
+      rectangle(ctx,"#b39258",x+2,y-10,1,4);
+      rectangle(ctx,"#2d281b55",x,y,8.3,2);
+      return;
+    }
+    if(prop.outdoorCrop) {
+      if(farmCropRow.naturalWidth) ctx.drawImage(farmCropRow,prop.x-18,prop.y-7,36,8);
+      return;
+    }
+    rectangle(ctx,"#503b27",prop.x,prop.y-10,2,11);
+    rectangle(ctx,"#c79a58",prop.x,prop.y-10,1,10);
+    rectangle(ctx,"#8d693b",prop.x,prop.y-7,24,2);
+    rectangle(ctx,"#b38a4e",prop.x,prop.y-3,24,1);
+  }
 
   const gatheringTables = [108, 273].map(x => ({ x, y: 174, gatheringTable: true }));
   const stagingBenches = [96, 288].map((x, index) => ({ x, y: 164, stagingBench: true, mirror: index === 1 }));
 
   function musterSpot(index, size, entering = false) {
+    if(root.BahaghariOliveInteriors?.active)return root.BahaghariOliveInteriors.muster(index,size,entering);
     const row = Math.floor(index / 5);
     const inRow = Math.min(5, size - row * 5);
     const column = index % 5 - (inRow - 1) / 2;
@@ -777,7 +817,7 @@
   }
 
   function drawTrainingPost(ctx, { x, y, outdoor }) {
-    if(outdoor) {ctx.save();ctx.translate(x,y);ctx.scale(.55,.55);drawTrainingPost(ctx,{x:0,y:0});ctx.restore();return;}
+    if(outdoor) {ctx.save();ctx.translate(x,y);ctx.scale(.72,.72);drawTrainingPost(ctx,{x:0,y:0});ctx.restore();return;}
     ellipse(ctx, "#64432755", x, y, 12, 4);
     if (practiceDummy.naturalWidth) ctx.drawImage(practiceDummy, x - 10, y - 34, 20, 35);
     else {
@@ -845,7 +885,7 @@
       }
     }
     if (area === "healer") {
-      for (let index = 0; index < Math.min(state.infirmary, 20); index++) {
+      for (let index = 0; index < root.Bahaghari.healingBeds(state); index++) {
         const bed = taskSpot("care", index);
         const left = bed.x - 26;
         const top = bed.y - 10;
@@ -1608,7 +1648,7 @@
   }
 
   root.BahaghariArt = { W, H, villageWidth, villageHeight, villageSpawn, places, villageEntrances, rooms, roomDoor, roomDoorFor, dispatchDesk, dispatchExit, areaWalkable, walkRoute,
-    outdoorTrainingSpot, outdoorTrainingPosts, taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
+    outdoorVillageProps, drawOutdoorVillageProp, outdoorTrainingSpot, outdoorTrainingPosts, taskSpot, musterSpot, datuLooks, makeVillage, makeRoom, roomFixtures, trainingPosts, drawTrainingPost,
     gatheringTables, drawGatheringTable, stagingBenches, drawStagingBench, makeArena, sprite, portrait,
     battleFrame, motionFrame, combatContact, combatSet, combatVariants, drawCombatPreview, preloadCombat, sheetReady, arenaImage: sceneArt.arena,
     drawScenery, drawRoom, drawVillageProp, updateVillagePropFade, villageLabels, villageProps,
