@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#151a14">
   <title>Dangal ng Nayon</title>
   <link rel="stylesheet" href="styles.css?v=33">
-  <link rel="stylesheet" href="main-menu.css?v=15">
+  <link rel="stylesheet" href="main-menu.css?v=20">
   <link rel="stylesheet" href="campaign-ui.css?v=4">
   <script src="weapon-ranges.js?v=178" defer></script>
   <script src="preferences.js?v=1" defer></script>
@@ -34,7 +34,7 @@
   <script src="arena-audience.js?v=4" defer></script>
   <script src="main-menu.js?v=176" defer></script>
   <script src="arena-navigation.js?v=1" defer></script>
-  <script src="game.js?v=184" defer></script>
+  <script src="game.js?v=189" defer></script>
 </head>
 <body>
   <main id="main-menu" class="main-menu">
@@ -42,11 +42,11 @@
     <button type="button" class="menu-fullscreen" data-fullscreen>Enter Fullscreen</button>
     <div class="menu-content">
       <header class="menu-brand">
-        <span class="menu-emblem" aria-hidden="true"><span></span></span>
-        <h1>Dangal <i>ng</i><br>Nayon</h1>
+        <svg class="menu-sun" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="50" cy="50" r="25"/><circle cx="50" cy="50" r="21"/><path d="M50 4 54 18 50 25 46 18ZM50 96 54 82 50 75 46 82ZM4 50 18 46 25 50 18 54ZM96 50 82 46 75 50 82 54ZM17 17 30 23 33 33 23 30ZM83 17 77 30 67 33 70 23ZM17 83 23 70 33 67 30 77ZM83 83 70 77 67 67 77 70ZM50 34 66 50 50 66 34 50Z"/><path d="m42 42 16 16m0-16L42 58"/></g></svg>
+        <h1>Dangal<br><span>ng Nayon</span></h1><p class="menu-motto">Honor binds the village</p>
       </header>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="menu-continue" class="menu-primary" hidden><strong>Continue Campaign</strong><small id="menu-save"></small></button>
+        <button id="menu-continue" class="menu-primary" hidden><strong>Continue Campaign</strong><small id="menu-save"></small><small id="menu-next-bout"></small></button>
         <button id="menu-new"><strong>New Campaign</strong><small>Choose your Datu</small></button>
         <button data-menu-panel="menu-quick"><strong>Quick Battle</strong><small>1v1 · 2v2 · 4v4</small></button>
       </nav>

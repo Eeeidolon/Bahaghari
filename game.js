@@ -2840,27 +2840,49 @@
   let lastMenuDraw = -Infinity;
 
   function drawMainMenu(now) {
-    if (now - lastMenuDraw < 150) return;
-    lastMenuDraw = now;
-    menuContext.setTransform(2, 0, 0, 2, 0, 0);
-    menuContext.clearRect(0, 0, A.W, A.H);
-    A.drawStagingBench(menuContext, { x: 294, y: 174, mirror: true, fallback: false });
-    const datu = state?.datu ?? 0;
-    const look = A.datuLooks[datu];
-    A.sprite(menuContext, 267, 172, look, {
-      fighter: { sprite: "datu-" + datu, look }, direction: "southwest", artScale: .85, smoothArt: true, still: true
-    });
-    const fighters = state ? campaignCombatants(state.roster).filter(fighter => !fighter.dead && !fighter.departed).slice(0, 2)
-      : campaignCombatants(["blade", "shield"].map((type, index) => ({
-        id: index + 1, type, look: { ...A.datuLooks[0], gear: 0 }
-      })));
-    fighters.forEach((fighter, index) => {
-      if (!A.sheetReady(fighter)) return;
-      const direction = index ? "west" : "east";
-      A.sprite(menuContext, index ? 223 : 182, 81 + index * 5, fighter.look, {
-        fighter, weapon: fighter.type, direction, artScale: .48, smoothArt: true, still: true
-      });
-    });
+    if (now-lastMenuDraw<50) return;
+    lastMenuDraw=now;
+    const box=mainMenu.getBoundingClientRect();
+    const ratio=Math.min(devicePixelRatio||1,2), w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
+    if(menuCanvas.width!==w||menuCanvas.height!==h){menuCanvas.width=w;menuCanvas.height=h;}
+    const g=menuContext;
+    g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+    if(!w||!h)return;
+    const scale=Math.max(w/1672,h/941),ox=(w-1672*scale)*.5,oy=(h-941*scale)/2;
+    g.setTransform(scale,0,0,scale,ox,oy);
+    const still=reduceMotion(),t=still?0:now/1000;
+    const glow=(x,y,r,alpha)=>{
+      const light=g.createRadialGradient(x,y,0,x,y,r);
+      light.addColorStop(0,"rgba(255,183,68,"+alpha+")");
+      light.addColorStop(.4,"rgba(255,143,32,"+(alpha*.3)+")");
+      light.addColorStop(1,"rgba(255,140,30,0)");
+      g.fillStyle=light;g.fillRect(x-r,y-r,r*2,r*2);
+    };
+    g.globalCompositeOperation="screen";
+    for(const [x,y,phase] of [[653,339,0],[1530,284,2],[1634,309,1]]){
+      const strength=still?.11:.12+.018*Math.sin(t*2.2+phase)+.009*Math.sin(t*5.7+phase);
+      glow(x,y,65,strength);
+    }
+    if(!still){
+      for(let i=0;i<16;i++){
+        const age=(t*.045+i*.137)%1;
+        const x=580+(i*179%1000)+Math.sin(t*.34+i)*15;
+        const y=960-age*680;
+        const alpha=Math.sin(age*Math.PI)*.48;
+        glow(x,y,5,alpha*.45);
+        g.fillStyle="rgba(255,190,91,"+alpha+")";
+        g.fillRect(x,y,1.1+(i%3)*.35,2);
+      }
+      for(let i=0;i<3;i++){
+        const x=350+i*480+Math.sin(t*.025+i*2)*120,y=825+i*22;
+        const mist=g.createRadialGradient(x,y,0,x,y,390);
+        mist.addColorStop(0,"rgba(176,193,181,.035)");
+        mist.addColorStop(1,"rgba(176,193,181,0)");
+        g.save();g.translate(0,y);g.scale(1,.22);g.translate(0,-y);
+        g.fillStyle=mist;g.fillRect(x-390,y-390,780,780);g.restore();
+      }
+    }
+    g.globalCompositeOperation="source-over";
   }
 
   function showMainMenu() {
@@ -2877,6 +2899,10 @@
     menuContinue.hidden = !state;
     menuNew.classList.toggle("menu-primary", !state);
     get("menu-save").textContent = state ? [state.settlement, "Rivalry " + state.rivalry, "Day " + state.day].join(" · ") : "";
+    const next = state?.boutDays?.find(day=>day>=state.day);
+    get("menu-next-bout").textContent = state ? (state.phase==="summary" ? "Rivalry complete · Review your campaign" :
+      ["bout","returning","muster"].includes(state.phase) ? "Bout in progress · Resume your campaign" :
+      next ? ((next===state.datuDay?"5v5 showdown":"Next bout")+" · "+(next===state.day?"Today":next===state.day+1?"Tomorrow":"Day "+next)) : "No remaining bouts this rivalry") : "";
     (state ? menuContinue : menuNew).focus({ preventScroll: true });
     scrollTo(0, 0);
   }

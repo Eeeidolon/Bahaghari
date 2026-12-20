@@ -1,5 +1,14 @@
 # Change history
 
+## Cinematic main menu
+
+- Replace the staging scene with approved cinematic key art showing the Datu and all nine Mandirigma classes, including the Brawler and Staff Fighter.
+- Recreate the approved title, sun emblem, tagline and restrained navigation as scalable interface elements. Show the actual saved campaign and next bout under Continue.
+- Add subtle drifting embers, low mist and light around the scene's torches. Keep characters still and disable moving effects when reduced motion is enabled.
+- Adapt menu layout for narrow and short screens. Existing campaign, Quick Battle, settings and fullscreen controls remain functional.
+- Validated JavaScript syntax, Quick Battle caption regressions and local artwork availability. Player approved the implemented menu. Automated browser visual verification was unavailable.
+- To undo this release, revert this commit. Previous main was f3cd0e8. In-game sprite repairs remain deferred.
+
 ## Campaign calendar and preparation days
 
 - Add a calendar within the Rivalry panel showing upcoming bouts, the Datu showdown, fighter availability, injuries, training/rest status, visitor departures and community assignment return dates.

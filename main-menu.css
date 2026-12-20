@@ -165,3 +165,162 @@
   .attribute-controls { gap:.25rem; }
   #menu-quick .attribute-controls :is(button, select) { font-size:.78rem; padding:.35rem .18rem; min-width:0; }
 }
+
+/* Gate composition with compact menu and campaign details. */
+.main-menu { height:100dvh; min-height:0; overflow:hidden; padding:clamp(1rem,5vw,5rem); background-image:url("art/scenery/menu-gate.png"); }
+.main-menu::after { background:linear-gradient(90deg,#10150ff5 0%,#10150fe0 26%,#10150f70 46%,transparent 66%),linear-gradient(0deg,#0d140c85,transparent 40%); }
+.menu-content { width:min(27rem,40vw); padding:0; }
+.menu-brand { margin-bottom:2rem; }
+.menu-brand h1 { font-size:clamp(3rem,6.5vw,6.5rem); line-height:.9; letter-spacing:-.045em; }
+.menu-emblem { width:1.4rem; height:1.4rem; margin-bottom:1.3rem; }
+.menu-emblem span { width:.65rem; height:.65rem; }
+.menu-actions { padding:0; border:0; background:none; box-shadow:none; gap:.65rem; }
+.menu-actions button { min-height:3.8rem; padding:.8rem 1rem; border-radius:5px; background:#192216df; border-color:#9b845455; }
+.menu-actions .menu-primary { background:linear-gradient(110deg,#efd098,#c99b57); border-color:#f2d69a; box-shadow:0 5px 22px #080c0960; }
+.menu-actions button strong { font-size:1.15rem; }
+.menu-actions button small { line-height:1.5; }
+#menu-next-bout { margin-top:.3rem; font-size:.76rem; }
+.menu-links { margin-top:1rem; gap:.2rem; }
+.menu-links button { font-size:.8rem; padding:.4rem .25rem; }
+@media(max-width:700px) {
+ .main-menu { align-items:flex-end; padding:1.2rem; }
+ .menu-content { width:min(100%,26rem); }
+ .menu-brand { margin-bottom:1rem; }
+ .menu-brand h1 { font-size:3.3rem; }
+ .menu-emblem { display:none; }
+ .main-menu::after { background:linear-gradient(0deg,#10150ffc 0%,#10150fe8 38%,#10150f55 75%); }
+ .menu-actions button { min-height:3rem; padding:.5rem .8rem; }
+}
+@media(max-height:600px) and (min-width:701px) {
+ .menu-brand { margin-bottom:.8rem; }
+ .menu-brand h1 { font-size:3.2rem; }
+ .menu-emblem { display:none; }
+ .menu-actions button { min-height:2.7rem; padding:.4rem .8rem; }
+ .menu-links { margin-top:.5rem; }
+}
+
+/* Cinematic key art and restrained ambient effects. */
+.main-menu { background-image:url("art/scenery/menu-cinematic.png"); }
+#menu-figures { z-index:0; pointer-events:none; object-fit:fill; }
+.main-menu::after { z-index:1; pointer-events:none; background:linear-gradient(90deg,#0c1412e8 0%,#0c1412a8 24%,#0c141235 43%,transparent 61%); }
+.menu-content,.menu-fullscreen { position:relative; z-index:2; }
+.menu-fullscreen { position:absolute; }
+@media(max-width:700px) {
+ .main-menu::after { background:linear-gradient(0deg,#0c1412fa 0%,#0c1412dc 40%,#0c14122a 85%); }
+}
+
+/* Compact cinematic menu with room for the illustration. */
+.main-menu { padding:clamp(1.3rem,4.5vw,4.5rem); }
+.menu-content { display:block; width:min(24rem,38vw); }
+.menu-brand { margin-bottom:1.6rem; }
+.menu-brand h1 { font-size:clamp(3rem,6vw,6rem); line-height:.88; }
+.menu-actions { gap:.55rem; }
+.menu-actions button { min-height:3.35rem; padding:.7rem .95rem; border-radius:3px; transition:background .18s,border-color .18s; }
+.menu-actions button strong { font-size:1.08rem; }
+.menu-actions button small { font-size:.73rem; }
+.menu-actions button:not(.menu-primary) { background:#14201bba; border-color:#aa94604d; }
+.menu-actions button:not(.menu-primary):hover { background:#27362be8; border-color:#d1b576; }
+.menu-actions .menu-primary { background:linear-gradient(105deg,#e7cd97,#c49b60); border-color:#ecd5a6; box-shadow:0 5px 24px #0004; }
+#menu-next-bout { margin-top:.45rem; padding-top:.45rem; border-top:1px solid #62451c40; font-size:.72rem; }
+.menu-links { margin-top:.8rem; }
+.menu-links button { color:#ded2b8; font-size:.75rem; }
+.menu-actions button:focus-visible,.menu-links button:focus-visible { outline:2px solid #f4d699; outline-offset:4px; }
+@media(max-width:800px) {
+ .main-menu { align-items:flex-end; padding:clamp(1.25rem,5vw,2.4rem); }
+ .menu-content { display:block; width:min(23rem,78vw); padding:0; }
+ .menu-brand { margin-bottom:1.3rem; }
+ .menu-brand h1 { font-size:clamp(3.1rem,10vw,4.5rem); }
+ .menu-emblem { display:none; }
+ .menu-actions button { min-height:3.2rem; padding:.65rem .9rem; }
+ .menu-links { gap:.5rem; }
+ .main-menu::after { background:linear-gradient(90deg,#0b1513d9 0%,#0b15139c 43%,transparent 85%),linear-gradient(0deg,#0b1513ed 0%,#0b15134a 65%,transparent 100%); }
+}
+@media(max-height:620px) {
+ .menu-content { display:block; }
+ .menu-brand { margin-bottom:.7rem; }
+ .menu-brand h1 { font-size:clamp(2.4rem,7vh,3.7rem); }
+ .menu-actions { gap:.35rem; }
+ .menu-actions button { min-height:2.5rem; padding:.4rem .75rem; }
+ .menu-emblem { display:none; }
+ .menu-links { margin-top:.4rem; }
+ #menu-next-bout { margin-top:.2rem; padding-top:.2rem; }
+}
+
+/* Cinematic title screen: artwork first, text navigation below. */
+.main-menu { --menu-art-x:70%; background-position:var(--menu-art-x) center; padding:clamp(1.5rem,4vw,4rem); }
+.menu-content { display:flex; flex-direction:column; justify-content:space-between; width:min(25rem,48vw); height:calc(100dvh - clamp(3rem,8vw,8rem)); }
+.menu-brand { margin:0; }
+.menu-brand h1 { font-size:clamp(2.8rem,4.8vw,5.2rem); letter-spacing:-.035em; line-height:.92; }
+.menu-emblem { display:none; }
+.menu-actions { margin-top:auto; margin-bottom:1rem; gap:.65rem; }
+.menu-actions button,.menu-actions button:not(.menu-primary),.menu-actions .menu-primary,.menu-actions .menu-primary:hover {
+ display:flex; flex-direction:column; align-items:flex-start; gap:.2rem;
+ background:transparent; border:0; border-left:2px solid transparent; border-radius:0;
+ box-shadow:none; padding:.35rem 0 .35rem 1rem; min-height:0; color:#e5decc;
+}
+.menu-actions button strong { font-family:var(--font-display); font-size:clamp(1.1rem,1.7vw,1.5rem); font-weight:600; text-shadow:0 2px 10px #000; }
+.menu-actions button small { color:#bcb9a5; font-size:.74rem; line-height:1.5; }
+.menu-actions button.menu-primary { border-left-color:#e6bf7e; color:#f3d69e; }
+.menu-actions button.menu-primary small { color:#d7c7a7; }
+.menu-actions button:not(.menu-primary):hover,.menu-actions button.menu-primary:hover { background:linear-gradient(90deg,#d6ae5c12,transparent); color:#ffe4b4; border-left-color:#e6bf7e; }
+#menu-next-bout { padding:0; margin-top:.15rem; border:0; font-size:.72rem; color:#bca678; }
+.menu-links { justify-content:flex-start; gap:1.5rem; margin:0 0 0 1rem; }
+.menu-links button { color:#c9c5b4; font-size:.72rem; padding:.3rem 0; }
+.main-menu::after { background:linear-gradient(90deg,#081210ca 0%,#0812107a 25%,transparent 56%),linear-gradient(0deg,#081210b8 0%,transparent 45%); }
+.menu-fullscreen { font-size:.75rem; padding:.5rem .75rem; background:#101914a6; border-color:#b394594d; }
+@media(max-width:800px) {
+ .main-menu { align-items:stretch; padding:1.5rem; }
+ .menu-content { display:flex; width:min(23rem,72vw); height:calc(100dvh - 3rem); }
+ .menu-brand h1 { font-size:clamp(2.6rem,8vw,4rem); }
+ .menu-actions { gap:.5rem; margin-bottom:.9rem; }
+ .menu-actions button strong { font-size:1.2rem; }
+ .main-menu::after { background:linear-gradient(90deg,#0812109c,transparent 85%),linear-gradient(0deg,#081210f0 0%,#08121085 35%,transparent 75%); }
+}
+@media(max-height:540px) {
+ .menu-brand h1 { font-size:2.4rem; }
+ .menu-actions { gap:.2rem; margin-bottom:.4rem; }
+ .menu-actions button { padding-block:.2rem; }
+ .menu-actions button strong { font-size:1rem; }
+ .menu-actions button small { font-size:.65rem; }
+ .menu-links { gap:1rem; }
+}
+
+/* Approved nine-class cinematic composition. */
+.main-menu { background-image:url("art/scenery/menu-nine-classes.png"); background-position:center; padding:0; }
+.main-menu::after { background:linear-gradient(90deg,#07171235,transparent 40%); }
+.menu-content { position:absolute; left:5.8%; top:3%; width:27%; height:92%; display:block; }
+.menu-brand { position:absolute; inset:0 0 auto; text-align:center; }
+.menu-sun { display:block; width:clamp(3rem,9vw,9rem); height:auto; margin:0 auto; color:#c5a066; filter:drop-shadow(0 2px 4px #0008); }
+.menu-brand h1 { margin:0; font-family:Georgia,serif; text-transform:uppercase; font-size:clamp(1.7rem,4.25vw,5.5rem); font-weight:400; line-height:.92; letter-spacing:-.045em; color:#e0d5b9; }
+.menu-brand h1 span { font-size:.76em; letter-spacing:-.04em; white-space:nowrap; }
+.menu-motto { padding-top:.75rem; margin:.6rem 0 0; border-top:1px solid #b8945880; font-size:clamp(.42rem,.75vw,.8rem); text-transform:uppercase; letter-spacing:.35em; color:#ddd0ac; }
+.menu-actions { position:absolute; top:43%; left:0; width:100%; margin:0; gap:1.3rem; }
+.menu-actions button,.menu-actions button:not(.menu-primary),.menu-actions .menu-primary { border:0; padding:.35rem 0 .35rem .4rem; color:#e4dbc3; background:none; }
+.menu-actions button strong { font-family:Georgia,serif; text-transform:uppercase; letter-spacing:.10em; font-size:clamp(.85rem,1.7vw,1.75rem); font-weight:400; white-space:nowrap; }
+.menu-actions .menu-primary { position:relative; padding-bottom:.6rem; }
+.menu-actions .menu-primary::before { content:"◇"; position:absolute; left:-1.3rem; top:.3rem; color:#e5b362; font-size:1.3rem; }
+.menu-actions .menu-primary strong { padding-bottom:.5rem; border-bottom:1px solid #cda055b3; width:100%; }
+.menu-actions button:not(.menu-primary) small { display:none; }
+.menu-actions .menu-primary small { font-family:Georgia,serif; font-style:italic; font-size:clamp(.65rem,1.05vw,1rem); color:#ded5bc; }
+#menu-next-bout { color:#e3b76e; }
+.menu-links { position:absolute; bottom:0; width:100%; margin:0; justify-content:space-between; gap:.35rem; }
+.menu-links button { font-family:Georgia,serif; letter-spacing:.08em; text-transform:uppercase; font-size:clamp(.55rem,.9vw,.85rem); }
+.menu-fullscreen { right:1.7rem; top:1.2rem; border:0; background:transparent; font-family:Georgia,serif; letter-spacing:.1em; text-transform:uppercase; }
+@media(max-width:800px) {
+ .main-menu { background-position:center; }
+ .menu-content { left:6%; top:5%; width:43%; height:89%; display:block; }
+ .menu-brand h1 { font-size:clamp(1.8rem,6vw,3.4rem); }
+ .menu-sun { width:clamp(3rem,13vw,6rem); }
+ .menu-actions { top:43%; gap:1rem; }
+ .menu-actions button strong { font-size:clamp(.8rem,2.4vw,1.2rem); white-space:normal; }
+ .main-menu::after { background:linear-gradient(90deg,#071712dc, #07171295 43%,transparent 78%); }
+ .menu-links { flex-wrap:wrap; gap:.4rem 1rem; justify-content:flex-start; }
+}
+@media(max-height:540px) {
+ .menu-content { top:3%; height:92%; }
+ .menu-sun { width:clamp(2rem,10vh,4rem); }
+ .menu-brand h1 { font-size:clamp(1.6rem,7vh,3rem); }
+ .menu-motto { margin-top:.3rem; padding-top:.35rem; }
+ .menu-actions { top:44%; gap:.25rem; }
+ .menu-actions button { padding-block:.15rem; }
+}
