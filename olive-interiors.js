@@ -1,7 +1,11 @@
 (function(root){
 "use strict";
-const A=root.BahaghariArt,M=root.Bahaghari,images={};
-for(const [key,file] of Object.entries({healing:'healing-empty.png',beds:'healing-furnished.png',requests:'gathering.png',arena:'staging.png'})){const img=new Image();img.src='art/scenery/interiors/olive/'+file+'?v=1';images[key]=img;}
+const A=root.BahaghariArt,M=root.Bahaghari,banks={};
+let images;
+for(const faction of ["olive-rattan","indigo-clay","rust-sand"]){const images={};banks[faction]=images;
+for(const [key,file] of Object.entries({healing:'healing-empty.png',beds:'healing-furnished.png',requests:'gathering.png',arena:'staging.png'})){const img=new Image();img.src='art/scenery/interiors/'+(faction==='olive-rattan'?'olive':faction)+'/'+file+'?v=1';images[key]=img;}
+}
+images=banks['olive-rattan'];
 let active=false;
 const originals={rooms:JSON.parse(JSON.stringify(A.rooms)),desk:{...A.dispatchDesk},exit:{...A.dispatchExit}};
 const specs={
@@ -19,7 +23,7 @@ const polygon=(points,x,y)=>{let inside=false;for(let i=0,j=points.length-1;i<po
 const inRect=(x,y,[l,t,r,b])=>x>l&&x<r&&y>t&&y<b;
 const count=state=>M.healingBeds(state??{infirmary:1});
 let state;
-function configure(faction,current){state=current;const next=faction==='olive-rattan';if(next===active)return;active=next;for(const [key,spec] of Object.entries(specs)){Object.assign(A.rooms[key].guide,next?spec.guide:originals.rooms[key].guide);Object.assign(A.rooms[key].door,next?spec.door:originals.rooms[key].door);}Object.assign(A.dispatchDesk,next?{x:205,y:147}:originals.desk);Object.assign(A.dispatchExit,next?{x:192,y:228}:originals.exit);}
+function configure(faction,current){state=current;const next=!!banks[faction];images=banks[faction]??banks['olive-rattan'];if(next===active)return;active=next;for(const [key,spec] of Object.entries(specs)){Object.assign(A.rooms[key].guide,next?spec.guide:originals.rooms[key].guide);Object.assign(A.rooms[key].door,next?spec.door:originals.rooms[key].door);}Object.assign(A.dispatchDesk,next?{x:205,y:147}:originals.desk);Object.assign(A.dispatchExit,next?{x:192,y:228}:originals.exit);}
 function walkable(area,x,y){
  if(!specs[area])return false;
  if(area==='arena'){
@@ -47,8 +51,15 @@ const props=(area,current)=>{
  if(area==='healer'){
   beds.slice(0,count(current)).forEach((b,i)=>{add('beds',175,b.poly);result.push({interiorProp:true,area,kind:'beds',depth:185,y:185,ellipse:{x:b.stool.x,y:b.stool.y,rx:11,ry:8}});});
  }else if(area==='requests'){
-  add('background',195,[[47,134],[145,134],[145,196],[47,196]]);
-  add('background',195,[[239,134],[337,134],[337,196],[239,196]]);
+  // Clip the furniture silhouettes, never the floor behind waiting visitors.
+  for(const points of [
+   [[84,146],[122,148],[128,181],[68,184]],
+   [[64,158],[75,159],[61,189],[49,189]],
+   [[128,160],[143,163],[134,191],[121,190]],
+   [[257,146],[290,147],[320,181],[282,184]],
+   [[238,160],[248,160],[267,190],[254,190]],
+   [[317,159],[328,160],[336,189],[324,190]]
+  ])add('background',195,points);
  }else if(area==='arena'){
   add('background',155,[[35,115],[81,115],[81,157],[35,157]]);
   add('background',202,[[46,176],[106,176],[106,202],[46,202]]);

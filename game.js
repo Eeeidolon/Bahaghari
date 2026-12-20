@@ -155,10 +155,10 @@
   }
 
   function renderHud() {
-    const oliveVillage=globalThis.BahaghariOliveVillage,wasOlive=oliveVillage?.active;
+    const oliveVillage=globalThis.BahaghariOliveVillage,wasOlive=oliveVillage?.active,previousVillageFaction=oliveVillage?.faction;
     oliveVillage?.configure(state?.faction);
     globalThis.BahaghariOliveInteriors?.configure(state?.faction,state);
-    if(oliveVillage?.active&&!wasOlive&&villageArea==="village")Object.assign(position,oliveVillage.spawn);
+    if(oliveVillage?.active&&(!wasOlive||(previousVillageFaction&&previousVillageFaction!==state?.faction))&&villageArea==="village")Object.assign(position,oliveVillage.spawn);
     if (!state) return;
     const pending = Boolean(playback && !playback.finished);
     get("resources").hidden = false;

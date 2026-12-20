@@ -1,0 +1,90 @@
+[
+  {
+    "key": "indigo-clay-ground",
+    "mode": "built-in image_gen",
+    "references": [
+      "previews/faction-villages/indigo-clay.png"
+    ],
+    "prompt": "Edit target: attached approved pixel-art village. Produce its CLEAN GROUND LAYER for a layered game, exactly same 1536x1024 composition and paths and river. Remove ALL buildings, roofed stalls, trees, wall/palisade/gate, fences, garden crops, dummies, targets, benches, tables, lanterns, baskets and pots. Replace each removed object with natural matching grass or dirt, maintaining the original main paths exactly. Keep river and shoreline rocks, bridge, tiny ground plants and grass texture. This is the empty ground beneath the original structures, NOT a redesign. No people, UI, text. Preserve exact chunky pixel art style and colors."
+  },
+  {
+    "key": "indigo-clay-healing-empty",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/healing-empty.png",
+      "previews/faction-villages/indigo-clay.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: deep charcoal navy cloth, burnt clay orange DIAMOND motifs, brown timber with low gray stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture. The open floor MUST remain empty with ZERO beds or bedside stools. Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "indigo-clay-healing-furnished",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/healing-furnished.png",
+      "previews/faction-villages/indigo-clay.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: deep charcoal navy cloth, burnt clay orange DIAMOND motifs, brown timber with low gray stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture. Exactly FOUR beds in their existing positions, matching empty-room geometry. Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "indigo-clay-gathering",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/gathering.png",
+      "previews/faction-villages/indigo-clay.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: deep charcoal navy cloth, burnt clay orange DIAMOND motifs, brown timber with low gray stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture.  Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "indigo-clay-staging",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/staging.png",
+      "previews/faction-villages/indigo-clay.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: deep charcoal navy cloth, burnt clay orange DIAMOND motifs, brown timber with low gray stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture.  Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "rust-sand-ground",
+    "mode": "built-in image_gen",
+    "references": [
+      "previews/faction-villages/rust-sand.png"
+    ],
+    "prompt": "Edit target: attached approved pixel-art village. Produce its CLEAN GROUND LAYER for a layered game, exactly same 1536x1024 composition and paths and river. Remove ALL buildings, roofed stalls, trees, wall/palisade/gate, fences, garden crops, dummies, targets, benches, tables, lanterns, baskets and pots. Replace each removed object with natural matching grass or dirt, maintaining the original main paths exactly. Keep river and shoreline rocks, bridge, tiny ground plants and grass texture. This is the empty ground beneath the original structures, NOT a redesign. No people, UI, text. Preserve exact chunky pixel art style and colors."
+  },
+  {
+    "key": "rust-sand-healing-empty",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/healing-empty.png",
+      "previews/faction-villages/rust-sand.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: dark burgundy cloth, pale sand SUN motifs, heavy reddish-brown timber and sturdy stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture. The open floor MUST remain empty with ZERO beds or bedside stools. Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "rust-sand-healing-furnished",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/healing-furnished.png",
+      "previews/faction-villages/rust-sand.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: dark burgundy cloth, pale sand SUN motifs, heavy reddish-brown timber and sturdy stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture. Exactly FOUR beds in their existing positions, matching empty-room geometry. Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "rust-sand-gathering",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/gathering.png",
+      "previews/faction-villages/rust-sand.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: dark burgundy cloth, pale sand SUN motifs, heavy reddish-brown timber and sturdy stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture.  Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  },
+  {
+    "key": "rust-sand-staging",
+    "mode": "built-in image_gen",
+    "references": [
+      "art/scenery/interiors/olive/staging.png",
+      "previews/faction-villages/rust-sand.png"
+    ],
+    "prompt": "Edit ONLY the first attached interior image to match the faction architecture in second reference. Faction: dark burgundy cloth, pale sand SUN motifs, heavy reddish-brown timber and sturdy stone foundations. Replace olive green woven panels, banners, table runners and bed covers with faction cloth and motif. Preserve EXACT original image dimensions 1536x1024, pixel style, camera, every wall, furniture position, bed position and sizes, floor, doorway and silhouettes. Do not move, resize, add or remove furniture.  Replace botanical crest with faction diamond or sun. No people, no text, no UI. Practical game-layer edit, not a reimagining."
+  }
+]

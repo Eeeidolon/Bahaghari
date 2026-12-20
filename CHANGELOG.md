@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-20 — Indigo and Clay / Rust and Sand villages and interiors
+
+- Implement both approved faction layouts with matching buildings, faction palettes and motifs, northern boundary gates/palisades, rivers and connected paths.
+- Keep Farm and Training Yard outdoors, workers and trainees visible, both farm entrances accessible, and the approved character scale and 1.4x following camera.
+- Separate terrain and scenery layers. Keep crops behind people; sort narrow fence pieces independently. Fade roofs/leaves to 65% while keeping walls/trunks solid, and prevent duplicate roof pixels in the palisade layer.
+- Add matching Healing House, Gathering Place and Arena staging interiors for both factions with .88 character scale, walk-in doors, five-fighter muster routes and purchased healing capacity capped at four. Correct table masks that could hide visitors with floor pixels.
+- Preserve character sprites, saves and combat pacing. Reset the village spawn correctly when changing factions.
+- Validation: syntax, 38 exterior destinations per layout including 20 training positions, all six interiors with automatic walk-in/walk-out, camera following, roof/leaf fade recovery, four-bed capacity and no scrolling/browser exceptions. Farm full-body visibility passed at 201 Indigo and Clay and 291 Rust and Sand positions. Player approved locally.
+- Rollback: revert this commit to return to previous main 5b020a61b38c6ceb96ec4bc6712f29c28ecc359b. Sprite repairs remain deferred.
+
 ## 2026-12-20 — Compact Olive and Rattan village and matching interiors
 
 - Replace the painted Olive and Rattan village with approved layered pixel scenery, connected paths, the northern boundary palisade, a shared two-row garden and an outdoor Training Yard. Keep workers and assigned trainees visible.
