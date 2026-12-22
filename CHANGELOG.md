@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-22 — GitHub project presentation
+
+- Give the README a player-focused introduction, prominent play/documentation links, a short gameplay overview, and quick-start guidance for New Campaign and Quick Battle.
+- Showcase existing Indigo and Clay village background artwork with descriptive alt text and a caption distinguishing it from a gameplay screenshot.
+- Preserve the existing setup, gameplay, combat, and maintenance documentation. No runtime files or game assets changed.
+- Validation: all relative README links resolve to tracked files; the public game, issue tracker, and artwork URLs return HTTP 200; New Campaign and Quick Battle labels match index.html; the existing gameplay and technical sections are unchanged; git diff --check passes.
+
 ## 2026-12-20 — Relaxed village characters, measured walking and breathing
 
 - Apply approved relaxed village sheets for all 54 Mandirigma looks (nine classes, two looks, three factions) and all three Datus. Keep faction identities and securely carried equipment consistent with their bout appearances.

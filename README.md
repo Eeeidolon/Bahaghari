@@ -1,14 +1,33 @@
 # Dangal ng Nayon
 
-Dangal ng Nayon (originally Bahaghari) is a browser strategy game about a Datu leading a fictional, Philippines-inspired settlement. You manage Mandirigmas, choose who enters a bout, and pick their stances. Fighters move, choose targets, attack, and use their class skills automatically.
+**Honor binds the village.**
 
-See [CHANGELOG.md](CHANGELOG.md) for the changes and validation recorded with each GitHub push.
+Lead a fictional, Philippines-inspired settlement as its Datu. Prepare your Mandirigmas, choose your lineup and stances, and watch automated arena bouts unfold. Originally named **Bahaghari**, the game runs in your browser with no installation or build step.
 
-See [ROADMAP.md](ROADMAP.md) for the agreed priorities. Fixing fighting behavior comes first; other additions wait until the player is satisfied with combat.
+**[Play now](https://eeeidolon.github.io/Bahaghari/)** · [What's changed](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Report a bug](https://github.com/Eeeidolon/Bahaghari/issues)
 
-[Play on GitHub Pages](https://eeeidolon.github.io/Bahaghari/)
+![Indigo and Clay village scenery: thatched buildings, a training yard, gardens, and a riverside bridge](art/scenery/indigo-clay/village.png)
 
-## Continue on another device
+*Indigo and Clay village background artwork used by the game; characters and interface are rendered separately.*
+
+## Your role as Datu
+
+- **Prepare your village.** Train fighters, treat injuries, welcome recruits, and take on community requests.
+- **Choose your team.** Pick the Mandirigmas and stances for each bout, balancing preparation with recovery.
+- **Watch the fight unfold.** Fighters move, select targets, attack, and use class skills automatically.
+- **Face your rival.** Lead your settlement through a twenty-day rivalry toward its final team showdown.
+
+## Start playing
+
+Open **[Dangal ng Nayon on GitHub Pages](https://eeeidolon.github.io/Bahaghari/)** and choose **New Campaign** to begin, or **Quick Battle** to try a bout. Campaign progress stays in the browser profile where you played.
+
+This is a work in progress. Fighting behavior and readable combat are the current development priorities; see the [roadmap](ROADMAP.md) for agreed plans and the [changelog](CHANGELOG.md) for published changes and validation.
+
+## Built with
+
+JavaScript, HTML, CSS, and Canvas. The game is a static site published through GitHub Pages.
+
+## Run locally or continue on another device
 
 Clone [Eeeidolon/Bahaghari](https://github.com/Eeeidolon/Bahaghari) and open the resulting folder as your workspace.
 
