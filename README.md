@@ -4,7 +4,7 @@
 
 Lead a fictional, Philippines-inspired settlement as its Datu. Prepare your Mandirigmas, choose your lineup and stances, and watch automated arena bouts unfold. Originally named **Bahaghari**, the game runs in your browser with no installation or build step.
 
-**[Play now](https://eeeidolon.github.io/Bahaghari/)** · [What's changed](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Report a bug](https://github.com/Eeeidolon/Bahaghari/issues)
+**[Play now](https://eeeidolon.github.io/Dangal-ng-Nayon/)** · [What's changed](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Report a bug](https://github.com/Eeeidolon/Dangal-ng-Nayon/issues)
 
 ![Indigo and Clay village scenery: thatched buildings, a training yard, gardens, and a riverside bridge](art/scenery/indigo-clay/village.png)
 
@@ -19,7 +19,7 @@ Lead a fictional, Philippines-inspired settlement as its Datu. Prepare your Mand
 
 ## Start playing
 
-Open **[Dangal ng Nayon on GitHub Pages](https://eeeidolon.github.io/Bahaghari/)** and choose **New Campaign** to begin, or **Quick Battle** to try a bout. Campaign progress stays in the browser profile where you played.
+Open **[Dangal ng Nayon on GitHub Pages](https://eeeidolon.github.io/Dangal-ng-Nayon/)** and choose **New Campaign** to begin, or **Quick Battle** to try a bout. Campaign progress stays in the browser profile where you played.
 
 This is a work in progress. Fighting behavior and readable combat are the current development priorities; see the [roadmap](ROADMAP.md) for agreed plans and the [changelog](CHANGELOG.md) for published changes and validation.
 
@@ -29,11 +29,11 @@ JavaScript, HTML, CSS, and Canvas. The game is a static site published through G
 
 ## Run locally or continue on another device
 
-Clone [Eeeidolon/Bahaghari](https://github.com/Eeeidolon/Bahaghari) and open the resulting folder as your workspace.
+Clone [Eeeidolon/Dangal-ng-Nayon](https://github.com/Eeeidolon/Dangal-ng-Nayon) and open the resulting folder as your workspace.
 
 ```sh
-git clone https://github.com/Eeeidolon/Bahaghari.git
-cd Bahaghari
+git clone https://github.com/Eeeidolon/Dangal-ng-Nayon.git
+cd Dangal-ng-Nayon
 ```
 
 On an existing clean checkout, run `git pull --ff-only` before editing. Commit and push code and any new assets before switching devices. The live game is published from `main` through GitHub Pages. Campaign progress is stored in the browser profile that played it.

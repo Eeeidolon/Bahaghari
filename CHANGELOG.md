@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-22 — Repository rename links
+
+- Update README repository, clone, issue tracker, and GitHub Pages links for the renamed Eeeidolon/Dangal-ng-Nayon repository, including the local clone directory command.
+- Preserve the original Bahaghari name in the project history and keep runtime files and assets unchanged.
+- Validation: renamed repository, GitHub Pages game, and existing artwork URLs return HTTP 200; relative README references resolve to tracked files; git diff --check passes.
+
 ## 2026-12-22 — GitHub project presentation
 
 - Give the README a player-focused introduction, prominent play/documentation links, a short gameplay overview, and quick-start guidance for New Campaign and Quick Battle.
