@@ -37,13 +37,16 @@ func advance(delta: float) -> void:
 
 
 func _draw() -> void:
+	# Square bits on the same pixel size as the fighters.
+	const PX := 2.56
 	for b in bits:
 		var c: Color = b.c
-		c.a *= minf(1, b.life * 1.6)
-		if b.g > 100:
-			draw_line(b.p, b.p - b.v * 0.025, c, b.s * b.life, true)
-		else:
-			draw_circle(b.p, b.s * (1.9 - b.life) * 1.8, c)
+		if b.g < 100:
+			c.a *= minf(1, b.life * 1.6)
+		var wide: float = maxf(1, roundf(b.s * (b.life if b.g > 100 else 1.9 - b.life) * 0.6)) * PX
+		for k in (3 if b.g > 100 else 1):
+			var at: Vector2 = ((b.p - b.v * 0.012 * k) / PX).round() * PX
+			draw_rect(Rect2(at - Vector2.ONE * wide / 2, Vector2.ONE * wide), c)
 	var font := ThemeDB.fallback_font
 	for n in numbers:
 		var width := font.get_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, n.s).x

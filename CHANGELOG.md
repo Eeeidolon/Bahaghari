@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-24 — Godot prototype: pixel-art fighters, faces and new endings
+
+- Redraw the prototype Blade Fighter and Spearfighter as compact pixel art with bigger heads, new hair, clothing, weapons and a limited palette per fighter. They are still animated on the skeleton, so movement stays smooth.
+- Add moving mouths and eyes: talking, blinking, shouting into attacks, gritted teeth on guards, pain, exhaustion and cheering.
+- Replace the single downed pose. A spared fighter kneels, breathing hard; a killed fighter is thrown back, bounces once and lies stretched out beside their weapon. The winner steps back before celebrating.
+- The live browser game and its files are unchanged.
+- Validation: 1,200 seeded bouts (33,380 events) still match game-model.js; 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; both endings reviewed frame by frame; web export opened in Chromium at desktop and phone sizes. Sound was not listened to.
+
 ## 2026-12-24 — Godot fight prototype (separate folder)
 
 - Add godot-prototype/, a Godot 4.8 project with one automatic Blade Fighter vs Spearfighter bout. The live browser game and its files are unchanged.

@@ -1,7 +1,7 @@
 # Fight prototype (Godot 4.8)
 
-One automatic bout, Blade Fighter vs Spearfighter, with newly drawn characters
-animated on a skeleton. The live browser game is separate and unchanged.
+One automatic bout, Blade Fighter vs Spearfighter, with newly drawn pixel-art
+characters animated on a skeleton. The live browser game is separate and unchanged.
 
 Open this folder in Godot 4.8 and press Play. **Showing: new/old** switches the
 same fight between the new characters and the current sprites.
@@ -10,9 +10,11 @@ same fight between the new characters and the current sprites.
 | --- | --- |
 | `scripts/bout_sim.gd` | 1v1 Blade/Spear rules, ported from `../game-model.js` |
 | `scripts/poses.gd` | Every pose and move: edit these tables to change the animation |
-| `scripts/fighter.gd` | Skeleton, planted-foot stepping, drawing |
+| `scripts/fighter.gd` | Planted-foot stepping, cloth motion, the fighter's picture in the arena |
+| `scripts/puppet.gd` | Skeleton and part drawing on a small pixel grid |
+| `scripts/pixel_part.gdshader` | Snaps every part to whole pixels and the fighter's palette |
 | `scripts/main.gd` | Fight timing, footwork, camera, interface |
-| `tools/draw_parts.py` | Draws the characters and packs `art/*_parts.png` |
+| `tools/draw_parts.py` | Draws the characters and their ten facial expressions, packs `art/*_parts.png` |
 | `tools/pack_single_page.py` | Packs the web export into one HTML file |
 
 Checks, run from this folder:

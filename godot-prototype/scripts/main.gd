@@ -24,6 +24,7 @@ var blend_from := [{}, {}]
 var blend_age := [1.0, 1.0]
 var walked := [0.0, 0.0]
 var shake := 0.0
+var quiet := [0.0, 0.0]
 var seed_value := 1
 var ended := false
 
@@ -175,6 +176,8 @@ func _schedule() -> void:
 				var out := minf(46, pause * 0.035)
 				_stop(a, t + pause * 0.62, at_a - Vector2(side * out, -10))
 				_stop(b, t + pause * 0.62, at_b + Vector2(side * out, 8))
+		elif ending and ending.loser >= 0: # draw the weapon clear of the beaten fighter
+			_stop(a, t + 470, at_a - Vector2(side * 110, 0))
 
 
 ## Contact stops are exact. The optional ones around them give way when an
@@ -235,7 +238,7 @@ func step(delta: float) -> void:
 func _action(i: int) -> Array:
 	if ending:
 		if i == ending.loser and time >= ending.t:
-			return ["fall", time - ending.t, "end"]
+			return ["yield" if ending.how == "spared" else "fall", time - ending.t, "end"]
 		if i == ending.winner and time >= ending.t + (900 if ending.loser >= 0 else 100):
 			return ["victory", 0.0, "end"]
 	var best: Array = ["", 0.0, ""]
@@ -276,16 +279,40 @@ func _animate(i: int, delta: float) -> void:
 		blend_from[i] = f.pose.duplicate()
 		blend_age[i] = 0.0
 		shown_action[i] = action[2]
-	var blend_time := 0.045 if action[0] in ["hurt", "fall"] else (0.3 if action[0] == "victory" else 0.11)
+	var blend_time := 0.045 if action[0] in ["hurt", "fall", "yield"] else (0.3 if action[0] == "victory" else 0.11)
 	blend_age[i] = minf(1, blend_age[i] + delta / blend_time)
 	f.pose = Poses.blend(blend_from[i], target, smoothstep(0, 1, blend_age[i])) if blend_age[i] < 1 else target
-	f.z_index = 0
+	f.face = _face(i, action, delta)
 	var before := f.position
+	_trail(i, action)
 	f.animate(delta, _place(i, time))
 	walked[i] += f.position.distance_to(before)
 	if f.show_original:
 		f.show_original_pose(_original_pose(i, action), action[0] != "" and absf(action[1]) < 34)
-	_trail(i, action)
+
+
+## Mouths and eyes follow the fight: shouting into a blow, gritted teeth on a
+## guard, talk between exchanges, blinks, heavy breathing when beaten.
+func _face(i: int, action: Array, delta: float) -> String:
+	var ms: float = action[1]
+	var beat := fighters[i].clock + i * 1.37
+	match action[0]:
+		"victory": return "cheer" if fmod(beat, 0.62) < 0.36 else "happy"
+		"hurt": return "hurt"
+		"fall": return "hurt" if ms < 480 else "ko"
+		"yield": return "hurt" if ms < 620 else ("pant" if fmod(beat, 1.1) < 0.5 else "ko")
+		"block": return "grit"
+		"dodge", "duck": return "grit" if ms < 160 else "calm"
+		"":
+			if fmod(beat, 2.9) < 0.12:
+				return "blink"
+			var taunting := time < LEAD_IN - 900 if i == 0 else time > 900 and time < LEAD_IN - 500
+			quiet[i] += delta
+			if taunting or quiet[i] > 0.35 and quiet[i] < 1.3:
+				return "talk" if fmod(beat, 0.24) < 0.13 else "calm"
+			return "calm"
+	quiet[i] = 0.0
+	return "shout" if ms > -110 and ms < 170 else ("grit" if ms < 0 else "calm")
 
 
 func _trail(i: int, action: Array) -> void:
@@ -296,13 +323,13 @@ func _trail(i: int, action: Array) -> void:
 	var ms: float = action[1]
 	if ms < -110 or ms > 170:
 		return
-	f.trail_alpha = 0.62 * (1.0 - smoothstep(60, 170, ms))
+	f.trail_alpha = 1.0 - smoothstep(20, 150, ms)
 	f.trail = []
 	for k in 13:
 		var at := maxf(-110, ms - 85 + k * 85 / 12.0)
 		var pts := f.arm_points(Poses.sample(f.type, action[0], at))
 		var root := _place(i, time - ms + at)
-		var inner: Vector2 = pts.tip - pts.dir * (24 if f.type == "blade" else 15)
+		var inner: Vector2 = pts.tip - pts.dir * (22 if f.type == "blade" else 9)
 		var flip := Vector2(f.facing, 1) * Fighter.ART
 		f.trail.append([root + pts.tip * flip, root + inner * flip])
 
@@ -349,7 +376,7 @@ func _original_pose(i: int, action: Array) -> int:
 				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / 26) % 4]
 			return 0
 		"victory": return 0
-		"fall": return 17 if ms < 160 else (20 if ms < 450 else 21)
+		"fall", "yield": return 17 if ms < 160 else (20 if ms < 450 else 21)
 		"hurt": return 16 if ms < 90 else (17 if ms < 220 else 0)
 		"block": return 5 if ms < 0 else (12 if ms < 110 else (19 if ms < 260 else 0))
 		"dodge", "duck": return 5 if ms < -60 else (14 if ms < 110 else (15 if ms < 260 else 0))

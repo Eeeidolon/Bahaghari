@@ -1,0 +1,224 @@
+class_name Puppet
+extends Node2D
+## Draws a jointed fighter on a small pixel grid, always facing right.
+## One unit is one pixel. Fighter decides the pose; this only paints it.
+
+const TEXEL := 1.0 / 6.0 ## parts are stored at 6x
+const FAR := Color(0.74, 0.68, 0.8)
+const THIGH := 17.5
+const SHIN := 15.5
+const ANKLE := 7.0
+const BODY := {
+	"blade": {"near": Vector2(-12, -16), "far": Vector2(11, -16), "neck": Vector2(0.5, -21), "upper": 14.5, "fore": 14.6, "tip": 39.0, "tails": Vector2(-9, -21)},
+	"spear": {"near": Vector2(-9, -14), "far": Vector2(8.5, -14), "neck": Vector2(0, -20.5), "upper": 14.5, "fore": 14.6, "tip": 105.0, "tails": Vector2(-10, -19)},
+}
+
+var type := "blade"
+var parts: Dictionary
+var body: Dictionary
+var atlas: Texture2D
+var pose: Dictionary
+var face := "calm"
+var ankles := [Vector2.ZERO, Vector2.ZERO]
+var lifts := [0.0, 0.0]
+var walk := 0.0
+var cloth := 0.0
+var clock := 0.0
+var flash := 0.0
+var trail: Array = []
+var trail_alpha := 0.0
+
+
+static func knee(from: Vector2, to: Vector2, l1: float, l2: float, bend: float) -> Vector2:
+	var d := clampf(from.distance_to(to), absf(l1 - l2) + 0.1, l1 + l2 - 0.05)
+	var a := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
+	return from + (to - from).normalized().rotated(a * bend) * l1
+
+
+## Whole-pixel positions and small fixed turns keep big shapes from shimmering.
+static func snap_turn(direction: Vector2) -> Vector2:
+	return Vector2.from_angle(snappedf(direction.angle(), deg_to_rad(3.0)))
+
+
+func _part(part: String, layer: String, a: Vector2, b: Vector2, tint: Color, stretch: bool) -> void:
+	var m: Dictionary = parts[part]
+	var ta := Vector2(m.a[0], m.a[1])
+	var bone := Vector2(m.b[0], m.b[1]) - ta
+	var along := (b - a).length() / (bone.length() * TEXEL) if stretch else 1.0
+	draw_set_transform_matrix(Transform2D((b - a).angle(), a) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL)) \
+		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -ta))
+	var size := Vector2(m.size[0], m.size[1])
+	draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size), tint)
+
+
+## Ink first, then colour, so overlapping parts of a limb share one outline.
+func _group(list: Array, tint: Color) -> void:
+	for g in list:
+		_part(g[0], "ink", g[1], g[2], Color.WHITE, g[3])
+	for g in list:
+		_part(g[0], "fill", g[1], g[2], tint, g[3])
+
+
+func _draw() -> void:
+	if pose.is_empty():
+		return
+	var p := pose
+	var lit := Color.WHITE.lerp(Color(1.5, 1.25, 1.2), flash)
+	var far := FAR * lit
+	far.a = 1
+	var down: float = p.pin
+	var hip: Vector2 = p.hip
+	var leg := THIGH + SHIN - 0.6
+	var foot := [ankles[0], ankles[1]]
+	for i in 2:
+		foot[i] = (foot[i] as Vector2).lerp(p.foot_far if i == 0 else p.foot_near, down)
+		var joint: float = hip.x + (3.5 if i == 0 else -3.5)
+		var dx: float = clampf(absf(foot[i].x - joint), 0, leg - 4)
+		if down < 0.5:
+			hip.y = maxf(hip.y, foot[i].y - sqrt(leg * leg - dx * dx) - 5)
+	hip = hip.round()
+	var turn := snappedf(deg_to_rad(p.lean), deg_to_rad(3.0))
+	var ribbon: Vector2 = hip + body.tails.rotated(turn)
+
+	if type == "spear":
+		_ribbon("tails", ribbon, turn * lerpf(0.5, 0.12, p.flat), 1.0)
+	var knees := []
+	for i in 2:
+		var joint: Vector2 = hip + Vector2(3.5 if i == 0 else -3.5, 5).rotated(turn * p.flat)
+		var gap: Vector2 = foot[i] - joint
+		var ankle: Vector2 = (joint + gap.limit_length(leg)).round()
+		var bend := knee(joint, ankle, THIGH, SHIN, -1.0).round()
+		knees.append(bend)
+		var tilt: float = lerpf(-0.07 * lifts[i] * walk, deg_to_rad(p.toe), down)
+		_group([["thigh", joint, bend, true], ["shin", bend, ankle, true], ["foot", ankle, ankle + Vector2.from_angle(tilt) * 10, false]], far if i == 0 else lit)
+
+	var shoulder: Vector2 = (hip + body.far.rotated(turn)).round()
+	var reach: float = body.upper + body.fore - 0.4
+	var hand: Vector2 = (shoulder + (p.hand as Vector2).limit_length(reach)).round()
+	var dir := Vector2.from_angle(deg_to_rad(p.aim))
+	var weapon_at: Vector2 = hand - dir * p.slide
+	if p.drop > 0:
+		weapon_at = weapon_at.lerp(Vector2(p.rest, lerpf(3, 11, p.flat)), p.drop)
+	var weapon := ["weapon", weapon_at, weapon_at + dir * 10, false]
+	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
+	if type == "blade" and p.drop < 0.5:
+		_group([weapon], lit)
+	_group([["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]], far)
+
+	var chest_top: Vector2 = hip + Vector2.UP.rotated(turn) * 20
+	_skirt("ink", hip, turn, knees, Color.WHITE)
+	_part("chest", "ink", hip, chest_top, Color.WHITE, false)
+	_part("chest", "fill", hip, chest_top, lit, false)
+	_skirt("fill", hip, turn, knees, lit)
+	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
+	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
+	if type == "blade":
+		_ribbon("tails", neck + look * 21 - look.orthogonal() * -9.5, (look.angle() + PI / 2) * lerpf(1, 0.3, p.flat), 0.8)
+	_group([["head_" + face, neck, neck + look * 20, false]], lit)
+
+	if type == "spear" and p.drop < 0.5:
+		_group([weapon], lit)
+	if p.drop >= 0.5:
+		_group([weapon], lit)
+	var near: Vector2 = (hip + body.near.rotated(turn)).round()
+	var near_hand: Vector2 = near + p.off
+	if type == "spear" and p.drop < 1:
+		# The rear hand slides along the shaft to wherever it can reach.
+		var best := INF
+		var held := near_hand
+		for k in 21:
+			var spot: Vector2 = hand - dir * (p.grip * (1.0 - k / 20.0) + 5)
+			var over: float = maxf(0, spot.distance_to(near) - reach) * 100 + k
+			if over < best:
+				best = over
+				held = spot
+		near_hand = held.lerp(near_hand, p.drop)
+	near_hand = (near + (near_hand - near).limit_length(reach)).round()
+	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
+	_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
+	_slash()
+
+
+## A cloth strip that bends more towards its loose end.
+func _ribbon(part: String, root: Vector2, turn: float, amount: float) -> void:
+	var m: Dictionary = parts[part]
+	var size := Vector2(m.size[0], m.size[1])
+	var a := Vector2(m.a[0], m.a[1])
+	var resting: float = pose.flat
+	const COLUMNS := 10
+	draw_set_transform_matrix(Transform2D())
+	for layer in ["ink", "fill"]:
+		var origin := Vector2(m[layer][0], m[layer][1])
+		var before: Array = []
+		for c in COLUMNS + 1:
+			var x := size.x * c / COLUMNS
+			var out := clampf((a.x - x) / a.x, 0, 1)
+			var wave := (sin(clock * 5.0 - out * 4.2) * 3.0 + sin(clock * 3.1 - out * 2.4) * 1.6) * out * amount * (1 - resting)
+			var angle := turn - deg_to_rad(cloth) * out * 1.4 * (1 - resting)
+			var column := []
+			for y in [0.0, size.y]:
+				var local := (Vector2(x, y) - a) * TEXEL
+				column.append([root + local.rotated(angle) + Vector2(0, wave), (origin + Vector2(x, y)) / Vector2(atlas.get_size())])
+			if before.size():
+				_quad(before, column, Color.WHITE)
+			before = column
+
+
+## The hem is pulled along by both knees, so cloth follows the stride.
+func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color) -> void:
+	var m: Dictionary = parts.skirt
+	var size := Vector2(m.size[0], m.size[1])
+	var a := Vector2(m.a[0], m.a[1])
+	var origin := Vector2(m[layer][0], m[layer][1])
+	var spin := turn * lerpf(0.35, 1.0, pose.flat)
+	var hem := []
+	for i in 2:
+		var local: Vector2 = ((knees[i] as Vector2) - hip).rotated(-spin)
+		hem.append(local.x - (8.0 if i == 0 else -8.0))
+	draw_set_transform_matrix(Transform2D())
+	const COLUMNS := 6
+	const ROWS := 3
+	var above: Array = []
+	for r in ROWS + 1:
+		var row := []
+		for c in COLUMNS + 1:
+			var at := Vector2(size.x * c / COLUMNS, size.y * r / ROWS)
+			var local := (at - a) * TEXEL
+			var fall := clampf(local.y / 20.0, 0, 1.2)
+			var side := float(c) / COLUMNS
+			var pull := clampf(lerpf(hem[1], hem[0], side), -9, 9)
+			local.x += pull * fall * 0.75 - cloth * 0.09 * fall
+			row.append([hip + local.rotated(spin), (origin + at) / Vector2(atlas.get_size())])
+		if above.size():
+			for c in COLUMNS:
+				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint)
+		above = row
+
+
+func _quad(left: Array, right: Array, tint: Color) -> void:
+	draw_polygon(PackedVector2Array([left[0][0], right[0][0], right[1][0], left[1][0]]), PackedColorArray([tint, tint, tint, tint]),
+		PackedVector2Array([left[0][1], right[0][1], right[1][1], left[1][1]]), atlas)
+
+
+var slash_canvas: Node2D
+
+func _slash() -> void:
+	if slash_canvas:
+		slash_canvas.queue_redraw()
+
+
+## Solid two-tone pixel arc behind a fast weapon.
+func paint_slash(on: Node2D) -> void:
+	if trail_alpha <= 0 or trail.size() < 2:
+		return
+	for i in trail.size() - 1:
+		var age := float(i) / trail.size()
+		if age < 1.0 - trail_alpha:
+			continue
+		for tone in [[1.0, Color("d9c7a8")], [0.55, Color("fffaea")]]:
+			var a: Vector2 = trail[i][0]
+			var b: Vector2 = trail[i + 1][0]
+			var c: Vector2 = b.lerp(trail[i + 1][1], tone[0] * (age + 0.08))
+			var d: Vector2 = a.lerp(trail[i][1], tone[0] * age)
+			on.draw_primitive(PackedVector2Array([a, b, c]), PackedColorArray([tone[1], tone[1], tone[1]]), PackedVector2Array())
+			on.draw_primitive(PackedVector2Array([a, c, d]), PackedColorArray([tone[1], tone[1], tone[1]]), PackedVector2Array())

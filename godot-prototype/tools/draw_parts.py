@@ -1,9 +1,10 @@
-"""Draws the new Mandirigmas as vector parts and packs them for the game.
+"""Draws the Mandirigmas as jointed parts and packs them for the game.
 Everything is authored here in code; no old sprite is reused for the puppets.
-Units match the old art's pixels. Limbs hang down from their joint, x is forward.
+One unit is one finished pixel: the game draws the puppet on a small pixel grid
+with the palette written to parts.json. Limbs hang down from their joint, x is forward.
 Needs cairosvg, pillow, numpy, scipy. Run from the repository root:
     python3 godot-prototype/tools/draw_parts.py"""
-import io, json, os
+import io, json, re
 import cairosvg
 import numpy as np
 from PIL import Image
@@ -11,216 +12,210 @@ from scipy import ndimage as nd
 
 SCALE = 6
 OUT = "godot-prototype/art/"
-INK = (30, 17, 14)
+INK = "#1c1018"
+count = 0
 
-def shade(shape, base, dark, light, shadow, glow="", detail=""):
-    """One cel-shaded form: base colour, a shadow and a highlight clipped to it."""
-    shade.n += 1
-    i = shade.n
-    return (f'<clipPath id="c{i}"><path d="{shape}"/></clipPath><path d="{shape}" fill="{base}"/>'
-            f'<g clip-path="url(#c{i})"><path d="{shadow}" fill="{dark}"/>'
-            + (f'<path d="{glow}" fill="{light}"/>' if glow else "") + detail + "</g>")
-shade.n = 0
+def shade(shape, tones, shadow="", glow="", deep="", extra=""):
+    """Flat base with hard-edged shadow, deep shadow and highlight, like hand-placed pixels.
+    tones = (light, base, dark, deepest)"""
+    global count
+    count += 1
+    p = lambda d, c: f'<path d="{d}" fill="{c}"/>' if d else ""
+    return (f'<clipPath id="c{count}"><path d="{shape}"/></clipPath>' + p(shape, tones[1]) +
+            f'<g clip-path="url(#c{count})">' + p(shadow, tones[2]) + p(deep, tones[3]) + p(glow, tones[0]) + extra + "</g>")
 
-def line(d, color, w=.7):
-    return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+def line(d, color, w=1.0):
+    return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linecap="square" stroke-linejoin="miter"/>'
 
-def band(y, h, half, base, dark, light, bow=1.2):
-    """A wrapped band around a limb, curved so it reads as round."""
-    p = f"M{-half},{y} Q0,{y+bow*2} {half},{y} L{half},{y+h} Q0,{y+h+bow*2} {-half},{y+h} Z"
-    return shade(p, base, dark, light, f"M{-half-1},{y-2} H{-half*.25} V{y+h+4} H{-half-1} Z",
-                 f"M{half*.3},{y-2} H{half*.62} V{y+h+4} H{half*.3} Z")
+def rect(x, y, w, h, c):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{c}"/>'
 
-def limbs(c, arm_w=1.0, leg_w=1.0, bracer="", ankle=""):
-    s, d, l, k = c["skin"], c["skin_d"], c["skin_l"], c["skin_k"]
-    a, g = arm_w, leg_w
-    upper = shade(f"M{-6.4*a},-2 C{-7*a},-8.5 {6*a},-9 {6.6*a},-2 C{7*a},3 {5.4*a},8 {4.5*a},16 C{4.2*a},21 {-4.2*a},21 {-4.3*a},16 C{-5.6*a},9 {-6.8*a},4 {-6.4*a},-2 Z",
-        s, d, l, f"M-9,-9 L{-2.6*a},-9 C{-4.4*a},0 {-1.2*a},9 {-1.8*a},22 L-9,22 Z",
-        f"M{1.8*a},-6 C{5*a},-5 {5.2*a},0 {3.8*a},4 C{3*a},1 {2.6*a},-3 {1.8*a},-6 Z",
-        line(f"M{-3.6*a},5.4 C{-1*a},7.4 {2.4*a},6.4 {4.6*a},3.2", k, .6) + c.get("tattoo_arm", ""))
-    fore = shade(f"M{-4.4*a},0 C{-4.6*a},-5.4 {4.6*a},-5.4 {4.6*a},0 C{5.6*a},4 {3.8*a},9 {3*a},14 L{-2.9*a},14 C{-3.8*a},9 {-5.4*a},4 {-4.4*a},0 Z",
-        s, d, l, f"M-8,-6 L{-1.6*a},-6 C{-3*a},2 {-1*a},8 {-1*a},16 L-8,16 Z", f"M{1.8*a},-2 C{4*a},1 {3.4*a},5 {2.4*a},8 Z") + bracer
-    fist = shade("M-4.2,13.4 C-5.4,15 -5.4,20.4 -3.6,21.4 C-1,22.8 3.4,22.4 4.4,20.6 C5.4,18.6 5.2,14.6 3.6,13.2 C1.4,12 -2.4,12 -4.2,13.4 Z",
-        s, d, l, "M-7,11 L-2.4,11 C-3.6,15 -3,19 -1.4,24 L-7,24 Z", "M1.4,13.6 C3.4,14 3.8,15.6 3.6,17 C2.6,16 1.8,15 1.4,13.6 Z",
-        line("M-.4,16.2 H4.8 M-.6,18.2 H4.8 M-.6,20.2 H4", k, .55) + line("M-3.4,15 C-1.6,14.6 -.4,15.4 -.6,17.6", k, .6))
-    thigh = shade(f"M{-7.6*g},-3 C{-7.6*g},-9 {7.6*g},-9 {7.8*g},-3 C{8.6*g},6 {6.4*g},16 {5.2*g},24 C{4.8*g},29.4 {-4.8*g},29.4 {-5*g},24 C{-6*g},15 {-8*g},6 {-7.6*g},-3 Z",
-        s, d, l, f"M-11,-10 L{-2.4*g},-10 C{-4*g},4 {-1.6*g},16 {-2.2*g},31 L-11,31 Z",
-        f"M{3*g},0 C{6.4*g},4 {5.4*g},12 {3.6*g},17 C{3.6*g},11 {3.4*g},6 {3*g},0 Z",
-        line(f"M{-.6*g},20.6 C{1.4*g},19.4 {3.4*g},19.8 {4.6*g},21.4", k, .6))
-    shin = shade(f"M{-5*g},0 C{-5*g},-5.4 {4.9*g},-5.4 {5*g},0 C{5.2*g},7 {3.6*g},15 {3.1*g},23 L{-3.1*g},23 C{-3.6*g},17 {-7.2*g},9 {-5*g},0 Z",
-        s, d, l, f"M-9,-6 L{-1.8*g},-6 C{-2.6*g},3 {-3*g},10 {-.9*g},25 L-9,25 Z", f"M{2*g},1 C{4*g},4 {3.4*g},10 {2.4*g},15 Z",
-        line(f"M{-1*g},2.4 C{.8*g},4 {3*g},3.6 {4.2*g},2", k, .6)) + ankle
-    foot = shade("M-3.6,-3 C-3.8,0 -5.6,3.4 -5.2,6.8 L14,6.8 C15.2,5.2 13.2,3.4 9.6,2.4 C6,1.4 4.2,-.6 3.6,-3 Z",
-        s, d, l, "M-7,-4 L-1,-4 C-2,1 1,4.4 15,4.8 L16,8 L-7,8 Z", "M3.6,0 C5.6,2 8.6,2.6 11,3.4 C8,3.8 5,2.8 3.6,0 Z",
-        line("M10.6,4.6 V6.8 M12.4,5 V6.8", k, .5)) + \
-        f'<path d="M-5.6,6 H14.6 V7.7 H-5.6 Z" fill="{c["sole"]}"/>' + line("M1.2,-.6 L5.6,5.8 M6.4,1.4 L5.6,5.8 M-4.6,3 C-2,2.2 .4,1.2 1.4,-.4", c["sole"], 1.5)
-    return {"near_upper": (upper, (0,0), (0,18)), "near_fore": (fore + fist, (0,0), (0,17.4)),
-            "thigh": (thigh, (0,0), (0,25)), "shin": (shin, (0,0), (0,23)), "foot": (foot, (0,0), (10,0))}
+def band(y, h, half, t):
+    """Wrapped band around a limb: dark back edge, bright front edge."""
+    return rect(-half, y, half * 2, h, t[1]) + rect(-half, y, half * .8, h, t[2]) + rect(half * .3, y, half * .4, h, t[0])
 
-def weave(x0, y0, x1, y1, a, b, step=2.6):
-    """Rattan weave texture."""
-    s = ""
-    for r, y in enumerate(np.arange(y0, y1, step)):
-        for x in np.arange(x0 + (r % 2) * step, x1, step * 2):
-            s += f'<path d="M{x:.1f},{y+.3:.1f} h{step*1.5:.1f} v{step-.8:.1f} h{-step*1.5:.1f} Z" fill="{a if r % 2 else b}"/>'
-    return s
+def limbs(skin, bracer, ankle, w=1.0, sandal="#5a3324", tattoo=""):
+    upper = shade(f"M{-6*w},-2 C{-6.4*w},-7.5 {5.6*w},-8 {6.2*w},-2 C{6.4*w},3 {5.2*w},8 {4.7*w},14 C{4.4*w},18 {-4.4*w},18 {-4.6*w},14 C{-5.4*w},8 {-6*w},3 {-6*w},-2 Z", skin,
+        f"M-9,-9 L{-1.5*w},-9 C{-3.4*w},-1 {-.6*w},4 {-1.6*w},19 L-9,19 Z M-9,5 C-3,8 2,8 7,4.5 L7,7.5 C2,9.5 -3,9.5 -9,8 Z",
+        f"M{.6*w},-6.5 H{4*w} L{5*w},-1 L{2.6*w},1.6 L{.6*w},-2 Z", f"M-9,-3 L{-4.4*w},-3 L{-3.4*w},19 L-9,19 Z", tattoo)
+    fore = shade(f"M{-4.7*w},0 C{-5*w},-5 {4.9*w},-5 {4.9*w},0 C{5.7*w},4 {4.6*w},8 {4*w},11 L{-4*w},11 C{-4.7*w},8 {-5.7*w},4 {-4.7*w},0 Z", skin,
+        f"M-8,-6 L{-1.2*w},-6 L{-1.4*w},12 L-8,12 Z", f"M{1.6*w},-1 L{4*w},0 L{4*w},4 L{2*w},5 Z") + bracer + \
+        shade("M-4.8,9.6 C-6,11 -6.2,17.6 -4.4,19 C-1.6,20.6 3.8,20.4 5.2,18.6 C6.4,16.6 6.2,11 4.6,9.4 C2,8.2 -2.8,8.2 -4.8,9.6 Z", skin,
+        "M-8,7 L-2.4,7 L-2.4,21 L-8,21 Z M-8,17.6 H8 V21 H-8 Z", "M0,9.6 H4 V12.4 H0 Z", "", line("M.8,13.4 H7 M.8,16.2 H7", skin[2], 1))
+    thigh = shade(f"M{-7.2*w},-2 C{-7*w},-8 {7*w},-8 {7.2*w},-2 C{7.6*w},5 {6.4*w},11 {5.7*w},17 C{5.2*w},22 {-5.2*w},22 {-5.5*w},17 C{-6.2*w},11 {-7.6*w},5 {-7.2*w},-2 Z", skin,
+        f"M-10,-9 L{-1.6*w},-9 L{-2*w},23 L-10,23 Z", f"M{2.6*w},4 L{5.4*w},5 L{4.6*w},13 L{2.6*w},13 Z", f"M-10,-9 H10 V-1 H-10 Z")
+    shin = shade(f"M{-5.5*w},0 C{-5.4*w},-5.4 {5.4*w},-5.4 {5.5*w},0 C{5.8*w},5 {4.6*w},10 {4.2*w},15.5 L{-4.2*w},15.5 C{-4.8*w},11 {-7*w},5 {-5.5*w},0 Z", skin,
+        f"M-9,-6 L{-1.4*w},-6 L{-1.4*w},17 L-9,17 Z", f"M{1.6*w},-2 L{4*w},-1 L{3.6*w},5 L{1.6*w},6 Z", f"M-9,3 L{-4.4*w},3 L{-3.4*w},17 L-9,17 Z") + ankle
+    foot = shade("M-4.6,-4 C-4.8,-1 -6.4,3 -5.8,6.8 L13.4,6.8 C14.4,4 12.4,2 8.8,1 C6,0 4.6,-2 4.6,-4 Z", skin,
+        "M-8,-5 L-1.4,-5 L-1,3 L6,4.4 L16,4.4 V8 H-8 Z", "M4,-1 L9,1.6 L8,3 L4,2 Z") + rect(-6, 5.4, 20, 1.9, sandal) + line("M1.4,-1 L5.4,5.6 M-5,1.6 H1.6", sandal, 1.6)
+    return {"near_upper": [upper, (0,0), (0,14.5)], "near_fore": [fore, (0,0), (0,14.6)], "thigh": [thigh, (0,0), (0,17.5)],
+            "shin": [shin, (0,0), (0,15.5)], "foot": [foot, (0,0), (10,0)]}
 
-# ---------------------------------------------------------------- Blade Fighter
-B = dict(skin="#b8713f", skin_d="#8a4c2b", skin_l="#d9965c", skin_k="#6b341d", sole="#4a2c1b")
-olive, olive_d, olive_l = "#6b7038", "#474c25", "#8c9250"
-straw, straw_d, straw_l = "#d8ad63", "#a87a3a", "#f1d391"
-gold, gold_d, gold_l = "#e0a93a", "#9c6a1e", "#ffe08a"
-tattoo = "#4d2f2b"
-B["tattoo_arm"] = line("M-6,9.4 Q0,12 5.6,9.2 M-6,11.6 Q0,14.2 5.6,11.4", tattoo, .8) + line("M-4.4,10.8 l1.6,1.6 l1.6,-1 l1.6,1.2 l1.6,-1.4 l1.6,.6", tattoo, .6)
-blade = limbs(B, 1.08, 1.05,
-    bracer=band(5.4, 6.6, 4.7, straw, straw_d, straw_l) + line("M-4.4,7.8 Q0,10.2 4.4,7.8 M-4.2,10 Q0,12.4 4.2,10", straw_d, .6),
-    ankle=band(17.4, 2.2, 3.9, gold, gold_d, gold_l, .8))
-torso = "M-14.6,-20 C-14.4,-25.4 -8,-27.4 -3,-28.6 L7.4,-28.4 C11.6,-26.6 14,-24.6 14.2,-20 C14.4,-13 10.6,-7 9.4,2 L-9.4,2 C-9.8,-6 -14,-12 -14.6,-20 Z"
-blade["chest"] = (
-    shade("M-3.6,-37 L6.4,-37 C6,-32 7,-29 9.4,-27 L-6,-26 C-3.4,-29 -3,-33 -3.6,-37 Z", B["skin"], B["skin_d"], B["skin_l"], "M-8,-38 L7,-38 L6.6,-33.4 C3,-30.4 .6,-31 -.6,-25 L-8,-25 Z") +
-    shade(torso, B["skin"], B["skin_d"], B["skin_l"], "M-16,-30 L-6,-30 C-9,-18 -5,-8 -6,4 L-16,4 Z", "M5,-23 C10,-23 11.4,-19 10,-15.4 C7.6,-16 5.6,-19 5,-23 Z",
-        line("M-3,-15.4 C0,-12.6 4,-12.8 5.6,-15 C7.4,-12.8 10.6,-13 12.4,-15.6 M5.6,-15 C5.4,-10 4.8,-5 4.6,1 M1.4,-8.6 C3,-7.8 6.4,-7.8 8.4,-8.8 M1.4,-4 C3,-3.2 6.2,-3.2 8,-4.2", B["skin_k"], .65) +
-        line("M7.6,-20.6 l1.2,1.8 l1.4,-1.8 l1.2,1.6 M7.4,-18.4 l1.4,1.8 l1.4,-1.8 l1,1.4", tattoo, .65)) +
-    # open vest, back panel and the narrow front edge
-    shade("M-15.4,-20 C-15,-26.4 -8,-28 -3.6,-29.6 C-2,-22 .4,-12 .6,3 L-10.4,3 C-10.6,-6 -15,-12 -15.4,-20 Z", olive, olive_d, olive_l,
-        "M-17,-31 L-9,-31 C-12,-18 -7,-8 -8,4 L-17,4 Z", "M-3,-24 C-1.2,-16 -.6,-8 -.6,0 L-2.4,0 C-2.4,-9 -3,-17 -3,-24 Z",
-        line("M-9.6,-22 C-8,-16 -7.6,-8 -5.6,-2 M-5.4,-10 C-5,-6 -4,-3 -3.6,0", olive_d, .7)) +
-    shade("M7.6,-28.6 C12,-27 14.6,-25 14.8,-20 C14.8,-13 11.4,-7 10,3 L8,3 C9,-6 12,-16 7.6,-28.6 Z", olive, olive_d, olive_l, "M12.4,-22 L17,-22 L12,4 L9.4,4 Z") +
-    line("M-3.6,-29.4 C-2,-22 .4,-12 .6,2.6", straw, 1.7) + line("M7.7,-28.4 C11.8,-16 9,-6 8.2,2.6", straw, 1.3) +
-    # carabao-horn and gold necklace
-    line("M-3.8,-28.4 C-1,-22.6 5,-22.2 8.2,-27.6", "#33211a", 1) + "".join(f'<path d="M{x},{y} l-.9,3.4 l1.9,-.1 Z" fill="{gold}"/>' for x, y in [(-.6,-24.8),(2,-23.9),(4.7,-24.4)]))
-def cloth(c, d, l, trim, trim_d, trim_l, panel):
-    return (shade("M-9.6,-1 L9.4,-1 C11.4,6 14.4,12 15.6,19.6 C10,21.6 6,20.4 1,21.4 C-5,22.6 -10,21 -15.4,19.4 C-14.4,12 -10.6,6 -9.6,-1 Z", c, d, l,
-        "M-17,-2 L-7,-2 C-9,8 -8,14 -9.4,24 L-17,24 Z M4,2 C4.6,10 3.4,16 4,24 L8,24 C6.6,15 5.4,8 4,2 Z", "M8.4,3 C10,8 11.6,13 12.2,19 L10,19 C10,13 9,8 8.4,3 Z",
-        f'<path d="M-17,16 C-8,19.4 8,19 17,16 L17,24 L-17,24 Z" fill="{trim}"/>' + line("M-17,16 C-8,19.4 8,19 17,16", trim_d, .7) + line("M-8.6,3 C-10,8 -11,12 -11.8,16 M-3.4,4 C-3.8,9 -4.8,13 -5,17.4", d, .7)) + panel)
-blade["skirt"] = (cloth(olive, olive_d, olive_l, straw, straw_d, straw_l,
-    shade("M-1.4,1 L6.6,1 C7.4,9 8.4,18 8,27.6 L-2,28.4 C-1.4,18 -1.8,9 -1.4,1 Z", straw, straw_d, straw_l, "M-3,0 L.8,0 C.4,10 1.2,20 .8,30 L-3,30 Z", "M4.6,3 C5.4,10 6,17 6,25 L4.6,25 C4.6,17 4.6,10 4.6,3 Z",
-        line("M-2,21.6 L8.4,20.8 M-2,24.8 L8.4,24", olive_d, 1) + line("M-1,23.2 l1.4,-1 l1.4,1 l1.4,-1 l1.4,1 l1.4,-1 l1.4,.8", olive_d, .7))) +
-    band(-3.4, 5.6, 10.2, straw, straw_d, straw_l, .9) + line("M-10,-.4 Q0,1.8 10,-.4", straw_d, .7) +
-    shade("M-1.4,-2.6 C-1.8,-5 7,-5 6.8,-2.2 C7.2,1.6 6.6,4.4 3,4.4 C-1,4.4 -1.4,1.6 -1.4,-2.6 Z", straw, straw_d, straw_l, "M-3,0 C0,4 4,3 8,1 L8,6 L-3,6 Z", "", line("M.8,-3.4 C1.6,-1 1.6,1.4 .6,3.4 M4.4,-3.6 C4,-1 4.2,1 5,3", straw_d, .7)))
-hair, hair_d, hair_l = "#3a241d", "#22130f", "#67432f"
-def face(c, lip, brow_w=1.5):
-    return shade("M-4.6,-1 C-3.8,-5 -7,-9 -7.4,-15 C-7.6,-23 -1,-26.6 4.4,-26 C8.6,-25.4 10.6,-22 10.7,-18.8 C10.7,-17.6 10.5,-17 10.8,-16.2 C11.6,-14.4 13.4,-12.6 13.2,-11.7 C13,-11 11.8,-11 11.6,-10.6 C11.5,-10 12.2,-9.5 12,-8.9 C11.9,-8.4 11.4,-8.4 11.5,-7.9 C11.8,-7.4 11.6,-6.7 11,-6.4 C10.8,-5.4 11.4,-4.6 10.4,-3.2 C9,-1.6 6.6,-1.8 4.4,-3 C2.6,-3.8 2.4,-1.8 3,-.4 Z",
-        c["skin"], c["skin_d"], c["skin_l"], "M-9,-28 L-2,-28 C-2.6,-16 -.4,-8.4 4,-5 C6.4,-3.4 9,-3.6 11,-4.4 L11,2 L-9,2 Z",
-        "M8.8,-21.6 C10.2,-20 9.9,-18.4 9.9,-17.4 C9.4,-18.6 8.8,-20 8.8,-21.6 Z M10.4,-15 C11.2,-13.8 12,-13 12.2,-12.4 C11.4,-12.8 10.6,-13.8 10.4,-15 Z M3.6,-12.6 C6,-13.4 8,-12.6 8.6,-11 C7,-10 4.6,-10.6 3.6,-12.6 Z",
-        line("M12,-9 C11,-9 10,-8.8 9.2,-8.5", lip, .9) + line("M11,-11.4 C10.4,-11.8 10.4,-12.5 10.8,-12.9", c["skin_k"], .6)) + \
-        '<path d="M5.7,-15.6 C6.8,-17.2 8.8,-17.2 9.7,-15.8 C8.8,-14.5 6.8,-14.4 5.7,-15.6 Z" fill="#fbf3e6"/><path d="M7.5,-16.7 C9,-17 9.4,-16 9.2,-15.1 C8.8,-14.5 7.8,-14.5 7.5,-15 Z" fill="#2a1510"/>' + \
-        line("M5.3,-15.7 C6.6,-17.6 8.8,-17.5 9.9,-16.2", "#1d0f0c", .9) + line("M4.8,-18.5 C6.4,-19.8 8.6,-19.4 10.2,-18.1", hair_d, brow_w) + \
-        shade("M-1.8,-15.6 C-2.8,-18 .8,-19 1.6,-16.4 C2,-14.6 .8,-12 -.4,-11.6 C-1.4,-11.6 -1.4,-13.4 -1.8,-15.6 Z", c["skin"], c["skin_d"], c["skin_l"], "M-1,-16.6 C.6,-17 .8,-15 0,-13 Z")
-blade["head"] = (
-    shade("M-6,-24 C-14,-20 -15.4,-11 -13.6,-5 C-14.8,-3.4 -15.6,-2.4 -17,-1.6 C-13,-.6 -11,-1.4 -9.6,-2.4 C-9.6,-.6 -10,.6 -10.6,1.8 C-7,1.4 -4,-1 -3,-4 L0,-14 Z", hair, hair_d, hair_l,
-        "M-18,-6 C-10,-6 -6,-8 -2,-14 L0,4 L-18,4 Z", "M-10,-18 C-12.4,-13 -12,-9 -11,-5.4 C-10,-9 -9.6,-13 -10,-18 Z", line("M-6.6,-18 C-8.6,-12 -8,-7 -9.4,-2.6 M-3.4,-14 C-5,-9 -5,-5 -7,-.6", hair_l, .7)) +
-    face(B, "#7a3a28", 1.7) +
-    # goatee and jaw stubble
-    f'<path d="M7.4,-3.4 C8.6,-6 10.2,-6.4 11.3,-6.2 C11.2,-5 11.8,-3.8 10.8,-1.6 C9.8,.4 8,.6 7.4,-.2 C6.8,-1.4 6.8,-2.4 7.4,-3.4 Z" fill="{hair}"/>' + line("M8.6,-10.4 C9.8,-10.9 11,-10.7 11.8,-10.2", hair, 1) +
-    shade("M-9.4,-15 C-11,-25 -4,-30.4 3.4,-29.8 C8.6,-29.4 12.6,-26 12.2,-21.4 C9,-22.4 5,-22 2.2,-21.4 C3,-19.4 1.6,-17.6 -.4,-17.6 C-2.4,-17 -2.6,-13 -4,-9.6 C-6.4,-10.6 -8.6,-12 -9.4,-15 Z", hair, hair_d, hair_l,
-        "M-12,-18 C-6,-16 -2,-18 3,-22 L4,-8 L-12,-8 Z", "M-3,-27.6 C1,-29 6,-28.4 9,-26 C5,-26.4 0,-26.6 -3,-27.6 Z", line("M-7,-22 C-3,-26 2,-26.6 7,-25.4 M-7.4,-17 C-6,-20 -3,-22 0,-22.6", hair_l, .6)) +
-    # putong: folded head cloth with a knot at the back
-    shade("M-9.4,-17.4 C-10.4,-19 -10.4,-21 -9.8,-22.8 C-4,-22 4,-23.6 12,-24.4 C12.8,-23 12.6,-21.4 12.2,-20 C5,-19.4 -3,-17.6 -9.4,-17.4 Z", olive_l, olive, "#b1b670", "M-12,-19.4 C-4,-18.6 5,-21 13,-21.4 L13,-17 L-12,-16 Z", "",
-        line("M-9.8,-20.4 l1.8,-1 l1.8,1 l1.8,-1.1 l1.8,.9 l1.8,-1.2 l1.8,.8 l1.8,-1.2 l1.8,.8 l1.8,-1.1 l1.8,.7 l1.8,-1 l1.8,.5", straw_l, .8)) +
-    shade("M-9,-22 C-13,-24 -18,-22.4 -20.4,-19 C-17,-19.6 -15.4,-19 -14,-18.4 C-16.6,-16.4 -17.6,-14 -17.6,-11.6 C-13.4,-12.6 -10.4,-15 -8.8,-18.4 Z", olive_l, olive, "#b1b670", "M-21,-18 C-15,-20 -12,-19 -8,-19 L-9,-10 L-21,-10 Z"), (0,0), (0,-20))
-blade["chest"] = (blade["chest"], (0,0), (0,-20))
-blade["skirt"] = (blade["skirt"], (0,0), (0,20))
-steel, steel_d, steel_l = "#a9b0b4", "#6f787f", "#eef3f2"
-blade["weapon"] = (
-    shade("M-7,-1.7 C-9,-4 -13,-4.4 -14.4,-2 C-12,-1.4 -11.6,-.4 -11.8,.8 C-13.4,1.4 -14,2.6 -13.4,4 C-10.6,4.2 -8.4,3 -7,1.8 L5,1.8 L5,-1.7 Z", "#6a4128", "#442614", "#93613c", "M-16,.6 L6,.4 L6,5 L-16,5 Z", "", line("M-5,-2 V2 M-2.6,-2 V2 M-.2,-2 V2 M2.2,-2 V2", straw, .8)) +
-    shade("M4,-3.6 L6.6,-3.8 L6.8,4 L4.2,4.2 Z", gold, gold_d, gold_l, "M4,1 L7,1 L7,5 L4,5 Z") +
-    shade("M6.4,-2.2 C18,-3 32,-4.4 44,-7 L45,-4.4 L48.6,-5.4 C48,0 44.6,4.4 39,4.8 C28,4.6 16,3 6.4,2.4 Z", steel, steel_d, steel_l, "M6,-3 C20,-3.6 34,-5 46,-8 L46,-4.6 C34,-1.6 18,-.4 6,-.2 Z", "M8,1.4 C20,2 32,3.4 39,3.6 C43,3.2 46.4,.4 47.6,-3 C48.4,1 44,5 39,5 C28,5 16,3.4 8,2.8 Z",
-        line("M10,.4 C20,.4 32,-.2 41,-2", steel_l, .5)), (0,0), (36,0))
+# ------------------------------------------------------------------- faces
+# Three-quarter view, both eyes and the mouth visible so expressions read small.
+WHITE, TONGUE, MOUTH = "#fff6e4", "#d2574e", "#4a1420"
 
-# ---------------------------------------------------------------- Spearfighter
-S = dict(skin="#c27c4a", skin_d="#935432", skin_l="#e2a56c", skin_k="#70391f", sole="#4d2a1c")
-rust, rust_d, rust_l = "#8f3a26", "#5e2219", "#b95c3a"
-sand, sand_d, sand_l = "#dfb880", "#b18450", "#f6dfb2"
-bronze, bronze_d, bronze_l = "#b8793a", "#75451d", "#eebb70"
-spear = limbs(S, .88, .95,
-    bracer=band(5.2, 7, 4, rust, rust_d, rust_l) + band(5, 1.3, 4.2, bronze, bronze_d, bronze_l) + band(11, 1.3, 3.6, bronze, bronze_d, bronze_l),
-    ankle="".join(band(y, 2.4, h, sand, sand_d, sand_l, .9) for y, h in [(8.4,5.2),(11.4,4.7),(14.4,4.2),(17.4,3.8)]))
-spear["chest"] = (
-    shade("M-3.4,-35 L4.6,-35 C4.4,-30 5.4,-27.6 8,-25.6 L-6,-25 C-3.4,-27.4 -3,-31 -3.4,-35 Z", S["skin"], S["skin_d"], S["skin_l"], "M-8,-36 L6,-36 L5,-31.4 C2,-29 0,-29 -1,-24 L-8,-24 Z") +
-    shade("M-11.6,-19 C-11.4,-23.6 -7,-25.2 -3,-26.4 L6,-26.2 C9.4,-24.8 11,-22.6 11.2,-19 C12.6,-15 11.4,-11.4 8.8,-9.4 C7.6,-6 8,-2 8.6,2 L-8.6,2 C-8,-3 -8.4,-7 -9.6,-10 C-11.2,-13 -11.8,-16 -11.6,-19 Z", S["skin"], S["skin_d"], S["skin_l"],
-        "M-13,-28 L-5,-28 C-7,-18 -4,-8 -5,4 L-13,4 Z", "M3.6,-7 C6.4,-7.4 7,-3 6.4,1 C5,-1 4,-4 3.6,-7 Z", line("M3.8,-8 C3.4,-4 3.4,-2 3.6,1", S["skin_k"], .6)) +
-    shade("M-11.8,-20 C-8,-22.4 -5,-22 -2,-22.4 C3,-21.6 7,-21.6 11.4,-20 C12.8,-15 11.4,-11 8.6,-8.6 C3,-7 -4,-7.2 -9.4,-9 C-11.6,-13 -12.2,-16 -11.8,-20 Z", rust, rust_d, rust_l,
-        "M-14,-24 L-5,-24 C-7,-18 -5,-12 -5.4,-5 L-14,-5 Z M-6,-9.6 C0,-8.6 7,-9 12,-12 L12,-6 L-6,-6 Z", "M4,-20 C8,-20 10,-17.6 9.8,-15 C7.4,-15.4 5,-17.4 4,-20 Z",
-        line("M-10,-18 C-3,-13.6 4,-13 11.4,-15.4 M-10,-14 C-4,-10.6 3,-10.4 10,-12", rust_d, .75)) +
-    line("M-9.4,-9.2 C-4,-7.4 3,-7.2 8.6,-8.8", bronze, 1.5) +
-    # scarf wrapped at the neck
-    shade("M-12.6,-22 C-13,-27.6 -6,-31 0,-30.4 C6,-31 10.6,-28.6 10.8,-24.6 C10.8,-21.4 6,-19 1,-19.2 C-5,-18.6 -11,-19 -12.6,-22 Z", sand, sand_d, sand_l,
-        "M-14,-23.4 C-6,-20 4,-20.4 12,-24 L12,-17 L-14,-17 Z M-4,-31 C1,-28 6,-28 9,-29 L6,-33 L-4,-33 Z", "M-8,-27 C-3,-25 4,-25 9,-26.6 C6,-23.4 -4,-23.4 -8,-27 Z",
-        line("M-11.6,-24.6 C-5,-21.6 4,-22 10,-24.4 M-9,-28 C-3,-25.8 4,-25.8 9.8,-27.2", sand_d, .75)))
-spear["skirt"] = (cloth(rust, rust_d, rust_l, bronze, bronze_d, bronze_l,
-    shade("M-6,1 L6.4,1 C8.4,9 9.4,16 8.6,24 L2,31 L-6.6,24.6 C-5.6,16 -6.6,9 -6,1 Z", sand, sand_d, sand_l, "M-8,0 L-3,0 C-4,10 -2,20 -3,32 L-8,32 Z", "M3.6,3 C5,10 5.6,16 5.4,22 L4,22 C4,15 3.8,9 3.6,3 Z",
-        "".join(line(f"M-7,{y} l2.6,2 l2.6,-2 l2.6,2 l2.6,-2 l2.6,2 l2.6,-2 l2.6,2", rust, .9) for y in (9.4, 17.4)) + line("M-7,14.4 H9 M-7,22.6 L2,29.4 L9,22.4", rust, .8) +
-        "".join(f'<path d="M{x},24.4 l1.2,-1.4 l1.2,1.4 l-1.2,1.4 Z" fill="{rust}"/>' for x in (-2.6, .8, 4.2)))) +
-    band(-3.2, 5, 9.4, bronze, bronze_d, bronze_l, .9) + "".join(f'<circle cx="{x}" cy="{.4 + (1 - abs(x)/9) * .9:.1f}" r="1.25" fill="{gold_l}"/>' for x in (-6.6,-2.2,2.2,6.6)), (0,0), (0,20))
-spear["chest"] = (spear["chest"], (0,0), (0,-20))
-sh, sh_d, sh_l = "#54251c", "#331310", "#8d4630"
-hair_d = sh_d
-spear["head"] = (
-    shade("M-5,-25 C-12,-23 -14,-16 -12.6,-11 C-14,-10.4 -15.4,-10.4 -16.8,-10.8 C-15,-8 -13,-7 -11,-7 C-11.4,-5.6 -12.2,-4.6 -13.4,-3.8 C-9,-3 -5,-4 -3,-7 L0,-16 Z", sh, sh_d, sh_l, "M-18,-9 C-10,-9 -5,-11 -2,-16 L0,0 L-18,0 Z", "M-9,-20 C-11,-16 -10.6,-13 -10,-10 C-8.6,-13 -8.6,-17 -9,-20 Z") +
-    f'<g transform="translate(.5,-1) scale(.95)">{face(S, "#93402f", 1.2)}</g>' +
-    shade("M-9.6,-14 C-13,-16 -14.6,-19 -15,-22 C-13,-21 -11.6,-20.8 -10.6,-21 C-9,-28.6 -1,-31.6 5,-30 C6.6,-30.8 8,-31 9.6,-30.6 C8.8,-29.8 8.8,-29.2 9,-28.4 C12.6,-26 13.4,-22 11.8,-18.6 C10.8,-20.6 9,-22 7,-22.4 C7,-20.8 6,-19.4 4.6,-18.8 C4.4,-20.4 3.6,-21.4 2.4,-21.8 C2.4,-19 .8,-17.4 -.8,-17.4 C-2.4,-16 -2.6,-13 -3.4,-10 C-6,-10.6 -8.4,-12 -9.6,-14 Z", sh, sh_d, sh_l,
-        "M-16,-19 C-8,-16 -2,-18 3,-22 L3,-8 L-16,-8 Z", "M-4,-28 C0,-30 6,-29.4 9.6,-25.6 C6,-26.6 0,-27 -4,-28 Z", line("M-8,-20 C-5,-25.4 1,-27 6,-25.6 M-9,-16.4 C-7,-19.4 -4,-22 -1,-23.4 M3,-24.6 C6,-24.6 9,-23 10.8,-20.4", sh_l, .7)) +
-    f'<circle cx="-.4" cy="-10.6" r="1.3" fill="{gold}"/>', (0,0), (0,-20))
-spear["tails"] = (
-    shade("M2,-3.4 C-10,-7 -22,-3 -33,-7 C-38,-8.6 -43,-7 -48,-3.4 C-44,-3.4 -42.6,-2.6 -41.6,-1.4 C-44,-.6 -45.4,1 -46,2.8 C-36,1.4 -24,4.6 -12,3 L2,3 Z", sand, sand_d, sand_l, "M-50,0 C-36,-3 -22,3 2,0 L2,6 L-50,6 Z", "M-8,-3.4 C-20,-2.8 -30,-4.4 -38,-5.4 C-28,-6.4 -16,-3.6 -8,-3.4 Z", line("M-40.6,-6.6 L-39,1.4 M-37.6,-7.2 L-36,1.6", rust, 1)) +
-    shade("M2,-1 C-8,2 -16,8 -28,10.6 C-34,12 -37,15 -39.4,19.6 C-36.6,18.2 -34.6,18.4 -33,19.2 C-34,21 -34,22.8 -33.4,24.6 C-27,16.6 -14,14.4 -5,8 L4,2 Z", sand, sand_d, sand_l, "M-40,24 C-30,14 -14,12 3,2 L6,8 L-20,24 Z", "M-6,3.4 C-14,8.4 -22,10.8 -30,13 C-22,9.4 -14,6 -6,3.4 Z", line("M-33.4,12.8 L-29.6,19.2 M-30.6,11.8 L-26.6,17", rust, 1)), (0,0), (-45,2))
-spear["weapon"] = (
-    shade("M0,-1.5 L100,-1.5 L100,1.5 L0,1.5 Z", "#7d4b2c", "#50291a", "#a97146", "M-1,.3 H101 V3 H-1 Z", "M0,-1 H100 V-.4 H0 Z", "".join(line(f"M{x},-2 l.8,4", "#50291a", .7) for x in range(9, 98, 13))) +
-    shade("M-3,-1.9 L7,-1.9 L7,1.9 L-3,1.9 Z", bronze, bronze_d, bronze_l, "M-4,.4 H8 V3 H-4 Z") +
-    shade("M88,-2.4 L101,-2.4 L101,2.4 L88,2.4 Z", rust_l, rust_d, sand_l, "M87,.5 H102 V3 H87 Z", "", line("M90,-3 V3 M92.4,-3 V3 M94.8,-3 V3 M97.2,-3 V3 M99.4,-3 V3", sand, .9)) +
-    shade("M100,-1.8 C103,-2.4 104.6,-6 108,-5.8 C113,-5.4 119,-2 123,0 C119,2 113,5.4 108,5.8 C104.6,6 103,2.4 100,1.8 Z", steel, steel_d, steel_l, "M99,0 H124 V7 H99 Z", "M104.6,-3 C108,-6 114,-4 120,-1 C114,-2.4 109,-3 104.6,-3 Z", line("M101,0 H120", steel_l, .6)) +
-    # tied hair-tassel
-    shade("M87,1.4 C86,5 84.6,8 85.6,11.6 C87.4,10.6 88,9.6 88.6,8.4 C89,10 89.8,11 91,11.6 C91.4,8 90.8,5 91,1.4 Z", rust, rust_d, rust_l, "M84,1 L88,1 L87,13 L84,13 Z"), (0,0), (100,0))
-for f in (blade, spear):
-    f["far_upper"], f["far_fore"] = f["near_upper"], f["near_fore"]
+def eyes(kind, iris, brow, lash):
+    near, far = 4.2, 13.2
+    if kind in ("open", "angry"):
+        s = ""
+        for x, w in ((near, 5.4), (far, 4)):
+            s += rect(x - w/2, -16.4, w, 5, WHITE) + rect(x - w/2 + w*.42, -16.4, w*.5, 5, iris) + rect(x - w/2 + w*.42, -16.2, 1.2, 1.4, WHITE) + rect(x - w/2 - .4, -17.4, w + .8, 1.5, lash)
+        return s + (line("M.4,-21 L7,-18.9 M11.6,-18.9 L15.8,-20.8", brow, 2) if kind == "angry" else line("M.6,-20.4 L6.4,-20.8 M11.6,-20.8 L15.4,-20.2", brow, 1.8))
+    if kind == "blink":
+        return line("M1.6,-13.4 H7 M11.4,-13.4 H15", lash, 1.5) + line("M.6,-20 L6.4,-20 M11.6,-20 L15.4,-19.6", brow, 1.8)
+    if kind == "wince":
+        return line("M1.6,-16.4 L6.4,-14 L1.6,-11.8 M15.8,-16.4 L11.8,-14 L15.8,-11.8", lash, 1.5) + line("M.4,-18.4 L6.6,-20.4 M11.4,-20.4 L15.6,-18.6", brow, 1.8)
+    if kind == "happy":
+        return line("M1.4,-12.6 L4.2,-15.2 L7,-12.6 M11.2,-12.6 L13.2,-15.2 L15.4,-12.6", lash, 1.5) + line("M.6,-21 L6.4,-21.6 M11.6,-21.6 L15.4,-21", brow, 1.8)
+    return line("M1.6,-13.8 L4.2,-12.2 L7,-13 M11.2,-13 L13.2,-12.2 L15.4,-13.8", lash, 1.5) + line("M.6,-18.6 L6.2,-20.2 M11.6,-20.2 L15.4,-18.8", brow, 1.8)
+
+def mouth(kind, skin, lip):
+    if kind == "calm":  return line("M7.4,-5.2 H12", lip, 1.3)
+    if kind == "talk":  return f'<path d="M7,-6.6 H12.6 V-4 L11,-2.8 H8.4 L7,-4 Z" fill="{MOUTH}"/>' + rect(7.8, -6.4, 4, 1.1, WHITE)
+    if kind == "grit":  return rect(5.8, -7.4, 8, 4.4, INK) + rect(6.6, -6.6, 6.4, 2.8, WHITE) + line("M8.8,-6 V-4.4 M11,-6 V-4.4", "#c9b7a4", .8)
+    if kind == "shout": return f'<path d="M5.4,-8.4 H14.2 L13.4,-1.4 L11.6,.2 H8 L6.2,-1.4 Z" fill="{MOUTH}"/>' + rect(6.4, -8.2, 6.8, 1.9, WHITE) + rect(7.8, -2.6, 4.2, 2, TONGUE)
+    if kind == "ow":    return f'<path d="M6.8,-7 L9.6,-8 L13,-6.8 L12.6,-2.6 L9.6,-1.8 L7,-2.8 Z" fill="{MOUTH}"/>' + rect(8, -4, 3.4, 1.4, TONGUE)
+    if kind == "grin":  return f'<path d="M5.4,-8 H14 L12.4,-3.4 L10.6,-2.4 H8.6 L6.6,-3.6 Z" fill="{MOUTH}"/>' + rect(6.2, -7.8, 7, 2.2, WHITE)
+    return line("M8,-4.6 L10,-5.2 L12,-4.4", lip, 1.3)
+
+EXPRESSIONS = {"calm": ("angry", "calm"), "blink": ("blink", "calm"), "talk": ("angry", "talk"), "grit": ("angry", "grit"), "shout": ("angry", "shout"),
+               "hurt": ("wince", "ow"), "ko": ("closed", "slack"), "pant": ("closed", "talk"), "happy": ("happy", "grin"), "cheer": ("happy", "shout")}
+JAW = {"shout": 2.2, "cheer": 2.2, "hurt": 1, "grin": .6, "happy": .6, "talk": .5, "pant": .5}
+
+def heads(skin, iris, brow, lip, back, front, beard="", earring=""):
+    out = {}
+    for name, (e, m) in EXPRESSIONS.items():
+        j = JAW.get(name, 0)
+        face = shade(f"M-9,-16 C-10,-27 -2,-33 6,-32 C14,-31 17.6,-26 17.2,-18 C17.4,-13 17,-8 15,{-4+j} C13,{-.6+j} 9.6,{1.4+j} 6.6,{1.2+j} C1.4,{.8+j} -3,-3 -5,-7 C-8,-9 -9,-12 -9,-16 Z", skin,
+            f"M-12,-34 L-1.4,-34 L-1.8,-8 L3,-1.6 L7,{-.6+j} L13,{-1+j} L16,-6 L20,-6 V6 H-12 Z M-2,-24.6 H20 V-22 H-2 Z", "M8.4,-13 L10.6,-9.8 L8.4,-9.8 Z M-.4,-10.6 H4 V-8.6 H-.4 Z",
+            f"M-12,-34 L-4.6,-34 L-4.8,-6 L1,{0+j} L1,6 H-12 Z")
+        face += line("M10.8,-11.6 L11.8,-9 H9.4", skin[2], 1.1)
+        ear = shade("M-8,-16.4 C-8.4,-19.4 -3.4,-19.4 -3,-16 C-2.8,-13 -4,-9.6 -5.6,-9.4 C-7.4,-9.6 -7.8,-13 -8,-16.4 Z", skin, "M-6.4,-16 H-4 V-12 H-6.4 Z") + earring
+        chin = f'<g transform="translate(0,{j})">{beard}</g>' if beard else ""
+        out["head_" + name] = [back + face + chin + eyes(e, iris, brow, INK) + mouth(m, skin, lip) + ear + front, (2,0), (2,-20)]
+    return out
+
+# ------------------------------------------------------------ Blade Fighter
+SKIN_B = ("#e8a266", "#c0713f", "#8c4433", "#5f2a2c")
+GREEN = ("#8fb04a", "#55803a", "#2f5a3b", "#1d3b35")
+STRAW = ("#ffe59a", "#e3b455", "#a8733a", "#6f4530")
+GOLD = ("#fff0a0", "#f2b632", "#b5701f", "#74401f")
+HAIR_B = ("#75504a", "#46292e", "#2c1a24", "#1f121c")
+STEEL = ("#ffffff", "#c3d2d8", "#7c8fa3", "#4c5a75")
+tattoo = line("M-7,6.6 H7", "#3d2a45", 1.1) + line("M-7,10 L-4,8.8 L-1,10 L2,8.8 L5,10 L8,8.8", "#3d2a45", 1.1)
+blade = limbs(SKIN_B, band(1.6, 7, 5.6, STRAW) + rect(-5.6, 3.6, 11.2, 1.2, STRAW[3]) + rect(-5.6, 6.2, 11.2, 1.2, STRAW[3]), band(9.6, 3.6, 5.2, GOLD), 1.06, tattoo=tattoo)
+
+def weave(x0, y0, x1, y1, t):
+    return "".join(rect(x0 + c * 3, y0 + r * 3, 2, 2, t[0] if (r + c) % 2 else t[2]) for r in range(int((y1 - y0) / 3)) for c in range(int((x1 - x0) / 3)))
+
+blade["chest"] = [
+    shade("M-3.6,-27 H8 L8.4,-19 H-5 Z", SKIN_B, "M-6,-30 H10 V-21.6 H-6 Z", "", "M-6,-30 H0 V-18 H-6 Z") +
+    shade("M-15.4,-15 C-15.4,-20 -9,-22.4 -4,-22.6 H8 C12.6,-21.8 14.6,-19 14.6,-14.6 C14.6,-8 11.4,-3 10.6,3 H-10.6 C-11,-3 -15.2,-9 -15.4,-15 Z", GREEN,
+        "M-18,-26 H-6.6 L-5,-8 L-3,4 H-18 Z M-6,-5 H16 V4 H-6 Z", "M6.6,-19 H11 L11.4,-13 L8,-11 Z", "M-18,-26 H-11 L-8,4 H-18 Z") +
+    # woven rattan breastplate with a gold rim
+    shade("M-9.4,-18.6 H11.4 L10.4,-7 L7,-3.4 H-5.6 L-9,-7.4 Z", STRAW, "M-12,-20 H-4 L-2.4,-2 H-12 Z M-12,-7.6 H14 V-2 H-12 Z", "", "", weave(-8, -17, 11, -4, STRAW)) +
+    line("M-9.4,-18.4 H11.4 L10.4,-7 L7,-3.6 H-5.6 L-9,-7.4 Z", GOLD[2], 1.3) +
+    # chest disc and neck cord
+    line("M-3.6,-21.6 L2,-15.8 L8,-21.6", "#7a2f2c", 1.4) + '<circle cx="2.2" cy="-13.4" r="3.7" fill="%s"/><circle cx="2.8" cy="-14" r="2.4" fill="%s"/><circle cx="3.4" cy="-14.8" r="1" fill="%s"/>' % (GOLD[2], GOLD[1], GOLD[0]) +
+    # shoulder roll
+    shade("M-17,-15.6 C-17,-21.6 -10,-23 -6,-21.6 L-7.4,-14.6 C-10.6,-13.4 -14.6,-13.4 -17,-15.6 Z", STRAW, "M-18,-17 H-5 V-12 H-18 Z", "M-13,-21 H-8.4 V-19 H-13 Z"), (0,0), (0,-20)]
+
+def skirt(t, hem, stripes, panel, belt):
+    return [shade("M-10.6,-2 H10.4 C12,5 14.6,10 16,17.6 L9,20 L1,18.6 L-8,20 L-16,17.4 C-15,10 -12.4,5 -10.6,-2 Z", t,
+        "M-18,-3 H-5 L-7.6,22 H-18 Z M5,2 L8,22 H3 Z", "M8.6,3 L10.6,3 L12.6,13 H10 Z", "M-18,-3 H-9.4 L-13,22 H-18 Z",
+        f'<path d="M-18,13.4 L-8,16 L1,14.6 L9,16 L18,13.4 V22 H-18 Z" fill="{hem[1]}"/><path d="M-18,13.4 L-8,16 L-8,22 H-18 Z" fill="{hem[2]}"/>' + stripes) + panel + belt, (0,0), (0,20)]
+blade["skirt"] = skirt(GREEN, STRAW, line("M-13,17 h1 M-9,18 h1 M8,18 h1 M12,17 h1", STRAW[3], 1.4),
+    shade("M-3,1 H6.6 L8,23.4 L2.4,26 L-3.6,23.4 Z", ("#f2795a", "#c8413c", "#8a2738", "#5e1c30"), "M-5,0 H-.4 L-.4,28 H-5 Z", "M3.4,4 H5 L6,20 H4 Z", "",
+        line("M-4,11 L-1,13.4 L2,11 L5,13.4 L8,11", GOLD[1], 1.3) + line("M-4,20 H9", GOLD[1], 1.5)),
+    band(-3.6, 6, 11.4, STRAW) + rect(-11.4, 1.2, 22.8, 1.2, STRAW[3]) + shade("M-2.6,-4.6 H6.4 V3.6 H-2.6 Z", GOLD, "M-3,1 H7 V4 H-3 Z", "M-.6,-3.4 H3 V-1.4 H-.6 Z"))
+beard = '<path d="M5.6,-1.6 L8,-3 H12.4 L14.6,-4 L13.4,.6 L10,3.6 L6.6,2 Z" fill="%s"/>' % HAIR_B[1] + line("M7,-7.4 L10,-8 L13,-7.4", HAIR_B[1], 1.2)
+back_b = shade("M-2,-32 C-14,-31 -17,-20 -14.6,-11 L-17.4,-5 L-12.6,-6.4 L-13,.4 L-8.4,-2.4 L-6.4,3 L-2,-3 L0,-14 Z", HAIR_B, "M-20,-13 H2 V6 H-20 Z", "M-11,-25 L-8,-27 L-9.6,-14 L-12,-12 Z", "M-9,-12 H2 V6 H-7 Z")
+front_b = shade("M-10.6,-18 C-13,-31 -3,-37.4 6.6,-36.4 C15,-35.6 20,-30 18.4,-22 L15.6,-25 L-1,-24.6 L-3,-17.6 L-5.4,-10.6 L-8.4,-12 Z", HAIR_B, "M-14,-24 L-3,-26 L-3,-8 H-14 Z M10,-37 H22 V-24 H13 Z", "M-3,-34 L5,-35 L10,-33.4 L3,-32 L-4,-30.6 Z") + \
+    shade("M-11,-22.4 C-3,-26.4 9,-27.8 18.6,-26.4 L18,-21.2 C9,-22.4 -2,-21 -10.4,-17.2 Z", GREEN, "M-12,-20 L-4,-23 L-3,-17 L-12,-14 Z", "M6,-27 H12 V-25 H6 Z", "", line("M-9.6,-19.6 L-6.6,-21.6 L-4,-20.6 L-1,-23 L2,-21.8 L5,-24.2 L8,-22.8 L11,-24.8 L14,-23.2 L17,-24.6", GOLD[1], 1.3))
+blade.update(heads(SKIN_B, "#3b1d1c", HAIR_B[1], "#6d2c2c", back_b, front_b, beard))
+# loose ends of the head cloth, simulated as a ribbon
+blade["tails"] = [shade("M2,-4 C-6,-7 -14,-3 -23,-7.6 L-21,-3.4 L-25,-1.4 C-16,2.4 -8,0 2,1 Z", GREEN, "M-26,-3 C-14,-1 -8,-3 3,-1 V4 H-26 Z", "", "", line("M-19,-8 V2", GOLD[1], 1.3)) +
+    shade("M2,-1 C-5,1 -10,6 -18,7 L-15.4,9.6 L-17.4,13.4 C-9,12 -3,7 3,3 Z", GREEN, "M-20,12 C-10,9 -4,5 4,1 V16 H-20 Z", "", "", line("M-14.6,5 V14", GOLD[1], 1.3)), (0,0), (-22,2)]
+blade["weapon"] = [
+    shade("M-5,-2.2 C-8,-5 -12.4,-4.6 -13,-1 L-9.6,-.4 L-10.6,3.4 C-8,4.2 -6,3.4 -5,2.2 L4,2.2 V-2.2 Z", ("#b06a44", "#7e4433", "#54292b", "#3a1c25"), "M-14,.4 H5 V5 H-14 Z") + rect(3, -4.2, 3.2, 8.6, GOLD[1]) + rect(3, 1, 3.2, 3.4, GOLD[2]) +
+    shade("M6,-3 C16,-3.4 26,-5.6 36,-10 L36.6,-6.6 L40.4,-8 C40,-1 36,5.4 29,6 C21,6.2 13,4.4 6,3 Z", STEEL, "M6,-4 C18,-4.4 28,-7 38,-11 V-6.6 C28,-2.6 18,-.6 6,-.4 Z", "M8,1.6 C18,3.4 26,4.6 30,4.2 C35,3.4 38,-1 39.4,-6 L42,-6 V8 H8 Z", "M6,-4 L24,-6 L24,-3.6 L6,-1.8 Z"), (0,0), (30,0)]
+
+# ------------------------------------------------------------- Spearfighter
+SKIN_S = ("#f4b27a", "#d0834e", "#9a5040", "#6b3034")
+RUST = ("#e8674a", "#b23a3a", "#7a2438", "#4d1a30")
+CREAM = ("#fff8dc", "#efd3a0", "#b98d6c", "#7c5a56")
+BRONZE = ("#ffd98a", "#d58f3c", "#8f5230", "#5d332b")
+TEAL = ("#8fe3cf", "#36a39a", "#1f6b75", "#17465a")
+HAIR_S = ("#d0603c", "#8c3230", "#5a1f2e", "#3a1526")
+spear = limbs(SKIN_S, band(1.4, 7.4, 5, RUST) + band(1.4, 1.6, 5.2, BRONZE) + band(7.6, 1.6, 5, BRONZE), "".join(rect(-h, y, 2*h, 1.7, CREAM[1]) + rect(-h, y, h*.8, 1.7, CREAM[2]) for y, h in ((3,5.6),(6,5.3),(9,5),(12,4.7))), .92)
+spear["chest"] = [
+    shade("M-9.6,-18 H9.4 C11.6,-13 10,-9 8.4,-6.6 C8,-3 8.6,0 9,3 H-9 C-8.6,0 -8.6,-3 -9.4,-6 C-11,-10 -11,-14 -9.6,-18 Z", SKIN_S, "M-14,-20 H-3 L-4,4 H-14 Z", "M3,-5 H6 V1 H4 Z", "M-14,-9 H14 V-6.4 H-14 Z M-14,-20 H-7 V4 H-14 Z", line("M2,-3 V-1.4", SKIN_S[2], 1.2)) +
+    shade("M-12,-16 C-6,-19 6,-19 11,-16 C12.8,-12 11,-9 8.8,-6.6 L-9.4,-6.6 C-12,-9 -12.8,-12.6 -12,-16 Z", RUST, "M-14,-20 H-4 L-3,-5 H-14 Z M-14,-9.6 H14 V-5 H-14 Z", "M3,-15 H8.6 L8,-12 H4 Z", "M-14,-20 H-8 V-5 H-14 Z") +
+    rect(-9.6, -8, 18.6, 1.7, BRONZE[1]) + "".join(rect(x, -6.6, 1.6, 2.2, TEAL[1]) for x in (-6, -2, 2, 6)) +
+    shade("M-13.4,-17.4 C-14,-24.6 -6,-26.6 1,-26 C8,-26.6 12.8,-24 12.4,-19 C11,-14.6 5,-13.4 1.6,-13.4 C-5,-13.4 -11,-14 -13.4,-17.4 Z", CREAM, "M-15,-19 C-6,-16 6,-16.4 14,-20 V-12 H-15 Z", "M-7,-22.6 L4,-22 L9,-23.4 V-21.4 L3,-20 L-7,-20.6 Z", "M-15,-27 H-9 L-7,-12 H-15 Z", line("M-9,-16.6 L-6,-14 M4,-15 L6,-13 M9.6,-17.6 L11,-15.6", TEAL[1], 1.4)), (0,0), (0,-20)]
+spear["skirt"] = skirt(RUST, BRONZE, line("M-14,17 h1.6 M-10,18 h1.6 M9,18 h1.6 M13,17 h1", RUST[3], 1.4),
+    shade("M-6,1 H7 L9.4,20 L1.6,28 L-7.4,20 Z", CREAM, "M-9,0 H-2 L-3,30 H-9 Z", "M4,3 H6 L7,17 H5 Z", "",
+        line("M-9,8 L-6,10.6 L-3,8 L0,10.6 L3,8 L6,10.6 L9,8", RUST[1], 1.5) + line("M-9,14 L-6,16.6 L-3,14 L0,16.6 L3,14 L6,16.6 L10,14", TEAL[1], 1.5) + line("M-8,19.6 L1.6,26.6 L10,19.6", RUST[1], 1.5)),
+    band(-3.4, 5.4, 10.8, BRONZE) + "".join(rect(x, -1.8, 2.2, 2.4, TEAL[0] if x > 0 else TEAL[1]) for x in (-8.6, -4.2, .2, 4.6, 8)))
+back_s = shade("M0,-33 C-12,-33 -16,-24 -14.4,-16 L-20,-15 L-15,-10.4 L-18.6,-5.6 L-11.6,-5.8 L-12,-.6 L-6,-4 L-1,-10 Z", HAIR_S, "M-22,-14 H2 V2 H-22 Z", "M-12,-24 L-8,-28 L-9,-18 L-13,-16 Z", "M-10,-10 H2 V2 H-8 Z")
+front_s = shade("M-9,-15 L-15,-18.6 L-11.4,-21 L-17,-27 L-9.6,-27.6 L-10.6,-35 L-3,-32.6 L1,-39 L6,-35.4 L13,-38 L13.6,-33 C19.4,-30.6 20.4,-25 18.4,-18.6 L15.4,-23.4 L13,-20 L10.6,-24.4 L7.6,-19.6 L4,-24.6 L.6,-20 L-1.4,-22 L-3,-16 L-5,-9.6 L-8,-10.6 Z", HAIR_S,
+        "M-19,-24 L-4,-27 L-2,-8 H-19 Z M8,-28 L20,-30 V-17 H10 Z M-1,-24 H6 V-18 H-1 Z", "M-4,-31 L2,-34.6 L9,-33 L4,-31 L1,-27.6 L-1,-30 L-5,-27 Z") + \
+    shade("M-8.6,-28 C-13,-33 -13.6,-39 -11,-45 C-6.6,-41 -4.8,-35 -5.4,-29 Z", TEAL, "M-14,-46 L-9.4,-28 L-16,-28 Z", "M-10,-41 L-7.4,-35 L-8.6,-35 Z") + rect(-9, -30, 4.4, 2.4, BRONZE[1])
+spear.update(heads(SKIN_S, "#5a2a1c", HAIR_S[2], "#a3403c", back_s, front_s, "", rect(-6.8, -9.4, 2.6, 3.4, GOLD[1])))
+spear["tails"] = [
+    shade("M2,-5 C-8,-9 -18,-4 -28,-9 C-33,-11 -38,-9 -43,-5 L-37.6,-4 L-40,1.6 C-31,0 -20,4 -10,2 L2,2 Z", CREAM, "M-44,0 C-32,-4 -20,1 3,-2 V6 H-44 Z", "", "", line("M-35,-12 V4 M-31.6,-12 V4", TEAL[1], 1.5)) +
+    shade("M2,-1 C-7,2 -14,7 -24,9 C-29,10 -32,13 -34,17 L-28.6,16.6 L-28,21.6 C-22,15 -12,13 -4,7 L4,2 Z", CREAM, "M-36,21 C-24,12 -12,10 4,1 V10 L-20,24 H-36 Z", "", "", line("M-28,8 L-24.6,19 M-24.6,7 L-21.4,17", TEAL[1], 1.5)), (0,0), (-40,2)]
+WOOD = ("#c98450", "#91523a", "#5f2f30", "#41202a")
+spear["weapon"] = [
+    shade("M0,-1.7 H86 V1.7 H0 Z", WOOD, "M-1,.2 H90 V3 H-1 Z", "", "", "".join(rect(x, -2, 1.3, 4, WOOD[3]) for x in range(12, 72, 12))) + rect(-3, -2.2, 8, 4.4, BRONZE[1]) + rect(-3, .4, 8, 1.8, BRONZE[2]) +
+    rect(73, -2.7, 14, 5.4, RUST[1]) + rect(73, .6, 14, 2.1, RUST[2]) + "".join(rect(x, -2.7, 1.6, 5.4, GOLD[1]) for x in (75, 79, 83)) +
+    shade("M86,-2.4 L90,-7 L97,-5.6 L106,0 L97,5.6 L90,7 L86,2.4 Z", STEEL, "M84,0 H108 V8 H84 Z", "M90,-5 L97,-4 L103,-.6 H90 Z", "M84,3.6 H96 V8 H84 Z") +
+    shade("M72,1.6 L70,10 L73.4,8.4 L75.4,12 L77.6,8.6 L80.4,10.4 L79.4,1.6 Z", RUST, "M68,1 H74 V13 H68 Z", "M76,3 H78 V7 H76 Z"), (0,0), (86,0)]
 
 def raster(svg):
-    x0, y0, w, h = -60, -50, 200, 100
+    x0, y0, w, h = -60, -60, 190, 100
     doc = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0} {y0} {w} {h}" width="{w*SCALE*2}" height="{h*SCALE*2}">{svg}</svg>'
-    im = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=doc.encode()))).convert("RGBA")
-    big = np.array(im).astype(float)
-    alpha = big[..., 3:] / 255
-    big[..., :3] *= alpha
+    big = np.array(Image.open(io.BytesIO(cairosvg.svg2png(bytestring=doc.encode()))).convert("RGBA")).astype(float)
+    big[..., :3] *= big[..., 3:] / 255
     small = big.reshape(h * SCALE, 2, w * SCALE, 2, 4).mean((1, 3))
     a = small[..., 3:]
     small[..., :3] = np.where(a > 0, small[..., :3] / np.maximum(a / 255, 1e-6), 0)
     return small, -x0, -y0
 
 def main():
-    meta = {}
+    meta, palettes = {}, {}
+    ink = tuple(int(INK[i:i+2], 16) for i in (1, 3, 5))
     for who, parts in (("blade", blade), ("spear", spear)):
-        meta[who] = {}; layers = []
+        meta[who], layers = {}, []
+        palettes[who] = sorted({c for svg, _, _ in parts.values() for c in re.findall(r"#[0-9a-f]{6}", svg)} | {INK})
         for name, (svg, a, b) in parts.items():
-            if name.startswith("far_"):
-                continue
             art, ox, oy = raster(svg)
             solid = art[..., 3] > 127
             ys, xs = np.nonzero(solid); pad = 10
-            t, l = ys.min() - pad, xs.min() - pad
-            art = art[t:ys.max() + pad + 1, l:xs.max() + pad + 1]; solid = solid[t:ys.max() + pad + 1, l:xs.max() + pad + 1]
+            t, l = max(0, ys.min() - pad), max(0, xs.min() - pad)
+            art, solid = art[t:ys.max() + pad, l:xs.max() + pad], solid[t:ys.max() + pad, l:xs.max() + pad]
             idx = nd.distance_transform_edt(~solid, return_distances=False, return_indices=True)
             body = np.dstack([art[..., :3][tuple(idx)], art[..., 3]]).clip(0, 255).astype(np.uint8)
             dist = nd.distance_transform_edt(~solid)
-            ink = np.zeros_like(body); ink[..., :3] = INK
-            ink[..., 3] = (np.clip((.8 if name == "weapon" else 1.05) * SCALE - dist, 0, 1) * 255).astype(np.uint8)
+            edge = np.zeros_like(body); edge[..., :3] = ink
+            edge[..., 3] = np.where(dist <= 1.12 * SCALE, 255, 0)
             meta[who][name] = {"size": [body.shape[1], body.shape[0]], "a": [(a[0] + ox) * SCALE - l, (a[1] + oy) * SCALE - t],
                                "b": [(b[0] + ox) * SCALE - l, (b[1] + oy) * SCALE - t]}
-            layers += [(name, "fill", body), (name, "ink", ink)]
-        W = 1600; x = y = row = 0; spots = []
+            layers += [(name, "fill", body), (name, "ink", edge)]
+        W = 2000; x = y = row = 0; spots = []
         for name, kind, im in sorted(layers, key=lambda v: -v[2].shape[0]):
             h, w = im.shape[:2]
-            if x + w > W: x, y, row = 0, y + row + 6, 0
-            meta[who][name][kind] = [x, y]; spots.append((im, x, y)); x += w + 6; row = max(row, h)
+            if x + w > W: x, y, row = 0, y + row + 8, 0
+            meta[who][name][kind] = [x, y]; spots.append((im, x, y)); x += w + 8; row = max(row, h)
         atlas = np.zeros((y + row, W, 4), np.uint8)
         for im, x, y in spots:
             atlas[y:y + im.shape[0], x:x + im.shape[1]] = im
         Image.fromarray(atlas).save(OUT + who + "_parts.png", optimize=True)
         for limb in ("upper", "fore"):
             meta[who]["far_" + limb] = meta[who]["near_" + limb]
-    old = {"blade": "olive-rattan-blade-a", "spear": "rust-sand-spear-a"}
-    text = open("art/sprites/unified/roster/atlas.js").read()
-    frames = {who: json.JSONDecoder().raw_decode(text, text.index(f'"{f}":') + len(f) + 3)[0]["frames"] for who, f in old.items()}
-    json.dump({"parts": meta, "original_frames": frames}, open(OUT + "parts.json", "w"), indent=1, default=float)
+    frames = json.load(open(OUT + "parts.json"))["original_frames"]
+    json.dump({"parts": meta, "palettes": palettes, "original_frames": frames}, open(OUT + "parts.json", "w"), indent=1, default=float)
+    print({k: len(v) for k, v in palettes.items()})
 
 main()

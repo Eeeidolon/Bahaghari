@@ -9,12 +9,14 @@ extends RefCounted
 ##   slide   how far along the shaft the front hand sits (Spear only)
 ##   grip    gap between the two hands on the shaft (Spear only)
 ##   feet    front and back foot positions
-##   drop    0..1, weapon leaves the hand and lands on the ground
+##   drop    0..1, weapon leaves the hand and lies at x = rest
+##   pin     0..1, feet go to foot_far/foot_near instead of stepping
+##   flat    0..1, the whole body is lying down      toe  foot angle when pinned
 ## Move keys are [ms from impact, changes from guard, easing into this key].
 
 const GUARD := {
-	"blade": {"hip": Vector2(0, -41), "lean": 5.0, "head": 0.0, "hand": Vector2(17, 13), "aim": -38.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0},
-	"spear": {"hip": Vector2(-1, -41), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0},
+	"blade": {"hip": Vector2(0, -41), "lean": 5.0, "head": 0.0, "hand": Vector2(17, 13), "aim": -38.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"spear": {"hip": Vector2(-1, -41), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "foot_far": Vector2(14, -7), "foot_near": Vector2(-14, -7)},
 }
 
 const MOVES := {
@@ -110,13 +112,20 @@ const REACTIONS := {
 		[55, {"hip": Vector2(-8, -38), "lean": -20.0, "head": -16.0, "feet": Vector2(11, -20)}, "out"],
 		[150, {"hip": Vector2(-7, -36), "lean": -7.0, "head": 10.0, "feet": Vector2(11, -20)}, "io"],
 		[420, {}, "io"]],
+	# Beaten but alive: knees give way, then the fighter kneels, spent.
+	"yield": [[0, {}, "io"],
+		[90, {"hip": Vector2(-8, -38), "lean": -22.0, "head": -16.0, "off": Vector2(16, 8)}, "out"],
+		[300, {"hip": Vector2(-4, -31), "lean": 6.0, "head": 14.0, "hand": Vector2(15, 17), "aim": 24.0, "off": Vector2(6, 21), "slide": 40.0}, "io"],
+		[520, {"hip": Vector2(-3, -20), "lean": 20.0, "head": 12.0, "hand": Vector2(17, 20), "aim": 6.0, "off": Vector2(12, 19), "drop": 0.8, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "in"],
+		[620, {"hip": Vector2(-3, -17), "lean": 30.0, "head": 16.0, "hand": Vector2(12, 24), "aim": 3.0, "off": Vector2(12, 19), "drop": 1.0, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "out"],
+		[900, {"hip": Vector2(-3, -19), "lean": 21.0, "head": 14.0, "hand": Vector2(11, 22), "aim": 3.0, "off": Vector2(12, 18), "drop": 1.0, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "io"]],
+	# Killed: thrown back off the feet, one bounce, then stretched out.
 	"fall": [[0, {}, "io"],
-		[90, {"hip": Vector2(-9, -37), "lean": -24.0, "head": -18.0, "off": Vector2(16, 6)}, "out"],
-		[330, {"hip": Vector2(-10, -27), "lean": -14.0, "head": 18.0, "hand": Vector2(12, 21), "aim": 30.0, "off": Vector2(4, 22), "feet": Vector2(16, -14)}, "io"],
-		[640, {"hip": Vector2(-17, -10), "lean": -58.0, "head": 6.0, "hand": Vector2(12, -18), "aim": 10.0, "off": Vector2(-20, 8), "feet": Vector2(20, 8), "drop": 0.7}, "in"],
-		[790, {"hip": Vector2(-18, -7), "lean": -88.0, "head": -6.0, "hand": Vector2(-18, 5), "aim": 4.0, "off": Vector2(-20, 6), "feet": Vector2(25, 13), "drop": 1.0}, "in"],
-		[880, {"hip": Vector2(-18, -8), "lean": -84.0, "head": 2.0, "hand": Vector2(-20, 5), "aim": 4.0, "off": Vector2(-19, 8), "feet": Vector2(25, 13), "drop": 1.0}, "out"],
-		[1000, {"hip": Vector2(-18, -7), "lean": -88.0, "head": -4.0, "hand": Vector2(-18, 6), "aim": 4.0, "off": Vector2(-18, 8), "feet": Vector2(25, 13), "drop": 1.0}, "io"]],
+		[100, {"hip": Vector2(-10, -37), "lean": -28.0, "head": -18.0, "hand": Vector2(20, -10), "aim": -70.0, "off": Vector2(14, -12)}, "out"],
+		[360, {"hip": Vector2(-16, -25), "lean": -56.0, "head": -8.0, "hand": Vector2(16, -20), "aim": -30.0, "off": Vector2(2, -20), "drop": 0.5, "pin": 0.8, "flat": 0.4, "toe": -50.0, "foot_far": Vector2(18, -13), "foot_near": Vector2(16, -7)}, "io"],
+		[540, {"hip": Vector2(4, -7), "lean": -90.0, "head": -4.0, "hand": Vector2(-15, -20), "aim": 8.0, "off": Vector2(20, 1), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -70.0, "foot_far": Vector2(26, -13), "foot_near": Vector2(36, -3)}, "in"],
+		[650, {"hip": Vector2(4, -12), "lean": -84.0, "head": 9.0, "hand": Vector2(-12, -21), "aim": 4.0, "off": Vector2(21, 3), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -62.0, "foot_far": Vector2(26, -16), "foot_near": Vector2(36, -8)}, "out"],
+		[780, {"hip": Vector2(4, -7), "lean": -90.0, "head": -9.0, "hand": Vector2(-20, -13), "aim": 4.0, "off": Vector2(22, 7), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -72.0, "foot_far": Vector2(25, -12), "foot_near": Vector2(37, -2)}, "in"]],
 }
 const VICTORY := {
 	"blade": {"hip": Vector2(0, -42), "lean": -4.0, "head": -6.0, "hand": Vector2(9, -27), "aim": -78.0, "off": Vector2(-7, 21), "feet": Vector2(11, -10)},
@@ -124,23 +133,12 @@ const VICTORY := {
 }
 
 
-## The tables were posed on a compact body; this fits them to the taller one.
-static func fit(p: Dictionary) -> Dictionary:
-	p.hip *= Vector2(1.25, 1.36)
-	p.hand *= 1.22
-	p.off *= 1.24
-	p.feet *= 1.28
-	p.slide *= 1.17
-	p.grip *= 1.2
-	return p
-
-
 static func guard(type: String) -> Dictionary:
-	return fit(GUARD[type].duplicate())
+	return GUARD[type].duplicate()
 
 
 static func victory(type: String) -> Dictionary:
-	return fit(GUARD[type].merged(VICTORY[type], true))
+	return GUARD[type].merged(VICTORY[type], true)
 
 
 static func keys(type: String, move: String) -> Array:
@@ -163,10 +161,6 @@ static func ease_by(x: float, kind: String) -> float:
 
 ## The exact pose at any moment, so motion is as smooth as the display allows.
 static func sample(type: String, move: String, ms: float) -> Dictionary:
-	return fit(_sample(type, move, ms))
-
-
-static func _sample(type: String, move: String, ms: float) -> Dictionary:
 	var list := keys(type, move)
 	var stance: Dictionary = GUARD[type]
 	var previous: Dictionary = stance.duplicate()
