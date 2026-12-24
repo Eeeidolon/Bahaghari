@@ -4,13 +4,13 @@ extends Node2D
 ## One unit is one pixel. Fighter decides the pose; this only paints it.
 
 const TEXEL := 1.0 / 6.0 ## parts are stored at 6x
-const FAR := Color(0.74, 0.68, 0.8)
-const THIGH := 17.5
-const SHIN := 15.5
+const FAR := Color(0.8, 0.74, 0.78)
+const THIGH := 19.0
+const SHIN := 17.0
 const ANKLE := 7.0
 const BODY := {
-	"blade": {"near": Vector2(-12, -16), "far": Vector2(11, -16), "neck": Vector2(0.5, -21), "upper": 14.5, "fore": 14.6, "tip": 39.0, "tails": Vector2(-9, -21)},
-	"spear": {"near": Vector2(-9, -14), "far": Vector2(8.5, -14), "neck": Vector2(0, -20.5), "upper": 14.5, "fore": 14.6, "tip": 105.0, "tails": Vector2(-10, -19)},
+	"blade": {"near": Vector2(-14, -21), "far": Vector2(12, -19), "neck": Vector2(1, -28.5), "upper": 17.0, "fore": 15.5, "tip": 39.5},
+	"spear": {"near": Vector2(-14, -18), "far": Vector2(12, -16), "neck": Vector2(0, -28), "upper": 17.0, "fore": 13.5, "tip": 105.0},
 }
 
 var type := "blade"
@@ -78,10 +78,7 @@ func _draw() -> void:
 			hip.y = maxf(hip.y, foot[i].y - sqrt(leg * leg - dx * dx) - 5)
 	hip = hip.round()
 	var turn := snappedf(deg_to_rad(p.lean), deg_to_rad(3.0))
-	var ribbon: Vector2 = hip + body.tails.rotated(turn)
 
-	if type == "spear":
-		_ribbon("tails", ribbon, turn * lerpf(0.5, 0.12, p.flat), 1.0)
 	var knees := []
 	for i in 2:
 		var joint: Vector2 = hip + Vector2(3.5 if i == 0 else -3.5, 5).rotated(turn * p.flat)
@@ -112,8 +109,9 @@ func _draw() -> void:
 	_skirt("fill", hip, turn, knees, lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
-	if type == "blade":
-		_ribbon("tails", neck + look * 21 - look.orthogonal() * -9.5, (look.angle() + PI / 2) * lerpf(1, 0.3, p.flat), 0.8)
+	if parts.has("tails"): # knot of the head cloth
+		var tilt := look.angle() + PI / 2
+		_ribbon("tails", neck + Vector2(-10, -10).rotated(tilt), tilt, 0.6)
 	_group([["head_" + face, neck, neck + look * 20, false]], lit)
 
 	if type == "spear" and p.drop < 0.5:
@@ -188,7 +186,10 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 			var side := float(c) / COLUMNS
 			var pull := clampf(lerpf(hem[1], hem[0], side), -9, 9)
 			local.x += pull * fall * 0.75 - cloth * 0.09 * fall
-			row.append([hip + local.rotated(spin), (origin + at) / Vector2(atlas.get_size())])
+			var spot := hip + local.rotated(spin)
+			if pose.flat < 0.5: # cloth settles on the ground instead of sinking into it
+				spot.y = minf(spot.y, 1.0 if layer == "ink" else 0.0)
+			row.append([spot, (origin + at) / Vector2(atlas.get_size())])
 		if above.size():
 			for c in COLUMNS:
 				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint)

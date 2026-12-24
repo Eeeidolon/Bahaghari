@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-24 — Godot prototype: the game's own fighters, repaired and jointed
+
+- Replace the prototype's redrawn characters with the existing Olive Rattan Blade A and Indigo Clay Spear B art, cut into joints at native pixel size so they keep the live game's look with smooth movement.
+- Repair the erased pixels on both: the indigo clothing, head cloth, beard and ear on the spearfighter, and pinholes in the blade fighter's hair. Paint the areas that arms and clothing used to hide.
+- Draw ten expressions into the original faces, including moving mouths. Keep the kneeling and killed endings. Rename the placeholder spearfighter Dakila.
+- The source sprites and the live browser game are unchanged; the erased pixels are still missing there.
+- Validation: 1,200 seeded bouts (33,380 events) match game-model.js; 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; poses and both endings reviewed frame by frame; web export opened in Chromium at desktop and phone sizes. Sound was not listened to.
+
 ## 2026-12-24 — Godot prototype: pixel-art fighters, faces and new endings
 
 - Redraw the prototype Blade Fighter and Spearfighter as compact pixel art with bigger heads, new hair, clothing, weapons and a limited palette per fighter. They are still animated on the skeleton, so movement stays smooth.

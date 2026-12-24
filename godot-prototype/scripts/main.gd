@@ -3,7 +3,7 @@ extends Node2D
 
 const LEAD_IN := 2700.0 ## walk-on time before the first strike
 const UNIT := 4.0 ## arena pixels per rules unit
-const NAMES := {"blade": "Lakan", "spear": "Amihan"}
+const NAMES := {"blade": "Lakan", "spear": "Dakila"}
 const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter"}
 const IVORY := Color("f7e7c6")
 

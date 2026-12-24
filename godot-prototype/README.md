@@ -1,10 +1,10 @@
 # Fight prototype (Godot 4.8)
 
-One automatic bout, Blade Fighter vs Spearfighter, with newly drawn pixel-art
-characters animated on a skeleton. The live browser game is separate and unchanged.
+One automatic bout, Blade Fighter vs Spearfighter, with two of the live game's
+own fighters rebuilt as jointed characters: Olive Rattan Blade A and Indigo Clay Spear B. The live browser game is separate and unchanged.
 
 Open this folder in Godot 4.8 and press Play. **Showing: new/old** switches the
-same fight between the new characters and the current sprites.
+same fight between the jointed fighters and the same characters' current sprites.
 
 | File | Purpose |
 | --- | --- |
@@ -12,9 +12,9 @@ same fight between the new characters and the current sprites.
 | `scripts/poses.gd` | Every pose and move: edit these tables to change the animation |
 | `scripts/fighter.gd` | Planted-foot stepping, cloth motion, the fighter's picture in the arena |
 | `scripts/puppet.gd` | Skeleton and part drawing on a small pixel grid |
-| `scripts/pixel_part.gdshader` | Snaps every part to whole pixels and the fighter's palette |
+| `scripts/pixel_part.gdshader` | Keeps turning parts in crisp, original-colour pixels |
 | `scripts/main.gd` | Fight timing, footwork, camera, interface |
-| `tools/draw_parts.py` | Draws the characters and their ten facial expressions, packs `art/*_parts.png` |
+| `tools/cut_parts.py` | Cuts the roster sprites into parts, repairs erased pixels, adds faces, packs `art/*_parts.png` |
 | `tools/pack_single_page.py` | Packs the web export into one HTML file |
 
 Checks, run from this folder:

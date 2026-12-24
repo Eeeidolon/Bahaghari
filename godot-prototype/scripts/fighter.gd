@@ -54,17 +54,10 @@ func _build_picture() -> void:
 	view.size = GRID
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	add_child(view)
-	var colours := PackedVector3Array()
-	for hex in data.palettes[type]:
-		var c := Color(hex)
-		colours.append(Vector3(c.r, c.g, c.b))
 	var pixels := ShaderMaterial.new()
 	pixels.shader = load("res://scripts/pixel_part.gdshader")
-	pixels.set_shader_parameter("palette_size", colours.size())
-	colours.resize(48)
-	pixels.set_shader_parameter("palette", colours)
 	puppet.material = pixels
 	puppet.position = GROUND
 	view.add_child(puppet)
