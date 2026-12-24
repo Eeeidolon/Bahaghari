@@ -1,0 +1,51 @@
+extends SceneTree
+## Plays many whole fights at 60 fps and checks what the player would see.
+## godot --headless --path . --script tests/soak.gd -- first_seed last_seed
+
+func _init() -> void:
+	var a := OS.get_cmdline_user_args()
+	var main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set_process(false)
+	var bad := 0
+	var fights := 0
+	var strikes := 0
+	var hidden := 0
+	var slides := 0
+	var jump := 0.0
+	var seconds := 0.0
+	for seed_value in range(int(a[0]), int(a[1]) + 1):
+		main.new_fight(seed_value)
+		var steps := 0
+		var before := [null, null]
+		while not main.ended and steps < 12000:
+			var from: int = main.next_strike
+			main.step(1.0 / 60)
+			steps += 1
+			for k in range(from, main.next_strike):
+				strikes += 1
+				var s: Dictionary = main.strikes[k]
+				if main.shown_action[s.actor] != "%d%s" % [k, s.move] and not (main.ending and main.time >= main.ending.t):
+					hidden += 1
+			for i in 2:
+				var f: Fighter = main.fighters[i]
+				if not f.position.is_finite() or not (f.pose.hip as Vector2).is_finite():
+					bad += 1
+				if before[i]:
+					var moved: float = f.position.distance_to(before[i][0])
+					if moved > 24:
+						bad += 1
+						print("seed ", seed_value, " fighter ", i, " jumps ", int(moved), " px at ", int(main.time))
+					jump = maxf(jump, moved)
+					for k in 2:
+						if f.swing[k] == null and before[i][2][k] and f.feet[k].distance_to(before[i][1][k]) > 0.01:
+							slides += 1
+				before[i] = [f.position, f.feet.duplicate(), [f.swing[0] == null, f.swing[1] == null]]
+		seconds += main.time / 1000
+		fights += 1
+		if not main.ended or (main.ending.loser >= 0) != (minf(main.hp[0], main.hp[1]) <= 0):
+			bad += 1
+			print("seed ", seed_value, " did not finish cleanly")
+	print("fights %d, strikes %d, mean length %.0fs, problems %d, attacks not shown %d, planted-foot slides %d, largest body move per frame %.1f px" % [fights, strikes, seconds / fights, bad, hidden, slides, jump])
+	quit(1 if bad else 0)

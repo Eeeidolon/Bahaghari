@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-24 — Godot fight prototype (separate folder)
+
+- Add godot-prototype/, a Godot 4.8 project with one automatic Blade Fighter vs Spearfighter bout. The live browser game and its files are unchanged.
+- Redraw both fighters from scratch as jointed vector parts, animated on a skeleton with planted-foot stepping. A button switches the same fight between the new characters and the current sprites.
+- Port the 1v1 Blade/Spear rules from game-model.js. Exchanges are spaced slightly further apart so each windup is visible.
+- Validation: 1,200 seeded bouts (33,380 events) match game-model.js; 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; web export opened in Chromium at desktop and phone sizes. Sound loads without errors but was not listened to.
+
 ## 2026-12-22 — Repository rename links
 
 - Update README repository, clone, issue tracker, and GitHub Pages links for the renamed Eeeidolon/Dangal-ng-Nayon repository, including the local clone directory command.

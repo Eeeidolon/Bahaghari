@@ -1,0 +1,54 @@
+class_name Effects
+extends Node2D
+## Sparks, dust and damage numbers above the fighters.
+
+var bits: Array = []
+var numbers: Array = []
+
+
+func clear() -> void:
+	bits.clear()
+	numbers.clear()
+	queue_redraw()
+
+
+func burst(at: Vector2, count: int, color: Color, speed: float, direction := 0.0, spread := PI, gravity := 700.0) -> void:
+	for i in count:
+		var a := direction + randf_range(-spread, spread)
+		bits.append({"p": at, "v": Vector2.from_angle(a) * speed * randf_range(0.35, 1.0), "life": 1.0, "fade": randf_range(2.2, 4.5), "c": color, "g": gravity, "s": randf_range(2.0, 5.0)})
+
+
+func number(at: Vector2, text: String, color: Color, size := 34) -> void:
+	numbers.append({"p": at, "life": 1.0, "text": text, "c": color, "s": size})
+
+
+func advance(delta: float) -> void:
+	for b in bits:
+		b.v.y += b.g * delta
+		b.v *= exp(-2.5 * delta)
+		b.p += b.v * delta
+		b.life -= b.fade * delta
+	for n in numbers:
+		n.p.y -= 60 * delta * n.life
+		n.life -= 1.15 * delta
+	bits = bits.filter(func(b): return b.life > 0)
+	numbers = numbers.filter(func(n): return n.life > 0)
+	queue_redraw()
+
+
+func _draw() -> void:
+	for b in bits:
+		var c: Color = b.c
+		c.a *= minf(1, b.life * 1.6)
+		if b.g > 100:
+			draw_line(b.p, b.p - b.v * 0.025, c, b.s * b.life, true)
+		else:
+			draw_circle(b.p, b.s * (1.9 - b.life) * 1.8, c)
+	var font := ThemeDB.fallback_font
+	for n in numbers:
+		var width := font.get_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, n.s).x
+		var c: Color = n.c
+		c.a = minf(1, n.life * 2.5)
+		var at: Vector2 = n.p - Vector2(width / 2, 0)
+		draw_string_outline(font, at, n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, n.s, 9, Color(0.12, 0.05, 0.03, c.a))
+		draw_string(font, at, n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, n.s, c)
