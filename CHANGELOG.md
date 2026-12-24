@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-24 — Godot prototype: calmer mouths
+
+- Keep fighters' mouths closed by default. Remove the silent talking between exchanges and the shout on every attack.
+- Open them only for a cause: a shout on the heavy skill, brief clenched teeth on contact, pain, one cheer after winning, and slow breathing when beaten. Reduce how far the jaw drops.
+- Validation: over 20 full fights the mouth is shut about three quarters of the time, and it opens wide only for the heavy skill and the victory cheer; 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; victory cheer and web export checked in captures.
+
 ## 2026-12-24 — Godot prototype: the game's own fighters, repaired and jointed
 
 - Replace the prototype's redrawn characters with the existing Olive Rattan Blade A and Indigo Clay Spear B art, cut into joints at native pixel size so they keep the live game's look with smooth movement.

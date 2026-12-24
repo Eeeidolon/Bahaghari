@@ -64,8 +64,8 @@ def put(im, x, y, w, h, c):
     im[y + PAD:y + h + PAD, x + PAD:x + w + PAD] = (*(rgb(c) if isinstance(c, str) else c), 255)
 
 MOUTH, DEEP, TEETH, TONGUE = "#5a1a1c", "#2c0c10", "#f3e6d2", "#b8493f"
-EXPRESSIONS = {"calm": ("open", 0, ""), "blink": ("shut", 0, ""), "talk": ("open", 2, "talk"), "grit": ("open", 2, "grit"), "shout": ("open", 5, "shout"),
-               "hurt": ("wince", 3, "grit"), "ko": ("shut", 1, "slack"), "pant": ("shut", 3, "talk"), "happy": ("shut", 2, "grit"), "cheer": ("shut", 5, "shout")}
+EXPRESSIONS = {"calm": ("open", 0, ""), "blink": ("shut", 0, ""), "talk": ("open", 2, "talk"), "grit": ("open", 1, "grit"), "shout": ("open", 4, "shout"),
+               "hurt": ("wince", 2, "grit"), "ko": ("shut", 1, "slack"), "pant": ("shut", 3, "talk"), "happy": ("shut", 2, "grit"), "cheer": ("shut", 4, "shout")}
 
 def faces(head, split, jaw_from, mouth, eye):
     """Open the jaw by moving everything under the lip line down, then fill the gap."""

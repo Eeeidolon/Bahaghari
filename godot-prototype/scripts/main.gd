@@ -24,7 +24,6 @@ var blend_from := [{}, {}]
 var blend_age := [1.0, 1.0]
 var walked := [0.0, 0.0]
 var shake := 0.0
-var quiet := [0.0, 0.0]
 var seed_value := 1
 var ended := false
 
@@ -282,7 +281,7 @@ func _animate(i: int, delta: float) -> void:
 	var blend_time := 0.045 if action[0] in ["hurt", "fall", "yield"] else (0.3 if action[0] == "victory" else 0.11)
 	blend_age[i] = minf(1, blend_age[i] + delta / blend_time)
 	f.pose = Poses.blend(blend_from[i], target, smoothstep(0, 1, blend_age[i])) if blend_age[i] < 1 else target
-	f.face = _face(i, action, delta)
+	f.face = _face(i, action)
 	var before := f.position
 	_trail(i, action)
 	f.animate(delta, _place(i, time))
@@ -291,28 +290,23 @@ func _animate(i: int, delta: float) -> void:
 		f.show_original_pose(_original_pose(i, action), action[0] != "" and absf(action[1]) < 34)
 
 
-## Mouths and eyes follow the fight: shouting into a blow, gritted teeth on a
-## guard, talk between exchanges, blinks, heavy breathing when beaten.
-func _face(i: int, action: Array, delta: float) -> String:
+## Mouths stay shut unless something opens them: a shout into the heavy skill,
+## clenched teeth on contact, one cheer after winning, slow breaths when beaten.
+func _face(i: int, action: Array) -> String:
 	var ms: float = action[1]
 	var beat := fighters[i].clock + i * 1.37
+	var rest := "blink" if fmod(beat, 3.4) < 0.12 else "calm"
 	match action[0]:
-		"victory": return "cheer" if fmod(beat, 0.62) < 0.36 else "happy"
-		"hurt": return "hurt"
+		"victory":
+			var since: float = time - ending.t - (900 if ending.loser >= 0 else 100)
+			return "cheer" if since > 150 and since < 1000 else rest
+		"hurt": return "hurt" if ms < 240 else rest
 		"fall": return "hurt" if ms < 480 else "ko"
-		"yield": return "hurt" if ms < 620 else ("pant" if fmod(beat, 1.1) < 0.5 else "ko")
-		"block": return "grit"
-		"dodge", "duck": return "grit" if ms < 160 else "calm"
-		"":
-			if fmod(beat, 2.9) < 0.12:
-				return "blink"
-			var taunting := time < LEAD_IN - 900 if i == 0 else time > 900 and time < LEAD_IN - 500
-			quiet[i] += delta
-			if taunting or quiet[i] > 0.35 and quiet[i] < 1.3:
-				return "talk" if fmod(beat, 0.24) < 0.13 else "calm"
-			return "calm"
-	quiet[i] = 0.0
-	return "shout" if ms > -110 and ms < 170 else ("grit" if ms < 0 else "calm")
+		"yield": return "hurt" if ms < 500 else ("ko" if fmod(beat, 2.6) < 1.1 else "blink")
+		"block": return "grit" if ms > -40 and ms < 180 else rest
+		"skill": return "shout" if ms > -90 and ms < 200 else rest
+		"", "dodge", "duck": return rest
+	return "grit" if ms > -60 and ms < 110 else rest
 
 
 func _trail(i: int, action: Array) -> void:
