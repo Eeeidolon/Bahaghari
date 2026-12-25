@@ -37,6 +37,7 @@ const MIDDLE := HORIZONTAL_ALIGNMENT_CENTER
 var chosen := 0
 var met := [] ## the six
 var three := []
+var told := [] ## what came of an answer just given, shown first
 var gives := 99 ## food for the shared table
 var sure := false
 var again: Callable ## the page to draw anew after a look at the talents
@@ -81,6 +82,8 @@ func now() -> void:
 		var t: Array = TROUBLES[Season.s.trouble].duplicate()
 		if Season.s.trouble == "river":
 			t[1] = t[1] % Season.factions[Season.s.from]
+		if Season.can_help():
+			t[3] += {"river": _after_giving(Season.SHARE), "travelers": _after_giving(Season.GUESTS), "roof": ". You have %d gold" % Care.gold}.get(Season.s.trouble, "")
 		_question(t, {"river": "datu-%d" % Season.s.from, "roof": "healer", "travelers": "potter", "field": "garden-tender"}[Season.s.trouble], Season.can_help(), Season.settle)
 	elif Season.s.story:
 		var t: Array = STORIES[Season.s.story.kind].duplicate()
@@ -128,6 +131,28 @@ func guide() -> void:
 		now(), "button_on")
 
 
+## How long the food lasts once some is given away.
+func _after_giving(many: int) -> String:
+	var rest: int = Season.s.food - many
+	var nights := rest / maxi(1, Season.eats())
+	return ". Leaves %d food, enough for %s" % [rest, "no meal tonight" if nights == 0 else "tonight only" if nights == 1 else "%d nights" % nights]
+
+
+## Who of yours has the best chance against this one, in a few words.
+func _best(o: Dictionary) -> Array:
+	var ids := Season.fit()
+	if ids.is_empty():
+		return ["", Lodge.STRAW]
+	var order := range(3).map(func(k): return ids.filter(func(id): return Season.outlook(id, o) == k))
+	if order[2].size() == ids.size() and ids.any(func(id): return Tribe.points(id) > 0):
+		return ["Risky for now. Spend talent points before you send someone.", COLORS[2]]
+	for k in 3:
+		if order[k]:
+			var names_: Array = order[k].map(func(id): return village.lodge.names[id])
+			return [["Good chance: ", "Even fight for ", "Risky for everyone"][k] + (", ".join(names_.slice(0, 2)) + (" and %d more" % (names_.size() - 2) if names_.size() > 2 else "") if k < 2 else ""), COLORS[k]]
+	return ["", Lodge.STRAW]
+
+
 ## Something happened that wants one of two answers before the day goes on.
 func _question(t: Array, id: String, able: bool, does: Callable) -> void:
 	var l := _page(t[0])
@@ -145,7 +170,9 @@ func _question(t: Array, id: String, able: bool, does: Callable) -> void:
 	_purse(l)
 	for k in 2:
 		var b := l._press(body, Rect2(LEFT + 100, 368 + k * 112, WIDE - 200, 98), "", func():
+			var before := Season.morning()
 			does.call(k == 0)
+			told = Season.morning().filter(func(w): return w not in before)
 			village._tell_day()
 			now(), "button")
 		b.name = "answer%d" % k
@@ -268,11 +295,19 @@ func today() -> void:
 		_line(l, Rect2(LEFT, 98, 240, 28), "Today: " + Season.SKIES[Season.sky()], 18, SKY[Season.sky()], true)
 		_line(l, Rect2(LEFT + 240, 98, 250, 28), "Tomorrow: " + Season.SKIES[next], 18, SKY[next], true)
 	var y := 132.0
-	var told := Season.advice().slice(0, 4)
-	if told:
+	var news := Season.morning()
+	if told.any(func(w): return w in news): # what your answer brought
+		for words: String in told:
+			var high := _tall(words, 470)
+			_line(l, Rect2(LEFT, y, 470, high), words, 17, COLORS[0])
+			y += high
+		y += 6
+		news = news.filter(func(w): return w not in told)
+	var hints := Season.advice().slice(0, 4)
+	if hints:
 		_line(l, Rect2(LEFT, y, 470, 30), "Before you choose", 21, Lodge.GOLD, true)
 		y += 32
-		for one in told:
+		for one in hints:
 			var high := _tall(one[1], 440)
 			if y + high > 440:
 				break
@@ -280,7 +315,6 @@ func today() -> void:
 			_line(l, Rect2(LEFT + 24, y, 446, high), one[1], 17, URGENT if one[0] else Lodge.IVORY)
 			y += high
 		y += 6
-	var news := Season.morning()
 	if news and y < 440:
 		_line(l, Rect2(LEFT, y, 470, 30), "This morning", 21, Lodge.GOLD, true)
 		y += 32
@@ -351,15 +385,17 @@ func messengers() -> void:
 		_line(l, Rect2(LEFT + 138, y + 18, 260, 34), l.names[o.foe], 25, Lodge.GOLD, true)
 		_line(l, Rect2(LEFT + 138, y + 52, 260, 26), "%s, level %d" % [_class(o.foe), maxi(Tribe.of(o.foe).level, Season.level_of(o.grade))], 17)
 		if _ground(o.foe):
-			_line(l, Rect2(LEFT + 138, y + 102, 400, 24), _ground(o.foe).strip_edges(), 16, Lodge.IVORY)
+			_line(l, Rect2(LEFT + 138, y + 101, 262, 24), _ground(o.foe).strip_edges(), 16, Lodge.IVORY)
+		var best := _best(o)
+		_line(l, Rect2(LEFT + 410, y + 101, 546, 24), best[0], 16, best[1], true)
 		_line(l, Rect2(LEFT + 138, y + 78, 270, 26), Season.factions[o.from] + (", a friend" if Season.friend(o.from) else ", holds a grudge" if Season.grudge(o.from) else ""), 17, Lodge.STRAW)
 		_line(l, Rect2(LEFT + 410, y + 18, 230, 34), Season.GRADES[o.grade] + " fight", 23, COLORS[o.grade], true)
 		_line(l, Rect2(LEFT + 410, y + 52, 230, 26), "+%d honor for a win" % Season.prize(o), 17)
-		_line(l, Rect2(LEFT + 410, y + 80, 230, 26), "Last day" if o.left == 1 else "Waits %d days" % o.left, 17, Lodge.STRAW)
-		var yes := l._press(body, Rect2(LEFT + 650, y + 42, 170, 54), "Accept", who.bind("fight", k), "button_on")
+		_line(l, Rect2(LEFT + 410, y + 76, 230, 26), "Last day" if o.left == 1 else "Waits %d days" % o.left, 17, Lodge.STRAW)
+		var yes := l._press(body, Rect2(LEFT + 650, y + 36, 170, 54), "Accept", who.bind("fight", k), "button_on")
 		yes.name = "accept%d" % k
 		yes.disabled = Season.can_fight().is_empty()
-		l._press(body, Rect2(LEFT + 832, y + 42, 124, 54), "Say no", func():
+		l._press(body, Rect2(LEFT + 832, y + 36, 124, 54), "Say no", func():
 			Season.refuse(k)
 			village._tell_day()
 			messengers())

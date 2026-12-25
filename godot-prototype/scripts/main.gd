@@ -136,6 +136,9 @@ func _ready() -> void:
 	puddles.px = Fighter.ART
 	for p in [[430, 560, 62], [700, 730, 80], [1010, 600, 70], [1190, 720, 50], [850, 480, 46], [330, 700, 48], [980, 830, 58]]:
 		puddles.pools.append([Vector2(p[0], p[1]), float(p[2]), p[2] * 0.3])
+	for p in [[768, 660, 330, 74], [520, 790, 210, 46], [1080, 760, 190, 44], [420, 640, 150, 34], [1130, 600, 150, 30], [770, 520, 230, 28]]:
+		puddles.mud.append([Vector2(p[0], p[1]), float(p[2]), float(p[3])])
+	puddles.hits = Rect2(300, 450, 940, 440)
 	add_child(puddles)
 	add_child(spent)
 	actors.y_sort_enabled = true
@@ -710,7 +713,10 @@ func _animate(i: int, delta: float) -> void:
 		_aloft[i] = airborne
 		_kick(f.position, 7, 0.3, 110)
 	f.animate(delta, _place(i, time))
+	var was: float = walked[i]
 	walked[i] += f.position.distance_to(before)
+	if not airborne and int(walked[i] / 38) != int(was / 38): # left foot, right foot
+		puddles.step_on(f.position + Vector2(0, -7 if int(walked[i] / 38) % 2 else 3))
 
 
 ## The target pushes back: a caught weapon springs off, a missed one carries on.
@@ -1041,7 +1047,26 @@ func _campaign_fight() -> void:
 	hud.show()
 	crowd.set_enabled(sound.enabled)
 	new_fight(f.seed)
-	_fit(message, "The feast is watching." if f.feast else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)], 22)
+	puddles.prints.clear()
+	_fit(message, ("The feast is watching." if f.feast else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)]) + _underfoot(), 22)
+
+
+## What the mud means for these two.
+func _underfoot() -> String:
+	if not Season.mud():
+		return ""
+	var firm := []
+	var slips := []
+	for i in 2:
+		var foot := Season.footing(picked[i])
+		if foot:
+			(firm if foot > 0 else slips).append(_name(i))
+	var words := ""
+	if firm:
+		words += " %s %s firm in the mud." % [" and ".join(firm), "stands" if firm.size() == 1 else "stand"]
+	if slips:
+		words += " %s %s in the mud." % [" and ".join(slips), "slips" if slips.size() == 1 else "slip"]
+	return words if words else " The mud troubles neither of them."
 
 
 var outcome := "" ## what a campaign fight brought, shown again after a replay

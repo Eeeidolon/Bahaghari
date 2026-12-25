@@ -46,6 +46,16 @@ const NEIGHBOURS := { ## in the campaign ordinary people live here too
 	"potter": ["Potter", "Clay remembers every thumb. People too.", "I made six bowls for the feast. Try not to break these."],
 	"child-a": ["Child", "I can beat everyone! Except the ones who are awake.", "Is it true that you fought a crocodile, Datu?"],
 	"child-b": ["Child", "When I grow up I will carry two shields.", "I counted all the seedlings. There are a hundred and many."]}
+const WET := { ## the same people in Tag-ulan; the elder and the fisher know more, see _wet_words
+	"weaver": ["Nothing dries. I have started weaving with my eyes closed.", "A wet knot holds better. So do wet friends."],
+	"potter": ["Rain is good for clay and bad for potters.", "Every bowl I own is under a hole in the roof."],
+	"child-a": ["I jumped in every puddle. I am the champion.", "Thunder is only the sky losing a fight."],
+	"child-b": ["I made a boat out of a leaf. It has already won twice.", "If I stand still long enough, will I grow?"]}
+const WET_GARDENER := ["Some rain feeds the rows. This much drinks them.", "I dig the water out, the sky puts it back. We are both stubborn."]
+const FIRM := ["Mud? Good. Let them come to me.", "Heavy feet are a gift on a day like this."]
+const SLIPS := ["My feet do not trust this ground, Datu.", "On dry earth I would dance. Today I would swim."]
+const HUNGRY := ["I am not complaining, Datu. My belly is.", "I dreamed of rice. It was winning."]
+const FLAMES := [[Vector2(235, 157), Vector2(758, 206), Vector2(906, 206)], [Vector2(109, 157), Vector2(294, 157), Vector2(677, 172), Vector2(775, 172)], [Vector2(156, 171), Vector2(337, 171), Vector2(187, 398)]] ## the lanterns outside
 const INDOORS := 1.7
 const LAMPS := {"healer": [Vector2(214, 156), Vector2(785, 156)], "requests": [Vector2(342, 174), Vector2(657, 174)]}
 
@@ -250,14 +260,14 @@ func _today() -> void:
 
 func _tell_day() -> void:
 	menu_panel.position.y = 6.0 if Season.on else 14.0 # above the signs, some of which reach higher
-	menu_panel.size = Vector2(530, 48) if Season.on else Vector2(230, 54)
+	menu_panel.size = Vector2(645 if Season.rains() else 530, 48) if Season.on else Vector2(230, 54)
 	purse.position.y = 11.0 if Season.on else 14.0
 	purse.size.x = menu_panel.size.x - 20
 	if not Season.on:
 		purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
 		return
 	var s := Season.s
-	purse.text = "%s     Honor %d     Food %d     %d gold" % [Season.title() + " is over" if s.over else "The feast" if s.day > Season.DAYS else "%s, day %d of %d" % [Season.title(), s.day, Season.DAYS] if not Season.rains() else "Day %d of %d     %s" % [s.day, Season.DAYS, Season.SKIES[Season.sky()]], s.honor[s.faction], s.food, Care.gold]
+	purse.text = "%s     Honor %d     Food %d     %d gold" % [Season.title() + " is over" if s.over else "The feast" if s.day > Season.DAYS else "%s, day %d of %d" % [Season.title(), s.day, Season.DAYS] if not Season.rains() else "Day %d of %d     %s, %s tomorrow" % [s.day, Season.DAYS, Season.SKIES[Season.sky()], "the same" if Season.sky() == Season.sky(s.day + 1) else Season.SKIES[Season.sky(s.day + 1)].to_lower()], s.honor[s.faction], s.food, Care.gold]
 
 
 ## The night passes behind a dark screen, and the new day begins.
@@ -295,6 +305,8 @@ func _through_the_door(delta: float) -> void:
 		if going == "out":
 			_step_out()
 		elif going == "morning":
+			for one in ["elder", "fisher"]: # what they know comes first, every day
+				spoken.erase(one)
 			guests.clear()
 			enter(faction)
 			season.now()
@@ -939,12 +951,14 @@ func _pour() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 40 + faction
 	puddles.pools = []
+	puddles.water = Color(0.5, 0.5, 0.5, 0.7)
+	puddles.hits = Rect2(20, 60, WORLD.x - 40, WORLD.y - 80)
 	for n in 400:
 		var p := Vector2(dice.randf_range(40, WORLD.x - 40), dice.randf_range(130, 500))
 		var wide := dice.randf_range(15, 27)
 		var spread := [Vector2.ZERO, Vector2(wide + 6, 0), Vector2(-wide - 6, 0), Vector2(0, 12), Vector2(0, -12)]
 		if spread.all(func(d): return open_at(p + d)) and not _box(layout.garden).grow(8).has_point(p) and puddles.pools.all(func(q): return q[0].distance_to(p) > 105):
-			puddles.pools.append([p, wide, wide * 0.32])
+			puddles.pools.append([p, wide, wide * 0.42])
 		if puddles.pools.size() >= 9:
 			break
 
@@ -996,11 +1010,33 @@ func _talk(v: Villager) -> void:
 	v.path = []
 	v.velocity = Vector2.ZERO
 	datu.look(v.position)
-	var lines: Array = v.lines if v.lines else GARDENER if v.worker else LINES[Tribe.kind(v.id)]
+	var lines: Array = _wet_words(v) if Season.painted() >= 0 else []
+	if not lines:
+		lines = v.lines if v.lines else GARDENER if v.worker else LINES[Tribe.kind(v.id)]
 	var turn: int = spoken.get(v.id, 0)
 	spoken[v.id] = turn + 1
 	v.said = news if news and turn % 3 == 1 else lines[(turn - (1 if news and turn % 3 == 2 else 0)) % lines.size()]
 	v.said_for = 999.0
+
+
+## What people say in the rain. The elder and the fisher are worth asking.
+func _wet_words(v: Villager) -> Array:
+	var s := Season.s
+	if v.worker:
+		return WET_GARDENER
+	if v.title == "Elder":
+		var next: int = Season.sky(s.day + 1)
+		return [["Tomorrow it will only drizzle. A good day for nets and for fighting.", "My knees say heavy rain tomorrow. Send someone with steady feet: shield, heavy or staff.", "A storm is coming tomorrow, Datu. Nobody will fish or fight, so put food away today."][next] if not s.over else "The worst of the rain is behind us.",
+			"At the shared table nobody counts what you had. They count what you kept."]
+	if v.title == "Fisher":
+		return [["The fish are awake. Two or three today, if you come with me.", "Brown water. One or two today, and wet to the bones.", "The river is angry. Nobody fishes today."][Season.painted()], "The village eats %d every night. I count, even if nobody asks." % maxi(1, Season.eats())]
+	if v.title:
+		return WET.get(v.id, [])
+	if v.id in s.team and s.hungry:
+		return HUNGRY
+	if v.id in s.team and Season.mud() and Season.footing(v.id):
+		return FIRM if Season.footing(v.id) > 0 else SLIPS
+	return []
 
 
 func _stop_talking() -> void:
@@ -1050,7 +1086,7 @@ func _show_prompt() -> void:
 			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": ("The rows are under water today." if Season.crop() == 0 else "A day of work here brings %d food." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
 			null, does)
 	elif who.worker or who.title:
-		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else "Lives in the village.", who,
+		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else {"Elder": "Always knows tomorrow's weather.", "Fisher": "Knows what the river gives today."}.get(who.title, "Lives in the village.") if Season.painted() >= 0 else "Lives in the village.", who,
 			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else [["Messengers", season.errand.bind("fight")]] if who.id == "requests" and Season.on else [["Go fishing", season.errand.bind("fish")]] if who.id == "fisher" and Season.rains() and Season.free_day() and not Season.storm() else []))
 	else:
 		var third := ["Challenges", _to_arena] if Season.on else ["Send to fight", _to_arena.bind(who.id)]
@@ -1192,6 +1228,11 @@ func _draw_air() -> void:
 					for d in [Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0), Vector2(2, 1), Vector2(1, 2), Vector2(0, 3), Vector2(1, 3), Vector2(2, 3), Vector2(3, 3)]:
 						air.draw_rect(Rect2(at + d * dot, Vector2.ONE * dot), Color(1, 0.95, 0.82, sin(up * PI) * 0.95))
 		return
+	if Season.painted() >= Season.HEAVY: # the lanterns are lit
+		for lamp: Vector2 in FLAMES[faction]:
+			var glow := 1.0 + sin(clock * 7.0 + lamp.x) * 0.04 + sin(clock * 2.3 + lamp.x) * 0.05
+			for ring in 18:
+				air.draw_circle(lamp, (4 + ring * 3.8) * glow, Color(1.0, 0.68, 0.28, 0.026 if Season.painted() == Season.HEAVY else 0.042))
 	for k in 5 if Season.painted() < 0 else 0: # butterflies like it dry
 		var home := [Vector2(150, 300), Vector2(430, 130), Vector2(520, 380), Vector2(950, 380), Vector2(300, 500)][k] as Vector2
 		var t := clock * 0.42 + k * 2.1

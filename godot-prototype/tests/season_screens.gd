@@ -195,7 +195,7 @@ func _fight() -> void:
 		main._process(1.0 / 20)
 		t += 1
 		if t % 20 == 10 and t < 200:
-			await _picture("fighting %d" % t)
+			await _picture("fighting%s %d" % [" in mud" if Season.mud() else "", t])
 	await _picture("fight %s" % ("won" if main.buttons.help.visible else "lost"))
 	_check(main.buttons.help.visible or main.buttons.home.visible, "an answer is asked")
 	var words: String = main.message.text
@@ -240,6 +240,15 @@ func _village_sky() -> void:
 	b.hide()
 	_wait(1.0)
 	await _picture("village " + Season.SKIES[Season.sky()])
+	for who_ in v.folk: # nobody speaks of sunshine
+		v._talk(who_)
+		_check(who_.said != "", "%s has something to say" % who_.id)
+		if who_.title in ["Elder", "Fisher"]:
+			_check(who_.said in v._wet_words(who_) or who_.said == v.news, "%s speaks of the weather" % who_.title)
+			v.datu.position = who_.position + Vector2(26, 0)
+			_wait(0.1)
+			await _picture("%s %d" % [who_.title, Season.s.day])
+	v._stop_talking()
 	b.now()
 
 

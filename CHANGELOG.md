@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Tag-ulan polish
+
+- Heavy rain now looks like mud: soaked earth and footprints that slowly fade in the arena, drops that break on the ground, rounder puddles, and lit lanterns over a dark village.
+- People talk about the rain. The elder tells tomorrow's weather and what to do about it, the fisher tells what the river gives, and mandirigmas say how they feel about mud or hunger.
+- More of what matters is told in time: tomorrow's weather in the village's top strip, your best fighters against each messenger, who stands firm or slips when a mud fight begins, how many nights the food lasts after giving some away, and the result of an answer first on the morning page.
+- Unspent talent points are named as the reason a fight looks risky.
+- Rain sounds softer and less like static, and thunder can be heard on small speakers.
+- The rules, balance and saves of Tag-ulan are unchanged. The live game is unchanged.
+- Validation: season rules, both seasons by their buttons with all three villages and with six fighters, village life, healing, fight screens, 171 full fights and 8,100 bouts equal to the live rules, 0 problems; an older save continued in a browser.
+
 ## 2026-12-25 — Godot prototype: Tag-ulan, the campaign's rain season
 
 - Tagtanim now leads into Tag-ulan: eight days and a feast in the rain. Team, food, honor, friends, grudges and finished Tagtanim saves carry over.
