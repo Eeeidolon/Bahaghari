@@ -35,7 +35,7 @@ func _init() -> void:
 		main._show_page(2)
 		await _shot("rust")
 		main._choose("rust-sand-heavy-a")
-		_check(main.fighters[0].id == "rust-sand-heavy-a" and main.fighters[0].tall == 1.0, "as they were")
+		_check(main.fighters[0].id == "rust-sand-heavy-a" and main.fighters[0].tall > 1.1, "as they were")
 		main.lodge.open("rust-sand-heavy-a", "fighter")
 		await _shot("page")
 		print("picker checked, failures ", failed)

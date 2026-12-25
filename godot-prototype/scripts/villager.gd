@@ -60,6 +60,8 @@ func setup(who: String, is_worker := false) -> void:
 		plan = made[1]
 	else:
 		plan = figures[who]
+		if Wardrobe.HEAVIES.has(who):
+			plan["size"] = Wardrobe.HEAVIES[who][1]
 		sheet = load("res://art/village/%s.png" % who)
 	tall = plan.tall
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

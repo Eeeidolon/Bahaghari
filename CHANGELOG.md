@@ -1,5 +1,10 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: larger Heavy Fighters
+
+- The six Heavy Fighters stand clearly above everyone else, in the arena and in the village. Their sprites are not equally tall, so each has a size of its own (`Wardrobe.HEAVIES`). Everyone else is unchanged, and so are the rules.
+- Validation: 93 full fights, 8,100 bouts equal to the live rules, 1,620 screen moments without overlaps, all villages and season screens, and the packed page in Chromium.
+
 ## 2026-12-25 — Godot prototype: back to the known mandirigmas
 
 - Random mandirigmas are set aside. Quick Fight and the campaign use only the 54 known mandirigmas and the three Datus, with their looks, sizes and stances from before the big changes.

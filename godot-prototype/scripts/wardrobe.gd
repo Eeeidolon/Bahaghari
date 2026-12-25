@@ -8,6 +8,10 @@ extends RefCounted
 const VILLAGES := ["olive-rattan", "indigo-clay", "rust-sand"]
 const TIERS := ["Plain", "Fine", "Master", "Heirloom"]
 const TALL := {"heavy": 1.15, "shield": 1.03, "brawler": 1.02, "blade": 1.01, "javelin": 1.0, "spear": 1.0, "staff": 0.99, "archer": 0.99, "skirmisher": 0.98}
+## The known Heavy Fighters stand a head above the rest. Their sprites are not equally tall, so
+## each has a size of their own: in the arena, and in the village.
+const HEAVIES := {"olive-rattan-heavy-a": [1.13, 1.23], "olive-rattan-heavy-b": [1.15, 1.25], "indigo-clay-heavy-a": [1.19, 1.25], "indigo-clay-heavy-b": [1.24, 1.21],
+	"rust-sand-heavy-a": [1.2, 1.23], "rust-sand-heavy-b": [1.15, 1.17]}
 const WOMEN := ["olive-rattan-spear-b", "olive-rattan-shield-a", "olive-rattan-skirmisher-a", "olive-rattan-skirmisher-b", "olive-rattan-heavy-b", "olive-rattan-brawler-a", "olive-rattan-staff-b", "olive-rattan-archer-a", "olive-rattan-javelin-a",
 	"indigo-clay-blade-a", "indigo-clay-blade-b", "indigo-clay-shield-b", "indigo-clay-skirmisher-b", "indigo-clay-heavy-b", "indigo-clay-staff-a", "indigo-clay-archer-a",
 	"rust-sand-blade-b", "rust-sand-shield-a", "rust-sand-shield-b", "rust-sand-brawler-a", "rust-sand-brawler-b", "rust-sand-archer-b", "rust-sand-javelin-a"]
@@ -25,6 +29,8 @@ static func dress(who: String) -> Dictionary:
 	if People.is_new(who):
 		return mix(People.look(who))
 	var body: Dictionary = Fighter.data.bodies[who].duplicate(true)
+	if HEAVIES.has(who):
+		body["tall"] = HEAVIES[who][0]
 	return {"parts": Fighter.data.parts[who], "body": body, "sheet": picture(who)}
 
 
