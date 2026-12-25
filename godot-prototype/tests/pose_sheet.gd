@@ -1,17 +1,20 @@
 extends Node2D
 ## Development aid: draws key poses of both fighters to one picture.
-## xvfb-run godot --path . res://tests/pose_sheet.tscn -- out.png
+## xvfb-run godot --path . res://tests/pose_sheet.tscn -- out.png blade|spear
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("c98a58"))
 	var view := SubViewport.new()
-	view.size = Vector2i(1300, 1480)
+	view.size = Vector2i(2040, 1900)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(view)
-	var list := {
-		"blade": [["guard", 0], ["bladeCut", -130], ["bladeCut", 0], ["bladeCut", 95], ["bladeSweep", -130], ["bladeSweep", 110], ["bladeLunge", 0], ["skill", -90], ["block", 60], ["dodge", 0], ["duck", 0], ["hurt", 55], ["yield", 1000], ["fall", 1000], ["victory", 0]],
-		"spear": [["guard", 0], ["spearThrust", -150], ["spearThrust", 0], ["spearSweep", -150], ["spearSweep", 0], ["spearJab", 0], ["spearCloseJab", 0], ["skill", 0], ["block", 60], ["dodge", 0], ["duck", 0], ["hurt", 55], ["yield", 1000], ["fall", 1000], ["victory", 0]],
-	}
+	var list := {"blade": [], "spear": []}
+	for type in list:
+		for move in Poses.MOVES[type].keys() + Poses.DODGES + Poses.HURT:
+			for k in Poses.keys(type, move).slice(1, 4):
+				list[type].append([move, k[0]])
+	var only: String = OS.get_cmdline_user_args()[1]
+	list = {only: list[only]}
 	var row := 0
 	for type in list:
 		for i in list[type].size():
@@ -19,10 +22,15 @@ func _ready() -> void:
 			var f := Fighter.new()
 			view.add_child(f)
 			f.setup(type, 1.0)
-			f.scale = Vector2.ONE * 0.78
-			f.face = {"guard": "calm", "block": "grit", "hurt": "hurt", "victory": "cheer", "fall": "ko", "yield": "pant", "dodge": "talk", "duck": "blink"}.get(move[0], "shout")
-			f.pose = Poses.guard(type) if move[0] == "guard" else Poses.victory(type) if move[0] == "victory" else Poses.sample(type, move[0], move[1])
-			f.position = Vector2(110 + (i % 5) * 252, 235 + (row + i / 5) * 238)
+			f.scale = Vector2.ONE * 0.8
+			f.face = "calm"
+			f.pose = Poses.sample(type, move[0], move[1])
+			var tag := Label.new()
+			tag.text = "%s %d" % move
+			view.add_child(tag)
+			tag.position = Vector2(20 + (i % 12) * 168, 168 + (row + i / 12) * 186)
+			tag.add_theme_font_size_override("font_size", 13)
+			f.position = Vector2(75 + (i % 12) * 168, 155 + (row + i / 12) * 186)
 			f.plant()
 			f.refresh()
 		row += 3

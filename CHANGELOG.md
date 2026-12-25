@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: more attacks, dodges and reactions
+
+- Show each attack in two or three different ways: 10 regular attacks for the Blade Fighter and 11 for the Spearfighter (4 each before), plus each one's skill. New ones include a leaping cut, turning cut, low cut, feint, spear twirl, overhead slam and butt strike. A fighter never repeats the same version twice in a row when there is another.
+- Match the defence to the attack: hop over low sweeps, duck high cuts, slip or spring back from thrusts, and an occasional Blade Fighter backflip. Add a low block and a parry.
+- The Blade Fighter now holds the blade with both hands in guard, cuts, blocks and most dodges, on a longer grip. He lets go with one hand for long thrusts, the backflip, heavy staggers, falls and the victory pose.
+- Vary hit reactions by where and how hard the blow lands. Add landing dust and a weapon pump on victory.
+- Rules, damage and results are unchanged; versions are chosen for looks only, and Replay shows the same ones.
+- Validation: 1,200 seeded bouts (33,380 events) match game-model.js; 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; new moves reviewed in fight captures; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: fighters sized to the arena
 
 - Draw the fighters at 62% of their previous size so they suit the fence, crowd and ring. Scale reach, spacing, footwork, sparks and labels with them; one constant (ART in fighter.gd) controls it.

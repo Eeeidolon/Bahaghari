@@ -122,6 +122,10 @@ func animate(delta: float, next_position: Vector2) -> void:
 			if worst_error > 16:
 				time = minf(time, 0.13)
 			swing[worst] = {"t": 0.0, "from": feet[worst], "time": time, "lift": clampf(worst_error * 0.35, 1.5, 6.5)}
+	if pose.air > 0.5: # off the ground: feet travel with the body and land under it
+		for i in 2:
+			feet[i] = _home(i)
+			swing[i] = {"t": 0.99, "from": feet[i], "time": 0.01, "lift": 0.0}
 	# Scarf and skirt trail behind the body on a soft spring.
 	var pull := clampf(-velocity.x / SIZE * facing * 0.05, -26, 26)
 	cloth_speed += ((pull - cloth) * 90.0 - cloth_speed * 11.0) * minf(delta, 0.03)
@@ -143,10 +147,9 @@ func show_original_pose(index: int, snap: bool) -> void:
 func arm_points(p: Dictionary) -> Dictionary:
 	var turn := deg_to_rad(p.lean)
 	var shoulder: Vector2 = p.hip + body.far.rotated(turn)
-	var reach: float = body.upper + body.fore - 0.4
-	var hand: Vector2 = shoulder + (p.hand as Vector2).limit_length(reach)
+	var hand: Vector2 = Puppet.weapon_hand(p, body, turn)
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
-	return {"shoulder": shoulder, "hand": hand, "dir": dir, "tip": hand + dir * (body.tip - p.slide), "near": p.hip + body.near.rotated(turn)}
+	return {"shoulder": shoulder, "hand": hand, "dir": dir, "tip": hand + dir * lerpf(body.tip - p.slide, -p.slide, p.butt), "near": Puppet.near_shoulder(p, body, turn)}
 
 
 ## Hands the current pose to the puppet and repaints.
@@ -164,10 +167,17 @@ func refresh() -> void:
 		var lift := 0.0
 		if swing[i] != null:
 			lift = sin(PI * clampf(swing[i].t, 0, 1)) * swing[i].lift
-		puppet.ankles[i] = at + Vector2(0, -Puppet.ANKLE - lift)
+		puppet.ankles[i] = at + Vector2(0, -Puppet.ANKLE - lift - pose.air)
 		puppet.lifts[i] = lift
 	puppet.trail_alpha = trail_alpha
 	puppet.trail = trail.map(func(t): return [(t[0] - position) / Vector2(ART * facing, ART), (t[1] - position) / Vector2(ART * facing, ART)])
+	# A spin shows the back of the turn mirrored; a flip turns the picture about the waist.
+	var side := cos(TAU * float(pose.spin))
+	var wide := (1.0 if side >= 0 else -1.0) * maxf(absf(side), 0.75)
+	picture.scale.x = ART * facing * wide
+	picture.position.x = -GROUND.x * picture.scale.x
+	puppet.rotation = -TAU * fmod(pose.flip, 1.0)
+	puppet.position = GROUND + pose.hip - (pose.hip as Vector2).rotated(puppet.rotation)
 	puppet.queue_redraw()
 	queue_redraw()
 
@@ -175,7 +185,7 @@ func refresh() -> void:
 func _draw() -> void:
 	var lying: float = pose.flat
 	draw_set_transform(Vector2(lerpf(0, -8, lying) * ART * facing, lying * 6), 0, Vector2(1, 0.3))
-	draw_circle(Vector2.ZERO, lerpf(22 + pose.pin * 4, 50, lying) * ART, Color(0.16, 0.05, 0.08, 0.32))
+	draw_circle(Vector2.ZERO, lerpf(22 + pose.pin * 4, 50, lying) * ART * (1.0 - minf(pose.air, 30) * 0.014), Color(0.16, 0.05, 0.08, 0.32))
 	if show_original:
 		_draw_original()
 

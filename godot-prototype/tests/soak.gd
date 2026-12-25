@@ -15,6 +15,7 @@ func _init() -> void:
 	var slides := 0
 	var jump := 0.0
 	var seconds := 0.0
+	var seen := {}
 	for seed_value in range(int(a[0]), int(a[1]) + 1):
 		main.new_fight(seed_value)
 		var steps := 0
@@ -26,6 +27,8 @@ func _init() -> void:
 			for k in range(from, main.next_strike):
 				strikes += 1
 				var s: Dictionary = main.strikes[k]
+				for shown in [s.move, s.reaction]:
+					seen[shown] = seen.get(shown, 0) + 1
 				if main.shown_action[s.actor] != "%d%s" % [k, s.move] and not (main.ending and main.time >= main.ending.t):
 					hidden += 1
 			for i in 2:
@@ -34,7 +37,7 @@ func _init() -> void:
 					bad += 1
 				if before[i]:
 					var moved: float = f.position.distance_to(before[i][0])
-					if moved > 24:
+					if moved > 13:
 						bad += 1
 						print("seed ", seed_value, " fighter ", i, " jumps ", int(moved), " px at ", int(main.time))
 					jump = maxf(jump, moved)
@@ -48,4 +51,5 @@ func _init() -> void:
 			bad += 1
 			print("seed ", seed_value, " did not finish cleanly")
 	print("fights %d, strikes %d, mean length %.0fs, problems %d, attacks not shown %d, planted-foot slides %d, largest body move per frame %.1f px" % [fights, strikes, seconds / fights, bad, hidden, slides, jump])
+	print("moves shown ", seen)
 	quit(1 if bad else 0)

@@ -35,6 +35,24 @@ static func knee(from: Vector2, to: Vector2, l1: float, l2: float, bend: float) 
 	return from + (to - from).normalized().rotated(a * bend) * l1
 
 
+const GRIP := 10.5 ## distance between the fists on a two-handed grip
+
+## Near shoulder: the chest turns a little when both hands hold the blade.
+static func near_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
+	return p.hip + (frame.near + Vector2(6, 0) * p.two).rotated(turn)
+
+
+## Weapon hand. With both hands on the grip it stays where the second can follow.
+static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
+	var hand: Vector2 = p.hip + frame.far.rotated(turn) + (p.hand as Vector2).limit_length(frame.upper + frame.fore - 0.4)
+	if p.two > 0:
+		var near := near_shoulder(p, frame, turn)
+		var back := Vector2.from_angle(deg_to_rad(p.aim)) * GRIP
+		var held := near + (hand - back - near).limit_length((frame.upper + frame.fore) * 1.12) + back
+		hand = hand.lerp(held, p.two)
+	return hand
+
+
 ## Whole-pixel positions and small fixed turns keep big shapes from shimmering.
 static func snap_turn(direction: Vector2) -> Vector2:
 	return Vector2.from_angle(snappedf(direction.angle(), deg_to_rad(3.0)))
@@ -85,20 +103,23 @@ func _draw() -> void:
 		var gap: Vector2 = foot[i] - joint
 		var ankle: Vector2 = (joint + gap.limit_length(leg)).round()
 		var bend := knee(joint, ankle, THIGH, SHIN, -1.0).round()
+		if p.flat < 0.5:
+			bend.y = minf(bend.y, -5.0) # a bent knee rests on the ground
 		knees.append(bend)
 		var tilt: float = lerpf(-0.07 * lifts[i] * walk, deg_to_rad(p.toe), down)
 		_group([["thigh", joint, bend, true], ["shin", bend, ankle, true], ["foot", ankle, ankle + Vector2.from_angle(tilt) * 10, false]], far if i == 0 else lit)
 
 	var shoulder: Vector2 = (hip + body.far.rotated(turn)).round()
 	var reach: float = body.upper + body.fore - 0.4
-	var hand: Vector2 = (shoulder + (p.hand as Vector2).limit_length(reach)).round()
+	var hand: Vector2 = weapon_hand(p.merged({"hip": hip}, true), body, turn).round()
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
 	var weapon_at: Vector2 = hand - dir * p.slide
 	if p.drop > 0:
 		weapon_at = weapon_at.lerp(Vector2(p.rest, lerpf(3, 11, p.flat)), p.drop)
 	var weapon := ["weapon", weapon_at, weapon_at + dir * 10, false]
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
-	if type == "blade" and p.drop < 0.5:
+	var both: bool = type == "blade" and p.two > 0.5
+	if type == "blade" and p.drop < 0.5 and not both:
 		_group([weapon], lit)
 	_group([["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]], far)
 
@@ -107,6 +128,8 @@ func _draw() -> void:
 	_part("chest", "ink", hip, chest_top, Color.WHITE, false)
 	_part("chest", "fill", hip, chest_top, lit, false)
 	_skirt("fill", hip, turn, knees, lit)
+	if both and p.drop < 0.5: # held in front of the body
+		_group([weapon], lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
@@ -118,7 +141,7 @@ func _draw() -> void:
 		_group([weapon], lit)
 	if p.drop >= 0.5:
 		_group([weapon], lit)
-	var near: Vector2 = (hip + body.near.rotated(turn)).round()
+	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var near_hand: Vector2 = near + p.off
 	if type == "spear" and p.drop < 1:
 		# The rear hand slides along the shaft to wherever it can reach.
@@ -131,7 +154,10 @@ func _draw() -> void:
 				best = over
 				held = spot
 		near_hand = held.lerp(near_hand, p.drop)
-	near_hand = (near + (near_hand - near).limit_length(reach)).round()
+	near_hand = near + (near_hand - near).limit_length(reach)
+	if p.two > 0:
+		near_hand = near_hand.lerp(hand - dir * GRIP, p.two)
+	near_hand = near_hand.round()
 	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
 	_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
 	_slash()
