@@ -102,6 +102,7 @@ var spent := Shots.new()
 var flying := Shots.new()
 var effects := Effects.new()
 var sound := CombatSound.new()
+var crowd := CrowdSound.new()
 var bars: Array = []
 var titles: Array = []
 var picker: Control
@@ -127,6 +128,7 @@ func _ready() -> void:
 	add_child(flying)
 	add_child(effects)
 	add_child(sound)
+	add_child(crowd)
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = 1536
@@ -153,6 +155,7 @@ func new_fight(value: int) -> void:
 	ended = false
 	effects.clear()
 	arena.clear()
+	crowd.clear()
 	banner.hide()
 	for i in 2:
 		hp[i] = units[i].max_hp
@@ -507,6 +510,7 @@ func step(delta: float) -> void:
 	flying.queue_redraw()
 	effects.advance(delta)
 	arena.advance(real, (fighters[0].position.x + fighters[1].position.x) / 2)
+	crowd.advance(real)
 	_camera(real)
 	_hud(real)
 	if ending and not ended and time > ending.t + (1700 if ending.loser >= 0 else 300):
@@ -706,6 +710,7 @@ func _impact(s: Dictionary) -> void:
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 		effects.burst(fighters[s.actor].position + Vector2(0, -150) * Fighter.SIZE, 14, Color("ffcf5e"), 300, -PI / 2, 3.0)
 		arena.cheer(fighters[s.actor].position, 0.8, 1.2)
+		crowd.react("cheer")
 		return
 	if s.effect == "hit" and s.has("shove"):
 		freeze = 0.05
@@ -725,6 +730,7 @@ func _impact(s: Dictionary) -> void:
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("ffd98a") if not strong else Color("ff9d5c"), 46 if strong else 36)
 		sound.play("finish" if final else ("heavy" if strong else "hit"))
 		arena.cheer(s.contact, 1.0 if final else (0.75 if strong else 0.34), 9.0 if final else (1.1 if strong else 0.6))
+		crowd.react("roar" if final else ("cheer" if strong else "clap"))
 	elif s.effect == "block":
 		freeze = 0.04
 		shake = 2.5
@@ -734,6 +740,7 @@ func _impact(s: Dictionary) -> void:
 	else:
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge", Color("d8e8b0"), 28)
 		sound.play("dodge")
+		crowd.react("ooh")
 	if s.skill and s.skill != "staff": # Turning Guard was named when it caught the blow
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 	for i in 2:
@@ -945,6 +952,7 @@ func toggle_art() -> void:
 
 func toggle_sound() -> void:
 	sound.enabled = not sound.enabled
+	crowd.set_enabled(sound.enabled)
 	buttons.sound.text = "Sound: %s" % ("on" if sound.enabled else "off")
 
 

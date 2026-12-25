@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: crowd sounds
+
+- The villagers can be heard: a murmur through the fight that grows with the action, clapping at good hits, cheers at strong hits and skills, an "ooh" at dodges and a long roar for the winner.
+- Sounds follow the same moments as the crowd's movements, a beat after the blow, and do not pile up on one another. The Sound button turns them off with the rest.
+- All voices and claps are synthesised by tools/make_crowd_sound.py. No recordings are used. Add tests/hear.gd, which records a fight's sound to a file.
+- Rules, damage and results are unchanged.
+- Validation: sound measured, not listened to: no clipping in two recorded fights, loudness compared with the hits, and output and the Sound button checked in the web export in Chromium; 171 full fights at 60 fps with no problems.
+
 ## 2026-12-25 — Godot prototype: villagers' bodies
 
 - Villagers have proper waists, belts and folded clothes below the chest. Before, a flat block of colour ran down behind the fence, so they looked stretched when they jumped.
