@@ -7,7 +7,24 @@ extends RefCounted
 
 const VILLAGES := ["olive-rattan", "indigo-clay", "rust-sand"]
 const TIERS := ["Plain", "Fine", "Master", "Heirloom"]
-const TALL := {"heavy": 1.15, "shield": 1.03, "brawler": 1.02, "blade": 1.01, "javelin": 1.0, "spear": 1.0, "staff": 0.99, "archer": 0.99, "skirmisher": 0.98}
+## Height next to the others, measured on the body and not guessed from the class: Heavy
+## Fighters stand well above everyone, the rest differ a little.
+const TALL := {"heavy": 1.2, "shield": 1.015, "brawler": 1.01, "blade": 1.005, "javelin": 1.0, "spear": 1.0, "staff": 0.995, "archer": 0.995, "skirmisher": 0.985, "datu": 1.03}
+const HEIGHT := 98.0 ## from the ground to the top of the head for someone of height 1, in art pixels
+const HIP := 45.0
+## From the neck joint to the top of the head, without knots, fans and hats.
+const CROWN := {"olive-rattan-blade-a": 29, "olive-rattan-blade-b": 28, "olive-rattan-spear-a": 24, "olive-rattan-spear-b": 22, "olive-rattan-shield-a": 26,
+	"olive-rattan-shield-b": 25, "olive-rattan-skirmisher-a": 29, "olive-rattan-skirmisher-b": 29, "olive-rattan-heavy-a": 27, "olive-rattan-heavy-b": 29,
+	"olive-rattan-brawler-a": 32, "olive-rattan-brawler-b": 29, "olive-rattan-staff-a": 22, "olive-rattan-staff-b": 24, "olive-rattan-archer-a": 26,
+	"olive-rattan-archer-b": 28, "olive-rattan-javelin-a": 25, "olive-rattan-javelin-b": 28, "datu-0": 23, "indigo-clay-blade-a": 29,
+	"indigo-clay-blade-b": 27, "indigo-clay-spear-a": 24, "indigo-clay-spear-b": 23, "indigo-clay-shield-a": 24, "indigo-clay-shield-b": 27,
+	"indigo-clay-skirmisher-a": 28, "indigo-clay-skirmisher-b": 26, "indigo-clay-heavy-a": 27, "indigo-clay-heavy-b": 27, "indigo-clay-brawler-a": 26,
+	"indigo-clay-brawler-b": 27, "indigo-clay-staff-a": 29, "indigo-clay-staff-b": 24, "indigo-clay-archer-a": 26, "indigo-clay-archer-b": 27,
+	"indigo-clay-javelin-a": 26, "indigo-clay-javelin-b": 28, "datu-1": 30, "rust-sand-blade-a": 21, "rust-sand-blade-b": 28,
+	"rust-sand-spear-a": 23, "rust-sand-spear-b": 20, "rust-sand-shield-a": 24, "rust-sand-shield-b": 29, "rust-sand-skirmisher-a": 24,
+	"rust-sand-skirmisher-b": 20, "rust-sand-heavy-a": 25, "rust-sand-heavy-b": 24, "rust-sand-brawler-a": 25, "rust-sand-brawler-b": 25,
+	"rust-sand-staff-a": 19, "rust-sand-staff-b": 21, "rust-sand-archer-a": 25, "rust-sand-archer-b": 28, "rust-sand-javelin-a": 24,
+	"rust-sand-javelin-b": 25, "datu-2": 26}
 const WOMEN := ["olive-rattan-spear-b", "olive-rattan-shield-a", "olive-rattan-skirmisher-a", "olive-rattan-skirmisher-b", "olive-rattan-heavy-b", "olive-rattan-brawler-a", "olive-rattan-staff-b", "olive-rattan-archer-a", "olive-rattan-javelin-a",
 	"indigo-clay-blade-a", "indigo-clay-blade-b", "indigo-clay-shield-b", "indigo-clay-skirmisher-b", "indigo-clay-heavy-b", "indigo-clay-staff-a", "indigo-clay-archer-a",
 	"rust-sand-blade-b", "rust-sand-shield-a", "rust-sand-shield-b", "rust-sand-brawler-a", "rust-sand-brawler-b", "rust-sand-archer-b", "rust-sand-javelin-a"]
@@ -25,7 +42,8 @@ static func dress(who: String) -> Dictionary:
 	if People.is_new(who):
 		return mix(People.look(who))
 	var body: Dictionary = Fighter.data.bodies[who].duplicate(true)
-	body["tall"] = TALL.heavy if body.style == "heavy" else 1.0
+	# The 57 keep the differences they were drawn with, only much smaller.
+	body["tall"] = height(who) * HEIGHT / (HIP - body.neck[1] + CROWN[who])
 	return {"parts": Fighter.data.parts[who], "body": body, "sheet": picture(who)}
 
 
@@ -50,7 +68,7 @@ static func mix(look: Dictionary) -> Dictionary:
 		if key != "tail" and frames[look.arms].has(key):
 			body[key] = frames[look.arms][key]
 	body["fore"] = frames[look.fore].fore
-	body["tall"] = look.tall
+	body["tall"] = look.tall * HEIGHT / (HIP - body.neck[1] + CROWN[look.head] * look.grow)
 	var tail: Dictionary = frames[look.head].get("tail", {})
 	if tail.get("on", "") == "head": # a braid belongs to the head, a scarf to its own chest
 		body["tail"] = tail.duplicate()
@@ -97,9 +115,8 @@ static func walker(look: Dictionary) -> Array:
 	var name_ := str(look)
 	if strolls.has(name_):
 		return strolls[name_]
-	if chins.is_empty():
-		Villager.open()
-		chins = JSON.parse_string(FileAccess.get_file_as_string("res://art/village/heads.json"))
+	Villager.open()
+	_measure()
 	var other: String = look.arms.left(-1) + ("b" if look.arms.ends_with("a") else "a")
 	var from: String = other if look.arms in HAIRY else look.arms
 	if (from in WOMEN) != (look.body in WOMEN) and not other in HAIRY and (other in WOMEN) == (look.body in WOMEN):
@@ -123,10 +140,29 @@ static func walker(look: Dictionary) -> Array:
 	fronts[name_ + "at"] = {"chin": chin, "unit": theirs.unit, "top": theirs.top + chin.y - theirs.chin[0][1]}
 	out.generate_mipmaps()
 	var plan: Dictionary = Villager.figures[from].duplicate()
-	plan["size"] = plan.get("size", 1.0) * look.tall
+	plan["size"] = stature(from, look.tall)
 	var made := [ImageTexture.create_from_image(out), plan]
 	strolls[name_] = made
 	return made
+
+
+static func _measure() -> void:
+	if chins.is_empty():
+		chins = JSON.parse_string(FileAccess.get_file_as_string("res://art/village/heads.json"))
+
+
+## How much larger to draw a village figure, so that people are as tall there as in the arena.
+static func stature(who: String, height: float) -> float:
+	_measure()
+	if not chins.has(who): # the Datus
+		return 1.0
+	return height * 182.0 / (Villager.GROUND - chins[who].chin[0][1] + 45.0)
+
+
+## How tall one of the 57 is next to the others.
+static func height(who: String) -> float:
+	var natural: float = HIP - Fighter.data.bodies[who].neck[1] + CROWN[who]
+	return TALL[Fighter.data.bodies[who].style] * clampf(natural / 97.0, 0.98, 1.02)
 
 
 ## A mask as large as the picture it is for, as Image wants it.
@@ -168,5 +204,33 @@ static func bust(look: Dictionary) -> Texture2D:
 		for y in runs if wide_ones * 2 < runs.size() else {}:
 			for x in runs[y]:
 				cut.set_pixel(absi(side - x), y, Color(0, 0, 0, 0))
+	_tidy(cut)
 	busts[name_] = ImageTexture.create_from_image(cut)
 	return busts[name_]
+
+
+## Takes away what hangs in the air: only the largest piece of the picture stays.
+static func _tidy(im: Image) -> void:
+	var size := im.get_size()
+	var seen := {}
+	var pieces := []
+	for y in size.y:
+		for x in size.x:
+			var first := Vector2i(x, y)
+			if seen.has(first) or im.get_pixelv(first).a == 0:
+				continue
+			seen[first] = true
+			var piece := [first]
+			var k := 0
+			while k < piece.size():
+				for step in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+					var at: Vector2i = piece[k] + step
+					if Rect2i(Vector2i.ZERO, size).has_point(at) and not seen.has(at) and im.get_pixelv(at).a > 0:
+						seen[at] = true
+						piece.append(at)
+				k += 1
+			pieces.append(piece)
+	pieces.sort_custom(func(a, b): return a.size() > b.size())
+	for piece in pieces.slice(1):
+		for at in piece:
+			im.set_pixelv(at, Color(0, 0, 0, 0))

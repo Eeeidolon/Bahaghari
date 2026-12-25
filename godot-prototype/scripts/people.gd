@@ -186,9 +186,9 @@ static func of(id: String) -> Dictionary:
 		arms = arms.left(-1) + "b"
 	# Fighting gloves only for a Brawler.
 	var fore: String = arms if style == "brawler" else body if kind.call(body) != "brawler" else pick.call(bodies.filter(func(who): return kind.call(who) != "brawler"))
-	var step: float = r.randf_range(-0.02, 0.03) if style == "heavy" else [-0.04, 0.0, 0.04][r.randi() % 3] + r.randf_range(-0.008, 0.008)
+	var step: float = r.randf_range(-0.01, 0.03) if style == "heavy" else [-0.025, 0.0, 0.025][r.randi() % 3] + r.randf_range(-0.005, 0.005)
 	one["look"] = {"faction": faction, "style": style, "build": build, "head": head, "body": body, "legs": legs, "arms": arms, "fore": fore,
-		"grow": 1.1 if body in Wardrobe.BIG and not head in Wardrobe.BIG else 1.0, "tall": snappedf(Wardrobe.TALL[style] + step, 0.001)}
+		"grow": snappedf(clampf((28.0 if body in Wardrobe.BIG else 25.5) / Wardrobe.CROWN[head], 0.9, 1.25), 0.01), "tall": snappedf(Wardrobe.TALL[style] + step, 0.001)}
 	one["woman"] = woman
 	one["first"] = pick.call(HERS if woman else HIS)
 	one["name"] = one.first + (" " + pick.call(NICK) if r.randf() < 0.18 else "")

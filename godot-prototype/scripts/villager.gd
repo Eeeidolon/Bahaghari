@@ -59,7 +59,9 @@ func setup(who: String, is_worker := false) -> void:
 		sheet = made[0]
 		plan = made[1]
 	else:
-		plan = figures[who]
+		plan = figures[who].duplicate()
+		if Fighter.data.bodies.has(who):
+			plan["size"] = Wardrobe.stature(who, Wardrobe.height(who))
 		sheet = load("res://art/village/%s.png" % who)
 	tall = plan.tall
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
