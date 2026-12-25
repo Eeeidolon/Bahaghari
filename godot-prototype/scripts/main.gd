@@ -115,6 +115,7 @@ var faces: Array = []
 var cloths: Array = []
 var sheets: Array = [] ## who is fighting, kept so that a replay shows the same fight
 var earning := true
+var leaders := {} ## who last fought on the left for each faction
 var sheet_hurt := [false, false] ## who came into this fight hurt
 var cells := {} ## the picker's buttons, and what is written under each name
 var pages: Array = []
@@ -149,6 +150,8 @@ func _ready() -> void:
 	Care.on = start_in_village
 	Tribe.restore()
 	Care.restore()
+	if Care.lead: # as it was left
+		_send_left(Care.lead)
 	_build_hud()
 	randomize()
 	new_fight(int(randi() % 100000))
@@ -160,6 +163,9 @@ func new_fight(value: int, again := false) -> void:
 	seed_value = value
 	earning = not again
 	var stand_in := "" if again else _stand_ins()
+	if Care.on and Care.lead != picked[0]:
+		Care.lead = picked[0]
+		Care.save()
 	if not again:
 		sheet_hurt = [Care.is_hurt(picked[0]), Care.is_hurt(picked[1])]
 	for i in 2:
@@ -939,6 +945,7 @@ func _build_hud() -> void:
 	add_child(village)
 	village.to_hall.connect(func(id: String, page: String): lodge.open(id, page))
 	village.to_arena.connect(_leave_village)
+	village.to_faction.connect(_lead_faction)
 	lodge.wanted.connect(func(id: String, side: int):
 		picked[side] = id
 		lodge.hide()
@@ -967,6 +974,9 @@ func random_pair() -> void:
 	var all: Array = NAMES.keys().filter(func(id): return not Care.unfit(id))
 	all.shuffle()
 	picked = [all[0], all[1]]
+	if Care.on: # your own faction stays yours
+		var ours := func(id): return Lodge.faction_of(id) == Lodge.faction_of(Care.lead)
+		picked = [all.filter(ours)[0], all.filter(func(id): return not ours.call(id))[0]]
 	new_fight(int(randi() % 100000))
 
 
@@ -1062,6 +1072,21 @@ func _open_village() -> void:
 	hide()
 	hud.hide()
 	village.enter(Lodge.faction_of(picked[0]))
+
+
+## Puts someone on the left. A clan mate who stood on the right changes places with whoever leaves.
+func _send_left(id: String) -> void:
+	if Lodge.faction_of(id) == Lodge.faction_of(picked[1]) and Lodge.faction_of(picked[0]) != Lodge.faction_of(id):
+		picked[1] = picked[0]
+	picked[0] = id
+
+
+## Another faction to lead: its village, and whoever last fought for it on the left.
+func _lead_faction(which: int) -> void:
+	leaders[Lodge.faction_of(picked[0])] = picked[0]
+	_send_left(leaders.get(which, Fighter.data.order[which * 19]))
+	new_fight(int(randi() % 100000))
+	_open_village()
 
 
 ## Back to the arena, with someone from the village if one was chosen.

@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: choose your faction from the village
+
+- A Change button beside the village's name opens a board with the three factions, their Datus, beds and hurt. Choosing one goes straight to its village and puts its fighter on the left side.
+- The choice is saved. A random pair now keeps your faction on the left and brings a rival for the right.
+- Two people walking side by side through a narrow place no longer stay on top of each other.
+- The live game is unchanged.
+- Validation: village life in seven runs over all three factions with every change of faction, saving and damaged saves, hall and fight screen checks, and the choice made and reloaded in a browser.
+
 ## 2026-12-25 — Godot prototype: Indigo Clay and Rust Sand villages
 
 - Indigo Clay and Rust Sand each get their own small one-screen village, built from the live game's pictures of them, in place of Olive's houses and banners. Indigo has a stream and bridge, a rice field and a round stone yard; Rust has its sun gate, sun stones and a larger farm.

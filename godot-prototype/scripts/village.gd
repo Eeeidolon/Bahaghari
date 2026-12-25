@@ -6,6 +6,7 @@ extends CanvasLayer
 ## Gathering Place can be entered; their rooms are the live game's (tools/export_rooms.cjs).
 
 signal to_arena(id: String) ## a mandirigma to send, or "" for whoever is fighting
+signal to_faction(which: int) ## lead another faction from now on
 signal to_hall(id: String, page: String)
 
 const WORLD := Vector2(1000, 562.5)
@@ -66,6 +67,9 @@ var climb_to := "" ## the house at the top, or nothing on the way down
 var going := "" ## where to when the screen has gone dark: a house, "out" or nothing
 var guests := {} ## who the last fight sent to the story mat
 var infirmary := Infirmary.new()
+var choice := FactionBoard.new()
+var change_button: Button
+var chosen := 0
 var purse: Label
 var note := ""
 var goal := "" ## the place being walked to
@@ -139,6 +143,8 @@ func enter(which: int) -> void:
 	_people()
 	heading.text = "%s village" % main.FACTIONS[which]
 	infirmary.hide()
+	choice.hide()
+	change_button.show()
 	_tell_day()
 	show()
 	step(0.0)
@@ -214,11 +220,24 @@ func refresh(words: String) -> void:
 		going = "again"
 
 
+## The screen goes dark, and it is the other faction's village.
+func change_faction(which: int) -> void:
+	choice.hide()
+	if going or inside or which == faction:
+		return
+	_stop_talking()
+	chosen = which
+	going = "faction"
+
+
 func _through_the_door(delta: float) -> void:
 	veil.color.a = move_toward(veil.color.a, 1.0 if going else 0.0, delta * 5.0)
 	if going and veil.color.a >= 1.0:
 		if going == "out":
 			_step_out()
+		elif going == "faction":
+			to_faction.emit(chosen)
+			veil.color.a = 1.0
 		elif going == "again":
 			var room := inside
 			var at := datu.position
@@ -302,6 +321,7 @@ func _step_in(room: String) -> void:
 		v.look(v.post)
 	heading.text = layout_name(room)
 	out_button.show()
+	change_button.hide()
 
 
 ## The hurt: as many as there are beds lie down, and two more wait their turn.
@@ -338,6 +358,7 @@ func _step_out() -> void:
 	ground.show()
 	backdrop.hide()
 	out_button.hide()
+	change_button.show()
 	heading.text = "%s village" % main.FACTIONS[faction]
 	datu.velocity = Vector2.ZERO
 	datu.path = []
@@ -653,7 +674,7 @@ func _walk_datu(delta: float) -> void:
 			_climb(delta)
 		return
 	var keys := Vector2.ZERO
-	if delta > 0 and is_inside_tree() and visible and not going and not infirmary.visible:
+	if delta > 0 and is_inside_tree() and visible and not going and not infirmary.visible and not choice.visible:
 		for k in [[KEY_LEFT, KEY_A, Vector2.LEFT], [KEY_RIGHT, KEY_D, Vector2.RIGHT], [KEY_UP, KEY_W, Vector2.UP], [KEY_DOWN, KEY_S, Vector2.DOWN]]:
 			if Input.is_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
 				keys += k[2]
@@ -749,7 +770,10 @@ func _live(v: Villager, delta: float) -> void:
 			var gap := other.position - v.position
 			if other == v or gap.length() > 46 or other == v.friend and v.state == "chat":
 				continue
-			if want != Vector2.ZERO and want.dot(gap) > 0:
+			if gap.length() < 27 and want != Vector2.ZERO and other.velocity.dot(want) > 0 and other != v.friend:
+				if v.get_index() < other.get_index(): # shoulder to shoulder: one of them lets the other go first
+					want *= 0.2
+			elif want != Vector2.ZERO and want.dot(gap) > 0:
 				if other.velocity.dot(want) > 0 and other != v.friend:
 					want *= 0.3
 				elif gap.length() < 40 and other != v.friend:
@@ -978,7 +1002,7 @@ func go_to(place: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and not lodge.visible and not infirmary.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+	if visible and not lodge.visible and not infirmary.visible and not choice.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
 		act()
 
 
@@ -1105,8 +1129,11 @@ func _build_ui() -> void:
 	add_child(bubbles)
 	add_child(ui)
 	var sign := lodge._board(ui, Rect2(12, 10, 330, 66), "frame")
-	heading = lodge._text(sign, Rect2(18, 11, 294, 44), "", 24, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	heading = lodge._text(sign, Rect2(14, 11, 204, 44), "", 20, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	change_button = lodge._press(sign, Rect2(220, 12, 96, 42), "Change", func():
+		if not going and not climb and not inside:
+			choice.open())
 	var day := lodge._board(ui, Rect2(352, 14, 230, 54), "frame")
 	purse = lodge._text(day, Rect2(10, 14, 210, 30), "", 19, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	lodge._press(ui, Rect2(1010, 14, 150, 48), "Mandirigmas", func(): to_hall.emit(datu.id, "tree"))
@@ -1128,8 +1155,9 @@ func _build_ui() -> void:
 	for k in 3:
 		prompt_buttons.append(lodge._press(prompt, Rect2(0, 0, 142, 48), "", act.bind(k)))
 	prompt.hide()
-	infirmary.village = self
-	add_child(infirmary)
+	for board: VillageBoard in [infirmary, choice]:
+		board.village = self
+		add_child(board)
 	veil.color = Color(0.09, 0.05, 0.03, 0)
 	veil.size = Vector2(1280, 720)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE

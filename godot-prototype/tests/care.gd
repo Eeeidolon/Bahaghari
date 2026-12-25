@@ -45,16 +45,18 @@ func _init() -> void:
 	# Saved and brought back, and a damaged file does no harm.
 	var was := [Care.SAVE, FileAccess.get_file_as_string(Care.SAVE) if FileAccess.file_exists(Care.SAVE) else ""]
 	Tribe.saving = true
+	Care.lead = "rust-sand-staff-a"
 	Care.save()
-	var before := str([Care.day, Care.gold, Care.beds, Care.hurt.keys(), Care.days(b)])
+	Care.lead = ""
+	var before := str(["rust-sand-staff-a", Care.day, Care.gold, Care.beds, Care.hurt.keys(), Care.days(b)])
 	Care.restore()
-	_check(str([Care.day, Care.gold, Care.beds, Care.hurt.keys(), Care.days(b)]) == before, "comes back after saving")
-	for broken in ["nonsense", "[]", '{"day":"x","gold":-5,"beds":[9,"a"],"hurt":{"nobody":1,"datu-0":{"type":"minor","days":2}}}', '{"beds":[9,-1,null],"hurt":[1]}']:
+	_check(str([Care.lead, Care.day, Care.gold, Care.beds, Care.hurt.keys(), Care.days(b)]) == before, "comes back after saving")
+	for broken in ["nonsense", "[]", '{"day":"x","gold":-5,"beds":[9,"a"],"hurt":{"nobody":1,"datu-0":{"type":"minor","days":2}}}', '{"beds":[9,-1,null],"hurt":[1],"lead":"nobody"}']:
 		var out := FileAccess.open(Care.SAVE, FileAccess.WRITE)
 		out.store_string(broken)
 		out.close()
 		Care.restore()
-		_check(Care.hurt.is_empty() and Care.gold >= 0 and Care.beds.all(func(n): return n >= 1 and n <= 4), "damaged: " + broken)
+		_check(Care.hurt.is_empty() and Care.gold >= 0 and Care.beds.all(func(n): return n >= 1 and n <= 4) and Care.lead == "", "damaged: " + broken)
 	if was[1]:
 		FileAccess.open(Care.SAVE, FileAccess.WRITE).store_string(was[1])
 	else:

@@ -16,6 +16,7 @@ static var on := false ## the tests of the arena fight without lasting injuries
 static var day := 1
 static var gold := 40
 static var beds := [1, 1, 1] ## in each faction's Healing House
+static var lead := "" ## who fights on your side; their faction is yours
 static var hurt := {} ## id -> {"type", "days", "turn"}: a higher turn gets a bed first
 
 
@@ -122,7 +123,7 @@ static func after_fight(pair: Array, winner: int, how: String, luck: Callable) -
 static func save() -> void:
 	if not (Tribe.saving and on):
 		return
-	var words_ := JSON.stringify({"day": day, "gold": gold, "beds": beds, "hurt": hurt})
+	var words_ := JSON.stringify({"day": day, "gold": gold, "beds": beds, "hurt": hurt, "lead": lead})
 	var shelf = Tribe._shelf()
 	if shelf:
 		shelf.setItem(KEY, words_)
@@ -138,6 +139,7 @@ static func restore() -> void:
 	gold = 40
 	beds = [1, 1, 1]
 	hurt = {}
+	lead = ""
 	if not (Tribe.saving and on):
 		return
 	var shelf = Tribe._shelf()
@@ -147,6 +149,8 @@ static func restore() -> void:
 		return
 	day = maxi(1, int(_number(was.get("day"), 1)))
 	gold = maxi(0, int(_number(was.get("gold"), 40)))
+	if was.get("lead") is String and was.lead in Fighter.data.order:
+		lead = was.lead
 	if was.get("beds") is Array and was.beds.size() == 3:
 		for k in 3:
 			beds[k] = clampi(int(_number(was.beds[k], 1)), 1, MOST_BEDS)

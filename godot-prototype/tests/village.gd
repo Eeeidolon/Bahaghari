@@ -1,7 +1,7 @@
 extends SceneTree
 ## Lives in the village with one faction: walks the Datu to every place by its button, talks to people,
 ## and watches that nobody gets stuck, stands on another or walks through a wall.
-## godot --path . --script tests/village.gd -- 0|1|2 [folder for pictures]
+## godot --path . --script tests/village.gd -- 0|1|2 [folder for pictures] [another seed]
 
 func _init() -> void:
 	Tribe.saving = false
@@ -14,10 +14,10 @@ func _init() -> void:
 	main._open_village()
 	var v: Village = main.village
 	v.set_process(false)
-	seed(7)
+	seed(int(a[2]) if a.size() > 2 else 7)
 	var bad := {}
 	var shot := func(name_: String) -> void:
-		if a.size() > 1:
+		if a.size() > 1 and a[1] != "-":
 			await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/village%s_%s.png" % [a[1], a[0], name_])
@@ -220,6 +220,24 @@ func _init() -> void:
 	for one in v.folk:
 		if walked[one.id] == 0:
 			bad["%s never went anywhere" % one.id] = true
+	# Round the three factions and back, by the board.
+	v._stop_talking()
+	var home: int = v.faction
+	v.choice.open()
+	await shot.call("choice")
+	for k in 3:
+		var next: int = (home + k + 1) % 3
+		v.change_faction(next)
+		for i in 60:
+			v.step(1.0 / 60)
+		tidy.call()
+		if v.faction != next or v.choice.visible or v.going or v.veil.color.a > 0 or Lodge.faction_of(v.main.picked[0]) != next or Lodge.faction_of(v.main.picked[1]) == next \
+				or v.folk.any(func(one): return not one.worker and Lodge.faction_of(one.id) != next) or not v.open_at(v.datu.position):
+			bad["faction %d does not work" % next] = true
+	for i in 10: # a random pair keeps your side
+		v.main.random_pair()
+		if Lodge.faction_of(v.main.picked[0]) != home or Lodge.faction_of(v.main.picked[1]) == home:
+			bad["a random pair left the faction"] = true
 	# Last, through the gate to the arena on foot.
 	v._stop_talking()
 	v.datu.position = v._vec(v.layout.places.arena.at) + Vector2(0, 8)
