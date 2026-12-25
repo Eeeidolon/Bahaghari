@@ -1,5 +1,10 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: walk in through the doors
+
+- Walking up to the steps of the Healing House or the Gathering Place is enough: the Datu climbs them and goes in through the door, and comes back down them on leaving. Tapping anywhere on the house does the same. Walking under the Arena Gate leads to the arena.
+- Validation: `tests/village.gd` for all three factions, now with both doors by keyboard and by tap, the way back down and the gate, 0 problems; `tests/lodge.gd` checked; both ways into the Healing House and out again played in a browser without errors.
+
 ## 2026-12-25 — Godot prototype: open houses and redrawn villagers
 
 - The Healing House and the Gathering Place can be entered, each with the live game's rooms for all three factions. The healer and the storyteller are in; the last fight's loser rests with one and its winner boasts at the other.

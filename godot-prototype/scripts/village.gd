@@ -34,6 +34,10 @@ const TELLER := ["Sit down, Datu. Every fight makes a new story.", "The old ones
 const BEATEN := ["Only bruises. I will be back in the arena soon.", "I saw the blow coming. My feet did not listen."]
 const WINNER := ["Did you hear that crowd? They were shouting for me!", "It was closer than it looked. Do not tell the others."]
 const INDOORS := 1.7
+const STEPS := {"healer": [Vector2(187, 268), Vector2(190, 214), Vector2(203, 199)], "requests": [Vector2(830, 318), Vector2(832, 262)]} ## from the ground to the door
+const STEPS_WIDE := {"healer": 42.0, "requests": 66.0}
+const HOUSE := {"healer": Rect2(116, 70, 208, 200), "requests": Rect2(706, 116, 272, 198)} ## tap anywhere on the house to go in
+const GATE := Rect2(618, 90, 46, 48) ## under the arena gate
 const LAMPS := {"healer": [Vector2(214, 156), Vector2(785, 156)], "requests": [Vector2(342, 174), Vector2(657, 174)]}
 
 var main: Node2D
@@ -58,6 +62,8 @@ var outside := {} ## the village as it was left
 var backdrop := Sprite2D.new()
 var out_button: Button
 var veil := ColorRect.new()
+var climb: Array = [] ## the rest of the way up or down the steps
+var climb_to := "" ## the house at the top, or nothing on the way down
 var going := "" ## where to when the screen has gone dark: a house, "out" or nothing
 var guests := {} ## who the last fight sent to the healer and to the story mat
 var goal := "" ## the place being walked to
@@ -141,6 +147,8 @@ func _forget() -> void:
 	goal_person = null
 	goal = ""
 	near_place = ""
+	climb = []
+	climb_to = ""
 
 
 ## The screen goes dark for a moment on the way through a door.
@@ -148,6 +156,48 @@ func pass_door(to: String) -> void:
 	if going == "":
 		_stop_talking()
 		going = to
+
+
+## Up the steps and through the door.
+func go_in(room: String) -> void:
+	if climb or going or inside:
+		return
+	_stop_talking()
+	goal = ""
+	goal_person = null
+	datu.path = []
+	climb = STEPS[room].duplicate()
+	climb_to = room
+
+
+func _climb(delta: float) -> void:
+	var to: Vector2 = climb[0] - datu.position
+	var pace := minf(120.0, to.length() / maxf(delta, 0.001))
+	datu.velocity = to.normalized() * pace
+	datu.position += datu.velocity * delta
+	datu.z_index = 1 # on the steps, in front of the house
+	datu.animate(delta, datu.velocity * delta)
+	if climb.size() == 1 and climb_to and to.length() < 26:
+		pass_door(climb_to) # it darkens over the last steps
+	if datu.position.distance_to(climb[0]) < 1.0 and (climb.size() > 1 or climb_to == ""):
+		climb.remove_at(0)
+		if climb.is_empty():
+			datu.z_index = 0
+
+
+## Walking up to the steps, or under the gate, is all it takes.
+func _at_a_door(want: Vector2) -> void:
+	if inside or want.y > -1 or absf(want.x) > -want.y * 1.8:
+		return
+	for room in STEPS:
+		var foot: Vector2 = STEPS[room][0]
+		if absf(datu.position.x - foot.x) < STEPS_WIDE[room] and datu.position.y > foot.y - 24 and datu.position.y < foot.y + 9:
+			go_in(room)
+			return
+	if GATE.has_point(datu.position):
+		datu.position = _vec(layout.places.arena.at)
+		datu.velocity = Vector2.ZERO
+		to_arena.emit("")
 
 
 func _through_the_door(delta: float) -> void:
@@ -242,10 +292,14 @@ func _step_out() -> void:
 	backdrop.hide()
 	out_button.hide()
 	heading.text = "%s village" % main.FACTIONS[faction]
-	datu.position = _vec(layout.places[room].at) + Vector2(0, 6)
 	datu.velocity = Vector2.ZERO
 	datu.path = []
 	datu.view = 0
+	climb = STEPS[room].duplicate() # and down the steps again
+	climb.reverse()
+	datu.position = climb.pop_front()
+	datu.z_index = 1
+	climb.append(_vec(layout.places[room].at) + Vector2(0, 6))
 
 
 func _lay_out() -> void:
@@ -526,6 +580,10 @@ func step(delta: float) -> void:
 
 
 func _walk_datu(delta: float) -> void:
+	if climb:
+		if not (going and climb_to == ""):
+			_climb(delta)
+		return
 	var keys := Vector2.ZERO
 	if delta > 0 and is_inside_tree() and visible and not going:
 		for k in [[KEY_LEFT, KEY_A, Vector2.LEFT], [KEY_RIGHT, KEY_D, Vector2.RIGHT], [KEY_UP, KEY_W, Vector2.UP], [KEY_DOWN, KEY_S, Vector2.DOWN]]:
@@ -539,6 +597,9 @@ func _walk_datu(delta: float) -> void:
 		goal_person = null
 		goal_age = 9.0
 		want = keys.normalized() * speed
+		_at_a_door(want)
+		if climb or not visible:
+			return
 	else:
 		if goal_person and goal_person.position.distance_to(datu.position) < (114.0 if inside else 62.0):
 			datu.path = []
@@ -560,7 +621,8 @@ func _walk_datu(delta: float) -> void:
 	datu.animate(delta, moved)
 	if datu.velocity.length() < 5 and goal and near_place == goal and datu.path.is_empty():
 		if goal in ["healer", "requests"]: # whoever taps the sign wants to go in
-			pass_door(goal)
+			go_in(goal)
+			return
 		goal = ""
 
 
@@ -698,7 +760,7 @@ func _practise(t: Dictionary, delta: float) -> void:
 func _thin_out(delta: float) -> void:
 	var body := Rect2(datu.position + Vector2(-20, -62), Vector2(40, 60))
 	for c in crowns:
-		var behind: bool = datu.position.y < c[2] and c[1].intersects(body)
+		var behind: bool = datu.z_index == 0 and datu.position.y < c[2] and c[1].intersects(body)
 		c[0].modulate.a = move_toward(c[0].modulate.a, 0.5 if behind else 1.0, delta * 3.0)
 
 
@@ -780,7 +842,7 @@ func _show_prompt() -> void:
 		var p: Dictionary = layout.places[near_place]
 		_fill(p.name, {"healer": "%s is resting inside." % main.NAMES[guests.healer] if guests.has("healer") else "The smell of drying herbs comes through the door.", "requests": news if news else "Elders and neighbours trade stories here.",
 			"train": "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
-			null, {"healer": [["Go inside", pass_door.bind("healer")]], "requests": [["Go inside", pass_door.bind("requests")]], "arena": [["Fight in the arena", func(): to_arena.emit("")]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id, "tree")]]}.get(near_place, []))
+			null, {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", func(): to_arena.emit("")]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id, "tree")]]}.get(near_place, []))
 	elif who.worker:
 		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work.", who,
 			[["Say more" if talking else "Talk", func(): _talk(who)]])
@@ -821,6 +883,8 @@ func act(k := 0) -> void:
 
 
 func go_to(place: String) -> void:
+	if climb or going:
+		return
 	_stop_talking()
 	goal_person = null
 	goal = place
@@ -854,8 +918,15 @@ func _tap(at: Vector2, first: bool) -> void:
 				goal_person = v
 				p = v.position
 				break
-	if goal_person and not first:
+	if goal_person and not first or climb or going:
 		return
+	if not inside and not goal_person:
+		for room in HOUSE:
+			if HOUSE[room].has_point(p):
+				if goal != room:
+					go_to(room)
+				return
+		goal = ""
 	datu.path = route(datu.position, p)
 	goal_mark = datu.path[-1] if datu.path else p
 	goal_age = 0.0

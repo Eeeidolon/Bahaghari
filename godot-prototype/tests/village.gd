@@ -39,16 +39,50 @@ func _init() -> void:
 			t += 1
 			if not v.open_at(v.datu.position):
 				bad["the Datu is inside something"] = true
-		for i in 45:
+		for i in 150:
 			v.step(1.0 / 60)
 		tidy.call()
+		if place in ["healer", "requests"] and v.inside != place:
+			bad["the sign of %s did not lead in" % place] = true
 		if v.inside == place:
 			v._step_out()
-			v.step(0.0)
+			for i in 120:
+				v.step(1.0 / 60)
 		if v.near_place != place:
 			bad["never reached %s, stopped at %s" % [place, v.datu.position]] = true
 		print(place, " in ", snappedf(t / 60.0, 0.1), " s")
 		await shot.call(place)
+	# Straight up to a door on the keys, and in; a tap on the house does the same.
+	for way in ["keys", "tap"]:
+		for room in ["healer", "requests"]:
+			var foot: Vector2 = Village.STEPS[room][0]
+			v.datu.position = foot + Vector2(12, 24)
+			v.datu.velocity = Vector2.ZERO
+			v.step(1.0 / 60)
+			var key := InputEventKey.new()
+			key.keycode = KEY_UP
+			key.pressed = way == "keys"
+			Input.parse_input_event(key)
+			Input.flush_buffered_events()
+			if way == "tap":
+				v._tap(v.world.position + Village.HOUSE[room].get_center() * Village.ZOOM, true)
+			var t := 0
+			while v.inside != room and t < 300:
+				v.step(1.0 / 60)
+				t += 1
+				if way == "keys" and t in [26, 42]:
+					await shot.call("%s_steps%d" % [room, t])
+			key = InputEventKey.new()
+			key.keycode = KEY_UP
+			Input.parse_input_event(key)
+			Input.flush_buffered_events()
+			if v.inside != room:
+				bad["%s did not lead into %s" % [way, room]] = true
+			v.pass_door("out")
+			for i in 160:
+				v.step(1.0 / 60)
+			if v.inside or v.climb or v.datu.z_index or not v.open_at(v.datu.position):
+				bad["did not come down the steps of %s" % room] = true
 	# Into both houses by their signs, a word with everyone there, and out by the steps.
 	v.guests = {"healer": Fighter.data.order[v.faction * 19 + 8], "requests": Fighter.data.order[v.faction * 19 + 15]}
 	for room in ["healer", "requests"]:
@@ -89,7 +123,7 @@ func _init() -> void:
 		while v.inside and t < 900:
 			v.step(1.0 / 60)
 			t += 1
-		for i in 30:
+		for i in 120:
 			v.step(1.0 / 60)
 		if v.inside or v.folk.size() != people or not v.open_at(v.datu.position):
 			bad["did not come out of %s well" % room] = true
@@ -149,5 +183,19 @@ func _init() -> void:
 	for one in v.folk:
 		if walked[one.id] == 0:
 			bad["%s never went anywhere" % one.id] = true
+	# Last, through the gate to the arena on foot.
+	v._stop_talking()
+	v.datu.position = Vector2(640, 166)
+	v.step(1.0 / 60)
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.pressed = true
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	for i in 90:
+		if v.visible:
+			v.step(1.0 / 60)
+	if v.visible:
+		bad["the gate did not lead to the arena"] = true
 	print("village ", a[0], ": people ", v.folk.size() + v.trainees.size() + 1, ", chatting moments ", chats, ", problems ", bad.size(), "\n", "\n".join(bad.keys().slice(0, 14)))
 	quit()
