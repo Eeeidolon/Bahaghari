@@ -3,8 +3,8 @@ extends Node2D
 ## One fighter in the arena: footwork, cloth and the pixel picture of its puppet.
 ## The node sits on the ground between the feet; +x is always "forward".
 
-const ART := 2.56 ## arena pixels per art pixel, as in the live game
-const ORIGINAL_ART := 2.56 ## the live game draws its sprites at this size
+const ART := 1.6 ## arena pixels per art pixel: change this to resize the fighters
+const SIZE := ART / 2.56 ## footwork, effects and labels were tuned at 2.56
 const GRID := Vector2i(256, 188) ## pixel picture size
 const GROUND := Vector2(98, 148) ## where the feet are in it
 
@@ -95,7 +95,7 @@ func animate(delta: float, next_position: Vector2) -> void:
 	velocity = velocity.lerp(v, 1.0 - exp(-delta * 18.0))
 	position = next_position
 	clock += delta
-	var speed := velocity.length()
+	var speed := velocity.length() / SIZE
 	settle = 0.0 if speed > 25 else settle + delta
 	for i in 2:
 		if swing[i] == null:
@@ -123,7 +123,7 @@ func animate(delta: float, next_position: Vector2) -> void:
 				time = minf(time, 0.13)
 			swing[worst] = {"t": 0.0, "from": feet[worst], "time": time, "lift": clampf(worst_error * 0.35, 1.5, 6.5)}
 	# Scarf and skirt trail behind the body on a soft spring.
-	var pull := clampf(-velocity.x * facing * 0.05, -26, 26)
+	var pull := clampf(-velocity.x / SIZE * facing * 0.05, -26, 26)
 	cloth_speed += ((pull - cloth) * 90.0 - cloth_speed * 11.0) * minf(delta, 0.03)
 	cloth += cloth_speed * minf(delta, 0.03)
 	flash = maxf(0, flash - delta * 6.0)

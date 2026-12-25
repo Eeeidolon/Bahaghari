@@ -136,8 +136,8 @@ func _schedule() -> void:
 
 	var wander := float(seed_value % 628) / 100.0
 	var centre := Vector2(768, 560)
-	tracks[0].append([0.0, centre + Vector2(-430, -16), true])
-	tracks[1].append([0.0, centre + Vector2(430, 16), true])
+	tracks[0].append([0.0, centre + Vector2(-330, -10), true])
+	tracks[1].append([0.0, centre + Vector2(330, 10), true])
 	for k in strikes.size():
 		var s: Dictionary = strikes[k]
 		var a: int = s.actor
@@ -154,19 +154,19 @@ func _schedule() -> void:
 		var at_b := Vector2(middle + side * gap / 2, y)
 		s.contact = Vector2(at_a.x + side * tip.x * Fighter.ART, y + tip.y * Fighter.ART)
 		var t: float = s.t
-		_stop(a, t - s.windup * 0.45, at_a - Vector2(side * 34, 0))
+		_stop(a, t - s.windup * 0.45, at_a - Vector2(side * 34 * Fighter.SIZE, 0))
 		_stop(a, t - 15, at_a, true)
 		_stop(b, t - s.windup * 0.45, at_b)
 		if s.effect == "dodge":
-			at_b.x += side * 34
+			at_b.x += side * 34 * Fighter.SIZE
 			_stop(b, t + 70, at_b, true)
 		elif s.effect == "hit":
 			_stop(b, t, at_b, true)
-			at_b.x += side * (float(s.pushback) * UNIT if s.has("pushback") else 16.0)
+			at_b.x += side * (float(s.pushback) * UNIT if s.has("pushback") else 16.0) * Fighter.SIZE
 			_stop(b, t + (280 if s.has("pushback") else 160), at_b)
 		else:
 			_stop(b, t, at_b, true)
-			at_b.x += side * 12
+			at_b.x += side * 12 * Fighter.SIZE
 			_stop(b, t + 110, at_b)
 		_stop(a, t + 240, at_a)
 		if k + 1 < strikes.size():
@@ -176,7 +176,7 @@ func _schedule() -> void:
 				_stop(a, t + pause * 0.62, at_a - Vector2(side * out, -10))
 				_stop(b, t + pause * 0.62, at_b + Vector2(side * out, 8))
 		elif ending and ending.loser >= 0: # draw the weapon clear of the beaten fighter
-			_stop(a, t + 470, at_a - Vector2(side * 110, 0))
+			_stop(a, t + 470, at_a - Vector2(side * 110 * Fighter.SIZE, 0))
 
 
 ## Contact stops are exact. The optional ones around them give way when an
@@ -185,9 +185,9 @@ func _stop(i: int, ms: float, where: Vector2, contact := false) -> void:
 	where.x = clampf(where.x, 190, 1346)
 	var track: Array = tracks[i]
 	if contact:
-		while track.size() > 1 and not track[-1][2] and ms - track[-1][0] < maxf(90, track[-1][1].distance_to(where) * 1.8):
+		while track.size() > 1 and not track[-1][2] and ms - track[-1][0] < maxf(90, track[-1][1].distance_to(where) * 1.8 / Fighter.SIZE):
 			track.pop_back()
-	elif ms - track[-1][0] < maxf(60, track[-1][1].distance_to(where) * 1.8):
+	elif ms - track[-1][0] < maxf(60, track[-1][1].distance_to(where) * 1.8 / Fighter.SIZE):
 		return
 	track.append([ms, where, contact])
 
@@ -341,22 +341,22 @@ func _impact(s: Dictionary) -> void:
 		freeze = 0.13 if final else (0.085 if strong else 0.055)
 		shake = 9.0 if strong else 4.0
 		effects.burst(s.contact, 16 if strong else 9, Color("ffe2ad"), 620, heading, 0.9)
-		effects.burst(s.contact, 5, Color("a8332a"), 330, heading, 0.7)
-		effects.number(fighters[b].position + Vector2(0, -292), str(s.blow), Color("ffd98a") if not strong else Color("ff9d5c"), 46 if strong else 36)
+		effects.burst(s.contact, 5, Color("a8332a"), 330 * Fighter.SIZE, heading, 0.7)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("ffd98a") if not strong else Color("ff9d5c"), 46 if strong else 36)
 		sound.play("finish" if final else ("heavy" if strong else "hit"))
 	elif s.effect == "block":
 		freeze = 0.04
 		shake = 2.5
 		effects.burst(s.contact, 13, Color("fff3c4"), 520, heading + PI, 1.3)
-		effects.number(fighters[b].position + Vector2(0, -292), "Block", Color("cfe3ea"), 28)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Block", Color("cfe3ea"), 28)
 		sound.play("block")
 	else:
-		effects.number(fighters[b].position + Vector2(0, -292), "Dodge", Color("d8e8b0"), 28)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge", Color("d8e8b0"), 28)
 		sound.play("dodge")
 	if s.skill:
-		effects.number(fighters[s.actor].position + Vector2(0, -330), BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
+		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 	for i in 2:
-		effects.burst(fighters[i].position + Vector2(-20 * fighters[i].facing, 0), 3, Color(0.93, 0.72, 0.52, 0.2), 60, -PI / 2, 1.4, -10)
+		effects.burst(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, Color(0.93, 0.72, 0.52, 0.2), 60 * Fighter.SIZE, -PI / 2, 1.4, -10)
 
 
 ## The live game's pose picker (roster/playback.js) for the same moment.
@@ -367,7 +367,7 @@ func _original_pose(i: int, action: Array) -> int:
 		"":
 			if fighters[i].velocity.length() > 30:
 				var forward := fighters[i].velocity.x * fighters[i].facing >= 0
-				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / 26) % 4]
+				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / (26 * Fighter.SIZE)) % 4]
 			return 0
 		"victory": return 0
 		"fall", "yield": return 17 if ms < 160 else (20 if ms < 450 else 21)
@@ -384,12 +384,12 @@ func _camera(delta: float) -> void:
 	var a := fighters[0].position
 	var b := fighters[1].position
 	var spread := absf(a.x - b.x)
-	var zoom := clampf(760.0 / maxf(spread + 330, 1), 0.88, 1.14)
+	var zoom := clampf(760.0 / maxf(spread + 480, 1), 0.86, 1.0)
 	if ended:
-		zoom = 0.94
+		zoom = 0.92
 	var w := 1.0 - exp(-delta * 2.6)
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, w)
-	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -158), w)
+	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -110), w)
 	shake = maxf(0, shake - delta * 40)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 

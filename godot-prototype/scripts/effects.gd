@@ -38,7 +38,7 @@ func advance(delta: float) -> void:
 
 func _draw() -> void:
 	# Square bits on the same pixel size as the fighters.
-	const PX := 2.56
+	const PX := Fighter.ART
 	for b in bits:
 		var c: Color = b.c
 		if b.g < 100:

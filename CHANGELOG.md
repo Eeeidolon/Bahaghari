@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: fighters sized to the arena
+
+- Draw the fighters at 62% of their previous size so they suit the fence, crowd and ring. Scale reach, spacing, footwork, sparks and labels with them; one constant (ART in fighter.gd) controls it.
+- Keep the camera wider so more of the arena stays in view.
+- Validation: 120 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; strikes, both endings and the web export checked in captures.
+
 ## 2026-12-24 — Godot prototype: calmer mouths
 
 - Keep fighters' mouths closed by default. Remove the silent talking between exchanges and the shout on every attack.
