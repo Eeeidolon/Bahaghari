@@ -15,6 +15,8 @@ var type := "blade" ## fighting style
 var facing := 1.0
 var held := "weapon" ## weapon, sidearm or nothing
 var carried := 9
+var pair := false
+var lifting := false
 var puppet := Puppet.new()
 var picture := Sprite2D.new()
 var face := "calm"
@@ -160,6 +162,8 @@ func arm_points(p: Dictionary) -> Dictionary:
 	var hand: Vector2 = Puppet.weapon_hand(p, body, turn)
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
 	var near := Puppet.near_shoulder(p, body, turn)
+	if p.over > 0.5: # held in the near hand
+		hand = near + (p.off as Vector2).limit_length(body.upper + body.fore - 0.4)
 	var tip := hand + dir * lerpf(body.tip - p.slide, -p.slide, p.butt)
 	if not p.butt and body.has("edge"): # an axe bites below its shaft
 		tip += dir.rotated(PI / 2) * body.edge
@@ -184,6 +188,8 @@ func refresh() -> void:
 	puppet.pose = pose
 	puppet.held = held
 	puppet.carried = carried
+	puppet.pair = pair
+	puppet.lifting = lifting
 	puppet.face = face
 	puppet.cloth = cloth
 	puppet.clock = clock

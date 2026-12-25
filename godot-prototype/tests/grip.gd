@@ -8,7 +8,7 @@ func _init() -> void:
 	var failed := 0
 	for id in data.bodies:
 		var body: Dictionary = data.bodies[id].duplicate()
-		if not body.style in Puppet.SHAFTS:
+		if not body.style in Puppet.SHAFTS + ["javelin"]:
 			continue
 		for k in ["near", "far", "neck"]:
 			body[k] = Vector2(body[k][0], body[k][1])
@@ -23,7 +23,7 @@ func _init() -> void:
 			for step in int((end - start) / 16) + 1:
 				var ms := start + step * 16
 				var p: Dictionary = Poses.guard(body.style) if move == "guard" else (Poses.victory(body.style) if move == "victory" else Poses.sample(body.style, move, ms))
-				if p.drop > 0:
+				if p.drop > 0 or (body.style == "javelin" and (p.two < 1 or p.over > 0)):
 					continue
 				var turn := deg_to_rad(p.lean)
 				var near := Puppet.near_shoulder(p, body, turn)

@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Javelin Fighters' hands and javelins
+
+- Javelin Fighters hold the javelin in both hands, in front of the body, at rest and while blocking, dodging and thrusting. Before, most of the shaft was hidden and the near hand was idle.
+- They throw with the near arm, so the hand and shaft can be seen all the way through and no longer pass behind the head. The other arm points ahead for balance.
+- The next javelin is drawn from the back by hand. A javelin picked up is lifted in the hand before it goes to the back or into both hands. With none left they no longer reach back for one.
+- The javelins in hand and on the back always match the number shown.
+- Rules, damage and results are unchanged. Sound was not listened to.
+- Validation: tests/grip.gd now covers Javelin Fighters and finds no gap; the count is checked throughout 171 full fights at 60 fps, with no planted-foot slides, hidden attacks or position jumps; all six reviewed in their moves and one full fight filmed; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: axe grips and bows
 
 - Heavy Fighters hold the axe with both hands. Wide shoulders kept the rear hand short of the handle; the shoulder now rolls forward and the weapon comes in until both hands close on it. The same applies to spears and staffs.

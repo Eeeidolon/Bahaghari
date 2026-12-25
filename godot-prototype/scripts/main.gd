@@ -524,6 +524,8 @@ func _arm(i: int) -> void:
 		return
 	var left: int = RANGED[f.type]
 	var thrown := INF
+	f.pair = false
+	f.lifting = false
 	for s in strikes:
 		if s.actor != i:
 			continue
@@ -533,12 +535,15 @@ func _arm(i: int) -> void:
 		elif s.effect == "pickup" and time >= s.t:
 			left = s.ammo
 			thrown = INF
+		if s.effect == "pickup" and s.ammo > 1 and f.type == "javelin" and time >= s.t - 430 and time < s.t + 230:
+			f.pair = true
+			f.lifting = time >= s.t
 	ammo[i] = left
 	f.carried = left
 	if f.type == "javelin":
 		f.held = "" if thrown < 0 else ("weapon" if left > 0 else "sidearm")
 		if f.held == "weapon":
-			f.carried = left - 1
+			f.carried = left - (2 if f.lifting else 1)
 
 
 ## The newest thing that has started happening to this fighter wins.

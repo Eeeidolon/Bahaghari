@@ -14,6 +14,8 @@ const SHAFTS := ["spear", "heavy", "staff"]
 
 var type := "blade" ## fighting style
 var held := "weapon" ## what the front hand holds: weapon, sidearm or nothing
+var pair := false ## one javelin stays in the front hand while the other picks up a second
+var lifting := false ## the second one is off the ground
 var carried := 9 ## arrows in the quiver or javelins on the back
 var parts: Dictionary
 var body: Dictionary
@@ -59,7 +61,7 @@ static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector
 		var back := Vector2.from_angle(deg_to_rad(p.aim)) * GRIP
 		var held := near + (hand - back - near).limit_length((frame.upper + frame.fore) * 1.12) + back
 		hand = hand.lerp(held, p.two)
-	if frame.style in SHAFTS: # bring the weapon in until the rear hand can close on it
+	if frame.style in SHAFTS or frame.style == "javelin": # bring the weapon in until the rear hand can close on it
 		var near := near_shoulder(p, frame, turn)
 		var far := far_shoulder(p, frame, turn)
 		var wanted := hand
@@ -67,7 +69,7 @@ static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector
 			var spot := grasp(p, near, hand, arms(frame))
 			hand -= (spot - near).normalized() * maxf(0, spot.distance_to(near) - arms(frame))
 			hand = far + (hand - far).limit_length(arms(frame))
-		hand = hand.lerp(wanted, p.drop)
+		hand = hand.lerp(wanted, p.drop if frame.style in SHAFTS else maxf(p.drop, 1 - p.two))
 	return hand
 
 
@@ -123,6 +125,10 @@ func _draw() -> void:
 	if pose.is_empty():
 		return
 	var p := pose
+	if type == "javelin" and held != "weapon": # nothing long to hold
+		p = pose.merged({"two": 0.0}, true)
+		if carried == 0 and p.over > 0: # none left, so do not reach back for one
+			p.off = (p.off as Vector2).lerp(Vector2(12, 14), clampf((24 - p.off.x) / 12, 0, 1))
 	var lit := Color.WHITE.lerp(Color(1.5, 1.25, 1.2), flash)
 	var far := FAR * lit
 	far.a = 1
@@ -161,11 +167,15 @@ func _draw() -> void:
 	if type == "archer" and p.drop > 0: # a dropped bow lies down along the ground
 		along = Vector2.from_angle(lerp_angle(dir.angle(), PI / 2, p.drop))
 	var weapon_at: Vector2 = hand - dir * (p.slide if held == "weapon" else 0.0)
+	var over: float = p.over if held == "weapon" and not pair else 0.0
+	if over > 0: # the near hand has it
+		var from := near_shoulder(p.merged({"hip": hip}, true), body, turn)
+		weapon_at = weapon_at.lerp((from + (p.off as Vector2).limit_length(body.upper + body.fore - 0.4)).round() - dir * p.slide, over)
 	if p.drop > 0:
 		var spot := Vector2(p.rest, lerpf(3, 17, p.flat)) if held == "weapon" else Vector2(14, lerpf(3, 17, p.flat))
 		weapon_at = weapon_at.lerp(spot if type != "archer" else Vector2(20, lerpf(2, 14, p.flat)), p.drop)
 	var weapon := [held, weapon_at, weapon_at + along * 10, false]
-	var in_front: bool = long or (type == "javelin" and p.two > 0.5)
+	var in_front: bool = long or (type == "javelin" and held == "weapon" and p.two + over > 0.5)
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
 	var both: bool = type == "blade" and p.two > 0.5
 	if type == "archer" and p.drop < 0.5: # the bow is on the far side of everything
@@ -227,14 +237,18 @@ func _draw() -> void:
 		squash = 1.0
 	if (long and p.drop < 1) or (in_front and p.drop < 0.5):
 		# The rear hand slides along the shaft to wherever it can reach.
-		if long:
-			reach = arms(body) + 1
-		near_hand = grasp(p, near, hand, reach).lerp(near_hand, p.drop if long else 1.0 - smoothstep(0.5, 1.0, p.two))
+		var away: float = p.drop if long else maxf(maxf(p.over, 1 - p.two), p.drop)
+		near_hand = near + (near_hand - near).limit_length(reach)
+		reach = arms(body) + 1
+		near_hand = grasp(p, near, hand, reach).lerp(near_hand, away)
 	near_hand = near + (near_hand - near).limit_length(reach)
 	if p.two > 0 and type == "blade":
 		near_hand = near_hand.lerp(hand - dir * GRIP, p.two)
 	near_hand = near_hand.round()
 	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
+	if pair and lifting:
+		var second_at: Vector2 = near_hand - dir * p.slide
+		_group([["weapon", second_at, second_at + dir * 10, false]], lit)
 	if type == "skirmisher":
 		var second := Vector2.from_angle(deg_to_rad(p.aim2))
 		var second_at: Vector2 = near_hand.lerp(Vector2(p.rest - 34, 4).lerp(Vector2(-78, 9), p.flat), p.drop)

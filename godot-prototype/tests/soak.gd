@@ -9,6 +9,7 @@ func _init() -> void:
 	await process_frame
 	main.set_process(false)
 	var bad := 0
+	var counted := 0
 	var fights := 0
 	var strikes := 0
 	var hidden := 0
@@ -47,6 +48,18 @@ func _init() -> void:
 				var f: Fighter = main.fighters[i]
 				if not f.position.is_finite() or not (f.pose.hip as Vector2).is_finite():
 					bad += 1
+				if f.type == "javelin":
+					var owned := 3 # counted here from the throws and pickups so far
+					for s in main.strikes:
+						if s.actor == i and s.has("projectile") and main.time >= s.cue:
+							owned -= 1
+						elif s.actor == i and s.effect == "pickup" and main.time >= s.t:
+							owned += 1
+					var visible: int = f.puppet.carried + int(f.puppet.held == "weapon") + int(f.puppet.lifting)
+					counted += 1
+					if visible != owned or main.ammo[i] != owned or f.puppet.carried > 2:
+						bad += 1
+						print("seed ", seed_value, " fighter ", i, " shows ", visible, " javelins, has ", owned, " at ", int(main.time))
 				if before[i]:
 					var moved: float = f.position.distance_to(before[i][0])
 					if moved > 13:
@@ -63,5 +76,6 @@ func _init() -> void:
 			bad += 1
 			print("seed ", seed_value, " did not finish cleanly")
 	print("fights %d, strikes %d, mean length %.0fs, problems %d, attacks not shown %d, planted-foot slides %d, largest body move per frame %.1f px" % [fights, strikes, seconds / fights, bad, hidden, slides, jump])
+	print("javelin counts checked ", counted)
 	print("moves shown ", seen)
 	quit(1 if bad else 0)
