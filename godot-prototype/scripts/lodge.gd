@@ -22,7 +22,6 @@ const ATTACKS := {
 const MOVES := {"shield": ["shieldBash", "shieldCut"], "skirmisher": ["knifeJab", "knifeCut", "knifeLunge"], "spear": ["spearThrust", "spearSweep", "spearJab"],
 	"blade": ["bladeCut", "bladeThrust", "bladeSweep", "bladeLunge"], "heavy": ["chop", "haft", "overhead"], "brawler": ["punch", "body", "elbow", "kick"],
 	"staff": ["staffJab", "staffSwing", "butt", "staffSweep"], "archer": ["aim", "quickShot", "shove"], "javelin": ["cast", "shortThrust", "sidearm"]}
-const LATER := ["overhead", "elbow", "kick", "staffSweep"] ## only as follow-ups
 const IVORY := Color("fbeed0")
 const STRAW := Color("e6c78f")
 const GOLD := Color("ffd873")
@@ -388,7 +387,13 @@ func _details(f: int) -> void:
 		var a: int = Tribe.attribute_at(who, chosen)
 		_text(body, Rect2(976, 246, 264, 34), "%s +1" % Tribe.ATTRIBUTES[a][0], 27, GOLD, BOLD)
 		_text(body, Rect2(976, 278, 264, 26), Tribe.ATTRIBUTES[a][1], 18, STRAW)
-		_text(body, Rect2(976, 312, 264, 130), Tribe.ATTRIBUTES[a][2] + ".", 20)
+		var leads := who.begins_with("datu")
+		var type: String = "blade" if leads else Tribe.kind(who)
+		var had: bool = Tribe.of(who).learned.has(chosen)
+		_text(body, Rect2(976, 312, 264, 56), ("Draws faster" if a == 2 and BoutSim.RANGED.has(type) else Tribe.ATTRIBUTES[a][2]) + ".", 20)
+		_text(body, Rect2(976, 370, 264, 28), "Now %s" % Tribe.worth(who, type, leads, a), 18, STRAW)
+		if not had:
+			_text(body, Rect2(976, 396, 264, 28), "Then %s" % Tribe.worth(who, type, leads, a, 1), 18, GOLD)
 	var learn := _press(body, Rect2(976, 448, 260, 54), "Learn for 1 point" if why == "" else why, _learn, "button_on")
 	learn.disabled = why != ""
 	if why.length() > 26:
@@ -490,7 +495,7 @@ func _fighter_page() -> void:
 		for k in maxi(10, now[a]): # beads: those earned in the tree are gold
 			_picture(body, art("pip" if k >= now[a] else ("pip_gold" if k >= born[a] else "pip%d" % f)), Vector2(816 + k * 20, y + 8), 1.9)
 		_text(body, Rect2(1016, y + 2, 34, 28), str(now[a]), 22, GOLD if now[a] > born[a] else IVORY, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-		_text(body, Rect2(1062, y + 6, 182, 24), Tribe.ATTRIBUTES[a][2], 15, STRAW)
+		_text(body, Rect2(1062, y + 4, 182, 26), Tribe.worth(who, type, leads, a), 18, IVORY)
 
 	_board(body, Rect2(640, 398, 300, 310))
 	_text(body, Rect2(672, 422, 240, 32), "Skills", 24, GOLD, BOLD)
@@ -510,7 +515,7 @@ func _fighter_page() -> void:
 	else:
 		for k in MOVES[type].size():
 			var id: String = MOVES[type][k]
-			_attack(k, ATTACKS[id][0], ATTACKS[id][1], force * BoutSim.WEAPONS[id].damage * ((0.43 if id == "overhead" else 0.32) if id in LATER else 0.43))
+			_attack(k, ATTACKS[id][0], ATTACKS[id][1], BoutSim.average(type, id, force))
 
 
 func _attack(row: int, words: String, kind: String, damage: float) -> void:

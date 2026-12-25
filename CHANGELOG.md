@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: weak archers up close, attributes in plain numbers
+
+- Archers and Javelin Fighters hit softly at close range and dodge and block less there, and nobody can draw or throw within reach of the opponent's sword or spear. A shove or thrust that lands opens a step back for the next shot. Their shots are stronger to make up for it: arrows now give about 80% of an Archer's damage and throws about 70% of a Javelin Fighter's (throws were under 20%).
+- Spears and blades knock some shots aside, and Archers sidestep some.
+- Bagsik also makes bows and javelins draw faster. Tatag gives 3.5% health a point instead of 2.5%.
+- The fighter's page shows what each attribute comes to (health, damage, chances), and the talent tree shows it before and after the next point.
+- These rules are the prototype's own; the live game is unchanged and BoutSim.live still plays by its rules.
+- Validation: tests/balance.gd (new) puts all nine classes between 45% and 60% wins (40% to 72% before); 8,100 live-rule bouts match with no difference; 171 full fights at 60 fps with no problems; tests/tribe.gd, lodge.gd and hud.gd pass; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: portraits from the front
 
 - Give each of the 57 mandirigmas a portrait of their own in the fighters' pixel art: seen from the front, with hair, beard, clothes, jewellery and weapon. They replace the enlarged side views from the fight sprites.

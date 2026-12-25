@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --script tests/parity.gd -- /path/to/reference.json
 
 func _init() -> void:
+	BoutSim.live = true
 	var data: Array = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	var bad := 0
 	var by := {} ## which pairings differ

@@ -28,6 +28,7 @@ Checks, run from this folder:
 node tests/reference.cjs > /tmp/ref.json
 godot --headless --path . --script tests/parity.gd -- /tmp/ref.json   # rules match the live game
 godot --headless --path . --script tests/tribe.gd -- 0   # talent rules, and what each skill is worth (parts 0 to 3)
+godot --headless --path . --script tests/balance.gd -- 0 # who beats whom, shots against close combat; 1 and 2: what attributes are worth
 godot --path . --script tests/lodge.gd -- /tmp   # presses the mandirigma screens and takes pictures
 godot --headless --path . --script tests/soak.gd -- 1 171             # whole fights at 60 fps, every fighter
 godot --headless --path . --script tests/grip.gd                       # both hands stay on long weapons

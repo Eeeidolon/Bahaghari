@@ -13,6 +13,8 @@ const ATTRIBUTES := [
 	["Tatag", "Endurance", "More health"],
 ]
 const SHOWN := [4, 5, 1, 0, 2, 3]
+const TYPICAL_DODGE := 0.16 ## of the nine classes
+const TYPICAL_BLOCK := 0.18
 const START := 3 ## points at level 1
 const PER_LEVEL := 2
 const TOP := 10
@@ -125,6 +127,29 @@ static func attributes(id: String, type: String, leads: bool) -> Array:
 		if not skill_at(id, node):
 			all[attribute_at(id, node)] += 1
 	return all
+
+
+## What an attribute comes to for this fighter, in plain numbers. `more` adds points to it.
+static func worth(id: String, type: String, leads: bool, a: int, more := 0) -> String:
+	var own := attributes(id, type, leads)
+	own[a] += more
+	var f := {"type": type, "personality": 1, "isDatu": leads, "leads" if leads else "attributes": own}
+	var u := BoutSim.stats(f)
+	match a:
+		0:
+			return "%d%% to land a hit" % roundi(100 * (1 - TYPICAL_DODGE - TYPICAL_BLOCK + u.accuracy))
+		1:
+			return "%d%% to dodge" % roundi(100 * u.dodge)
+		2:
+			if BoutSim.RANGED.has(type):
+				return "%.2f s to draw" % (0.7 * u.draw)
+			return "%d%% to combo" % roundi(100 * (0.35 + u.pressure + (0.16 if type == "blade" and not leads else 0.0)))
+		3:
+			return "%d%% to block" % roundi(100 * u.guard)
+		4:
+			var first: String = {"shield": "shieldCut", "spear": "spearThrust", "skirmisher": "knifeJab", "blade": "bladeCut", "heavy": "chop", "brawler": "punch", "staff": "staffSwing", "archer": "aim", "javelin": "cast"}[type]
+			return "%.1f damage a hit" % (u.attack * 0.43 if leads else BoutSim.average(type, first, u.attack))
+	return "%d health" % u.max_hp
 
 
 static func xp_needed(level: int) -> int: # as in the live game
