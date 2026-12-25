@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 import cut_parts as c
+import village_colors
 from cut_parts import MORE, PAD, inside, lum, rgb
 
 OUT = "godot-prototype/art/"
@@ -19,12 +20,15 @@ X, Y = xx + .5 - MID, yy + .5 - MID
 rng = np.random.default_rng(7)
 GRAIN = nd.gaussian_filter(rng.normal(size=(SIDE, SIDE)), .7); GRAIN /= GRAIN.std()
 
-# Every tone below was sampled from the fighters of the village, dark to light.
+# Cloth and trim come only from the color card of the village (village_colors.py).
+VILLAGE = "olive-rattan"
+CARD = json.load(open("godot-prototype/tools/village_colors.json"))[VILLAGE]
+DRIFT = nd.gaussian_filter(np.random.default_rng(3).normal(size=(SIDE, SIDE)), (5, 2.2)) > 0 # where a cloth turns warmer
+
+# Leather, wood, skin and metal are the same everywhere, dark to light.
 TONES = {
-    "olive": ("#201b0f", "#352e16", "#48401f", "#564d27", "#645a30", "#776b3c"),
-    "moss": ("#1c1b0f", "#302f18", "#424221", "#51512a", "#606034", "#737241"),
     "earth": ("#1d110b", "#301c12", "#46291a", "#5d3823", "#76492d", "#8f5e3b"),
-    "tan": ("#4b2c17", "#7a4c26", "#a56f39", "#c88f4e", "#e2b06b", "#f3cf90"),
+    "olive": tuple(CARD["cool"]), "tan": tuple(CARD["trim"]),
     "cream": ("#55382a", "#80593f", "#a87c56", "#c99c70", "#dcb588", "#ebcca2"),
     "skin": ("#5a2a16", "#7f4021", "#a0562c", "#bb6d38", "#cd7f45", "#dc9155"),
     "wood": ("#2c170d", "#4a2916", "#6e3d22", "#94592f", "#bd7f43", "#d9a558"),
@@ -43,6 +47,8 @@ def paint(im, area, light, tones, grain=.28):
     ramp = np.array([rgb(t) for t in TONES.get(tones, tones)])
     step = np.clip(np.floor(light * len(ramp) + GRAIN * grain), 0, len(ramp) - 1).astype(int)
     im[area, :3] = ramp[step][area]; im[area, 3] = 255
+    if tones == "olive": # dyed by hand: never one flat shade
+        im[area & DRIFT, :3] = np.array([rgb(t) for t in CARD["warm"]])[step][area & DRIFT]
     return im
 
 def over(low, high):
@@ -214,23 +220,23 @@ def cloth(b, tones, area, lean=.25, base=.5):
     light = base - .2 + .4 * np.sin(np.clip(u, 0, 1) * 2.7) + fold - .10 * ((Y > -14) & (Y < -8)) - .14 * (u < .12)
     return paint(blank(), area, light, tones)
 
-def make_chest(b, top, tones, trim, sash):
+def make_chest(b, top, tones, trim, sash, shade=0.0):
     B = BUILDS[b]; w = B["waist"]; im = torso(b); area = outline(b); n = B["neck"][0]
     if top == "vest": # a deep opening between two trimmed edges
         v = (n + 4.5, -15); left, right = (n - 5, -34), (n + 9, -33)
         gap = poly([left, v, right, (n + 9, -40), (n - 5, -40)])
-        im = over(im, cloth(b, tones, area & ~gap))
+        im = over(im, cloth(b, tones, area & ~gap, base=.66 + shade))
         strip(im, [left, v], 1.1, trim, area); strip(im, [v, right], 1.1, trim, area, light=.62)
         strip(im, [v, (v[0] - .5, 2)], .8, trim, area, light=.5)
     elif top == "wrap": # one side folded over the other
         left, low = (n - 7, -34), (w * .8, -6); right = (n + 10, -33)
         gap = poly([left, (n + 6, -17), right, (n + 9, -40), (n - 6, -40)])
-        im = over(im, cloth(b, tones, area & ~gap, .1))
+        im = over(im, cloth(b, tones, area & ~gap, .1, .66 + shade))
         strip(im, [right, (n + 6, -17)], 1, trim, area, light=.55); strip(im, [left, (n + 6, -17), low], 1.5, trim, area)
     elif top == "sling": # bare on one shoulder
         a, z = (-w * .75, -32), (w * 1.3, -15)
         cover = poly([a, z, (w * 1.6, 3), (-w * 1.8, 3), (-w * 1.8, -25)])
-        im = over(im, cloth(b, tones, area & cover, .5)); strip(im, [a, z], 1.7, trim, area)
+        im = over(im, cloth(b, tones, area & cover, .5, .66 + shade)); strip(im, [a, z], 1.7, trim, area)
     elif top == "band":
         cover = area & (Y > -22 + X * .05) & (Y < -11 + X * .05)
         l = .62 + .16 * np.sin(Y * 1.25 + X * .12) - .25 * (across(b) < .2) - .1 * (across(b) > .85)
@@ -268,7 +274,7 @@ def beads(im, b, kind):
         strip(im, line, 1.1, "earth", area, light=.6)
     return im
 
-def make_skirt(b, cut, tones, trim, sash, knot):
+def make_skirt(b, cut, tones, trim, sash, knot, shade=0.0):
     B = BUILDS[b]; w, h = B["waist"], B["hem"]; im = blank()
     long = {"short": 21, "long": 26, "points": 24}[cut]
     hem = lambda x: long - 2.6 * (abs(x) / h) ** 2 * 1.5 + {"short": 0, "long": .6 * np.sin(x * .5), "points": 3 * np.cos(x / h * 4.7)}[cut]
@@ -276,7 +282,7 @@ def make_skirt(b, cut, tones, trim, sash, knot):
     area = poly(edge)
     f = np.clip((Y + 9) / (long + 9), .2, 1.1); u = X / f / h # folds run out from the waist
     fold = u * 7.2 + .5 * np.sin(u * 4)
-    light = .52 + .17 * np.sin(fold * 1.0) + .13 * np.sin(fold * 2.3 + 1) + .11 * u - .12 * (Y < 6) - .16 * (abs(u) > .86)
+    light = .69 + shade + .17 * np.sin(fold * 1.0) + .13 * np.sin(fold * 2.3 + 1) + .11 * u - .12 * (Y < 6) - .16 * (abs(u) > .86)
     paint(im, area, light, tones)
     for x in ((-.42, .12, .58) if b != "big" else (-.55, -.2, .16, .6)): # deep folds
         im[area & (abs(u - x) * h * f < .55) & (Y > 6 + 6 * abs(x)), :3] = rgb(TONES[tones][0])
@@ -442,12 +448,12 @@ def recipe(r, style, build=None):
     colour = "grey" if old else r.choice(("brown", "brown", "black", "chestnut"))
     beard = None if woman or face == "young" or r.random() < .45 else r.choice(("short", "long") if (old or build == "big") and style != "archer" else ("short", "point"))
     if hair is None and not beard: beard = "short"
-    tones = r.choice(("olive", "olive", "olive", "moss", "earth")); trim = r.choice(("tan", "tan", "cream"))
+    tones, trim = "olive", "tan" # everyone wears the village's own colors; brown is for leather
     top = r.choice(("vest", "wrap", "sling", "band" if woman else "strap", "woven" if style in ("shield", "heavy") else "vest"))
     q = dict(style=style, build=build, tall=round(TALL[style] + (r.uniform(-.02, .04) if style == "heavy" else r.choice((-.045, 0, .05)) + r.uniform(-.008, .008)), 3), face=face, hair=hair, colour=colour, beard=beard, band=trim if hair not in ("tail", "crest", "topknot") and r.random() < .3 else None,
-        hat=False, ring=woman and r.random() < .7, top=top, tones=tones, trim=trim, sash=r.choice(("tan", "cream", trim)), neck=r.choice((None, None, "beads", "leaves")),
-        skirt=r.choice(("short", "long", "points")), skirt_tones=tones if r.random() < .75 else r.choice(("olive", "earth")), knot=r.choice(("two", "one", "side")),
-        cuff=r.choice(("olive", "tan", "cream", "earth")), anklet=r.choice(("olive", "tan", "cream", "earth")), armband=r.choice((None, None, "tan", "gold")),
+        hat=False, ring=woman and r.random() < .7, top=top, tones=tones, trim=trim, sash=trim, shade=round(r.uniform(-.04, .04), 3), neck=r.choice((None, None, "beads", "leaves")),
+        skirt=r.choice(("short", "long", "points")), skirt_tones=tones, knot=r.choice(("two", "one", "side")),
+        cuff=r.choice(("olive", "tan", "tan", "cream", "earth")), anklet=r.choice(("olive", "tan", "tan", "cream", "earth")), armband=r.choice((None, None, "tan", "gold")),
         grip=r.choice(("wood", "earth", "olive")), weapon=r.randrange(99))
     if style != "archer" and hair in ("curls", "wild", "swept", "cloud") and not q["band"] and r.random() < .25: q["hat"] = True
     if q["colour"] == "brown" and hair in ("cloud", "topknot"): q["colour"] = "umber" # those two were drawn grey
@@ -458,10 +464,10 @@ def make(q):
     W, up = (o, o), (o, o - 20); p = {}
     N = (-5 + o, 13 + o)
     for k, v in make_head(q["face"], q["hair"], q["colour"], q["beard"], q["band"], q["ring"], q["hat"]).items(): p[k] = larger((v, N, (N[0], N[1] - 20)), B["head"] if style != "heavy" else 1.12) if B["head"] > 1 else (v, N, (N[0], N[1] - 20))
-    chest = make_chest(b, q["top"], q["tones"], q["trim"], q["sash"])
+    chest = make_chest(b, q["top"], q["tones"], q["trim"], q["sash"], q["shade"])
     if q["neck"]: chest = beads(chest, b, q["neck"])
     p["chest"] = chest, W, up
-    p["skirt"] = make_skirt(b, q["skirt"], q["skirt_tones"], q["trim"], q["sash"], q["knot"]), W, (o, o + 20)
+    p["skirt"] = make_skirt(b, q["skirt"], q["skirt_tones"], q["trim"], q["sash"], q["knot"], q["shade"]), W, (o, o + 20)
     upper, fore = limbs(B["arm"][0])["near_upper"], limbs(B["arm"][1])["near_fore"]
     p["near_upper"] = bound(upper, 8, 10.5, q["armband"])
     reach = np.hypot(fore[1][0] - fore[2][0], fore[1][1] - fore[2][1])
@@ -489,6 +495,17 @@ def make(q):
     if B["head"] > 1: p["neck"] = larger(p["neck"], 1.25)
     return p, body
 
+def on_card(parts):
+    """Is the cloth as bright and as green as what the village wears now?"""
+    pixels = np.concatenate([parts[k][0][parts[k][0][..., 3] > 0][:, :3] for k in ("chest", "skirt")]).astype(float)
+    return all(a * .96 <= x <= b * 1.04 for x, a, b in zip(village_colors.look(village_colors.dyed(pixels, VILLAGE)), CARD["from"], CARD["to"]))
+
+def someone(r, style, build=None):
+    """A new person whose clothes pass the color check."""
+    while True:
+        q = recipe(r, style, build); parts, body = make(q)
+        if on_card(parts): return q, parts, body
+
 def main():
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     styles = sys.argv[2].split(",") if len(sys.argv) > 2 else ["archer", "skirmisher", "blade", "javelin", "heavy", "shield"]
@@ -497,9 +514,9 @@ def main():
     for i, style in enumerate(styles):
         style, build = style.split(":") if ":" in style else (style, ("slim", "medium", "big")[i // 2] if len(styles) == 6 else None)
         for _ in range(60): # no two alike in one group, as long as there is choice
-            q = recipe(r, style, build)
+            q, parts, body = someone(r, style, build)
             if q["hair"] not in seen and ("t", q["top"]) not in seen: break
-        seen |= {q["hair"], ("t", q["top"]) if i % 5 else None}; who = f"new-{i}"; parts, body = make(q)
+        seen |= {q["hair"], ("t", q["top"]) if i % 5 else None}; who = f"new-{i}"
         meta, atlas = c.pack(parts); atlas.save(f"{OUT}{who}_parts.png")
         out["parts"][who], out["bodies"][who], out["recipes"][who] = meta, body, q
         print(who, {k: v for k, v in q.items() if v})

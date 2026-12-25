@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: a color card for every village
+
+- The new Olive Rattan people stood out by their green. `tools/village_colors.py` now measures the cloth and trim colors of today's fighters and writes a card for each village; `tools/make_layers.py` paints village cloth from that card alone, in the two shades the real cloth has, and keeps brown for leather.
+- A new person whose cloth is outside what the village wears now is refused and made again.
+- The cards for Indigo Clay and Rust Sand are measured. Their own clothes, patterns and weapons are still to be drawn. Nothing in the game has changed.
+- Validation: 720 random people, 0 outside the card, 0 loose pieces, gaps or broken build rules.
+
 ## 2026-12-25 — Godot prototype: mandirigmas from layers, look trial
 
 - `tools/make_layers.py` puts new Olive Rattan mandirigmas together from pieces: ten faces, thirteen ways to wear hair, beards, a hat and headbands from the existing art, and newly painted clothes, blades, axes and shields in the same colors and pixel size. Three builds share the joints and movements; big bodies get bigger heads and necks. New Heavy Fighters stand about a sixth taller than the others, who differ a little from each other, also within a class.

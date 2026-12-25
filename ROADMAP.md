@@ -57,6 +57,7 @@ Attributes are a later combat-depth layer, not a replacement for fixing engageme
 
 - New mandirigmas are put together from separate pieces: build, face, hair, beard, clothes, wraps and weapon, picked at random by rules. The art style must not change, and redrawing pieces and weapons is allowed as long as they keep their identity.
 - Three builds: Heavy always big; Shield and Brawler sometimes; the others slim or medium. A big body has a big head. Heavy Fighters are clearly taller and broader than everyone else, because that is who they are; everyone else differs only a little in height, also within a class, so nobody looks like a dwarf. Size gives no hidden bonus.
+- Every village has a color card measured from its fighters, and its own clothes, patterns and weapons; a recolor of another village is not enough. New people must pass the color check.
 - Order of work, each waiting for the player's yes: (1) the Olive Rattan look trial, (2) three full sets of movements for each of the nine classes, one class first as a sample, (3) every current mandirigma and Datu rebuilt from the new pieces, one village at a time, still recognizable, with the current versions kept until approved, (4) names, traits and the campaign, (5) equipment that uses the same weapon pieces.
 
 ### Attack types, distinct move animations, and equipment upgrades
