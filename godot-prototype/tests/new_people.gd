@@ -23,7 +23,7 @@ func _run() -> void:
 	const WIDE := 210
 	const HIGH := 280
 	var view := SubViewport.new()
-	view.size = Vector2i(WIDE * across, HIGH * ceili(who.size() / float(across)))
+	view.size = Vector2i(WIDE * across + 40, HIGH * ceili(who.size() / float(across)))
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
 	var ground := ColorRect.new()
@@ -38,7 +38,7 @@ func _run() -> void:
 		f.setup(who[i], 1.0, {} if tier < 0 else {"weapon": tier % 4, "shield": tier % 4, "armor": tier % 4} if tier < 4 else {"weapon": i % 4, "shield": i % 4, "armor": i % 4})
 		f.position = Vector2(WIDE * (i % across) + 82, HIGH * (i / across) + 250)
 		if a.size() > 3 and a[3] != "-":
-			f.pose = Poses.sample(f.type, a[3], float(a[4]))
+			f.pose = Poses.sample(f.way, a[3], float(a[4]))
 		f.plant()
 		f.refresh()
 	print(who.size(), " dressed in ", Time.get_ticks_msec() - began, " ms")
