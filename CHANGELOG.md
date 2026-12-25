@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: smoother mandirigma screens
+
+- Redraw the talent tree and the fighter's page with smooth edges and soft shading: shields, beads, icons, weavings, wood and mats. Portraits keep the fighters' own pixels.
+- Attribute rows use coloured beads that stand out from the empty ones. Points from the talent tree are gold.
+- The chosen place in the tree glows softly, and a skill swells for a moment when it is learned.
+- Validation: tests/lodge.gd and tests/hud.gd pass for all 57 fighters; web export opened in Chromium at desktop and phone sizes. Rules and fights are unchanged.
+
 ## 2026-12-25 — Godot prototype: fight screen without overlaps
 
 - The winner's name stands on a carved wooden sign between the health bars instead of over the crowd.

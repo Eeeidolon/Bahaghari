@@ -27,6 +27,8 @@ const IVORY := Color("fbeed0")
 const STRAW := Color("e6c78f")
 const GOLD := Color("ffd873")
 const INK := Color("2a150c")
+const FINE := 4 ## the artwork is drawn this many times larger than its units
+const SOFT := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 const PLAIN := preload("res://fonts/AlegreyaSans-Medium.ttf")
 const BOLD := preload("res://fonts/AlegreyaSans-ExtraBold.ttf")
 
@@ -37,6 +39,7 @@ var faction := 0
 var who := ""
 var page := "tree"
 var chosen := "0.0.s"
+var fresh := "" ## learned a moment ago
 var sure := false ## asked once before taking all points back
 var list: VBoxContainer
 var scroll: ScrollContainer
@@ -49,11 +52,11 @@ static func art(what: String) -> Texture2D:
 	return load("res://art/ui/%s.png" % what)
 
 
-static func icon(what: String, small := false) -> AtlasTexture:
+static func icon(what: String) -> AtlasTexture:
 	var t := AtlasTexture.new()
-	var n := 12 if small else 18
+	var n := 18 * FINE
 	var k := ICONS.find(what)
-	t.atlas = art("icons_small" if small else "icons")
+	t.atlas = art("icons")
 	t.region = Rect2(k % 8 * n, k / 8 * n, n, n)
 	return t
 
@@ -69,7 +72,7 @@ static func portrait(id: String) -> AtlasTexture:
 static func cloth(of_faction: int) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = art("weave%d0" % of_faction)
-	t.region = Rect2(20, 20, 60, 60)
+	t.region = Rect2(Vector2(20, 20) * FINE, Vector2(60, 60) * FINE)
 	return t
 
 
@@ -77,29 +80,27 @@ static func faction_of(id: String) -> int:
 	return Fighter.data.order.find(id) / 19
 
 
-## Pixel art stretched by its middle, drawn at twice its size.
+## A board whose middle repeats to fill any size. Buttons stretch, being smooth.
 static func skin(what: String, edge: int, pad := 10) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
-	var big := art(what).get_image()
-	if big.is_compressed():
-		big.decompress()
-	big.clear_mipmaps()
-	big.resize(big.get_width() * 2, big.get_height() * 2, Image.INTERPOLATE_NEAREST)
-	s.texture = ImageTexture.create_from_image(big)
+	s.texture = art(what)
 	s.set_texture_margin_all(edge * 2)
 	s.set_content_margin_all(pad)
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	if not what.begins_with("button"):
+		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	return s
 
 
 func _picture(on: Node, texture: Texture2D, at: Vector2, times: float, tint := Color.WHITE) -> TextureRect:
 	var p := TextureRect.new()
 	p.texture = texture
-	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Portraits keep their crisp pixels, everything else is smooth.
+	var pixels: bool = texture is AtlasTexture and texture.atlas == art("faces")
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixels else SOFT
 	p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p.position = at
-	p.size = texture.get_size() * times
+	p.size = texture.get_size() * times / (1 if pixels else FINE)
 	p.modulate = tint
 	p.mouse_filter = MOUSE_FILTER_IGNORE
 	on.add_child(p)
@@ -163,13 +164,14 @@ var skins := {}
 
 func _ready() -> void:
 	size = Vector2(1280, 720)
-	for what in [["panel", 12], ["frame", 8], ["button", 4], ["button_on", 4], ["button_off", 4]]:
+	texture_filter = TEXTURE_FILTER_LINEAR # smaller copies of a repeating board show its seams
+	for what in [["panel", 17], ["frame", 13], ["button", 4], ["button_on", 4], ["button_off", 4]]:
 		skins[what[0]] = skin(what[0], what[1])
 	mat = TextureRect.new()
-	mat.texture_filter = TEXTURE_FILTER_NEAREST
+	mat.texture_filter = SOFT
 	mat.stretch_mode = TextureRect.STRETCH_TILE
-	mat.size = Vector2(640, 360)
-	mat.scale = Vector2(2, 2)
+	mat.size = Vector2(2560, 1440)
+	mat.scale = Vector2(0.5, 0.5)
 	add_child(mat)
 	_board(self, Rect2(12, 12, 276, 696))
 	for k in 3:
@@ -305,10 +307,9 @@ func _tree_page() -> void:
 		var plaque := _press(body, Rect2(x, 70, 200, 58), "", func(): pass)
 		plaque.mouse_filter = MOUSE_FILTER_IGNORE
 		plaque.focus_mode = FOCUS_NONE
-		_text(plaque, Rect2(0, 3, 200, 28), tree[path][0], 23, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(plaque, Rect2(0, 30, 200, 22), tree[path][1], 16, IVORY, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(plaque, Rect2(0, 6, 200, 28), tree[path][0], 23, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(plaque, Rect2(0, 32, 200, 22), tree[path][1], 16, IVORY, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
 		var cloth := _picture(body, art("weave%d%d" % [f, path]), Vector2(x, 130), 2)
-		cloth.size.y = 584
 		var threads := Threads.new()
 		threads.id = who
 		threads.path = path
@@ -324,7 +325,7 @@ func _node(cloth: Control, node: String, f: int) -> void:
 	var why := Tribe.blocked(who, node)
 	var state := 2 if why == "Learned" else (1 if why == "" or why.begins_with("No skill") else 0)
 	var look := art(("shield%d%d" if skill else "bead%d%d") % [f, state])
-	var big := look.get_size() * 2
+	var big := look.get_size() * 2 / FINE
 	var at := spot(node)
 	var b := Button.new()
 	b.name = node.replace(".", "_")
@@ -342,16 +343,25 @@ func _node(cloth: Control, node: String, f: int) -> void:
 	cloth.add_child(b)
 	var place := (reach - big) / 2
 	if node == chosen: # a glow behind it
-		var ring := _picture(b, look, place - Vector2(5, 5), 1, Color(3, 3, 2.2))
-		ring.size = big + Vector2(10, 10)
+		var ring := _picture(b, art("glow"), Vector2.ZERO, 1, Color(1, 0.88, 0.5))
+		ring.size = big * 1.5
+		ring.position = place - big * 0.25
+		var beat := ring.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		beat.tween_property(ring, "modulate:a", 0.45, 0.8)
+		beat.tween_property(ring, "modulate:a", 1.0, 0.8)
+	if node == fresh: # what was just learned swells once
+		fresh = ""
+		b.pivot_offset = reach / 2
+		b.scale = Vector2.ONE * 0.7
+		b.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(b, "scale", Vector2.ONE, 0.35)
 	_picture(b, look, place, 2)
 	var tint: Color = [Color("8d6d4c"), IVORY, Color("ffe9b0")][state]
 	if skill:
 		_picture(b, icon(skill[2]), place + big / 2 - Vector2(18, 18), 2, tint)
 		if state == 0 and Tribe.spent(who) < Tribe.GATES[int(node[2])]:
-			_picture(b, icon("lock", true), place + Vector2(big.x - 20, big.y - 24), 2, STRAW)
+			_picture(b, icon("lock"), place + Vector2(big.x - 21, big.y - 24), 1.3, STRAW)
 	else:
-		_picture(b, icon(ATTRIBUTE_ICONS[Tribe.attribute_at(who, node)], true), place + big / 2 - Vector2(12, 12), 2, tint)
+		_picture(b, icon(ATTRIBUTE_ICONS[Tribe.attribute_at(who, node)]), place + big / 2 - Vector2(10.5, 10.5), 1.17, tint)
 
 
 func _details(f: int) -> void:
@@ -395,6 +405,7 @@ func _send(x: float, y: float) -> void:
 
 func _learn() -> void:
 	if Tribe.learn(who, chosen):
+		fresh = chosen
 		sure = false
 		_fill_list()
 		_draw_page()
@@ -425,10 +436,15 @@ class Threads extends Control:
 				var done: bool = Tribe.of(id).learned.has(before)
 				var a := Lodge.spot(before)
 				var b := Lodge.spot(node)
-				draw_line(a, b, Lodge.INK, 8)
+				draw_line(a, b, Color(Lodge.INK, 0.85), 6.5, true)
 				var steps := int(a.distance_to(b) / 9)
-				for k in steps: # stitches
-					draw_line(a.lerp(b, (k + 0.15) / steps), a.lerp(b, (k + 0.75) / steps), Lodge.GOLD if done else Color("9b7a52"), 4)
+				for k in steps: # stitches, with round ends
+					var from := a.lerp(b, (k + 0.22) / steps)
+					var to := a.lerp(b, (k + 0.70) / steps)
+					var tone: Color = Lodge.GOLD if done else Color("a98a62")
+					draw_line(from, to, tone, 2.6, true)
+					draw_circle(from, 1.4, tone, true, -1, true)
+					draw_circle(to, 1.4, tone, true, -1, true)
 
 
 # --- The fighter's page ------------------------------------------------------
@@ -470,8 +486,8 @@ func _fighter_page() -> void:
 		_picture(body, icon(ATTRIBUTE_ICONS[a]), Vector2(670, y), 2, STRAW)
 		_text(body, Rect2(714, y - 2, 110, 26), Tribe.ATTRIBUTES[a][0], 20, IVORY, BOLD)
 		_text(body, Rect2(714, y + 18, 110, 20), Tribe.ATTRIBUTES[a][1], 14, STRAW)
-		for k in maxi(10, now[a]): # beads: those earned in the tree are brighter
-			_picture(body, art("bead%d%d" % [f, 0 if k >= now[a] else (2 if k >= born[a] else 1)]), Vector2(816 + k * 20, y + 8), 1)
+		for k in maxi(10, now[a]): # beads: those earned in the tree are gold
+			_picture(body, art("pip" if k >= now[a] else ("pip_gold" if k >= born[a] else "pip%d" % f)), Vector2(816 + k * 20, y + 8), 1.9)
 		_text(body, Rect2(1016, y + 2, 34, 28), str(now[a]), 22, GOLD if now[a] > born[a] else IVORY, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		_text(body, Rect2(1062, y + 6, 182, 24), Tribe.ATTRIBUTES[a][2], 15, STRAW)
 

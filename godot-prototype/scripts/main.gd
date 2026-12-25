@@ -855,12 +855,13 @@ func _build_hud() -> void:
 		var x := 132.0 if i == 0 else 1148.0 - BAR
 		var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		var frame := Panel.new()
+		frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		frame.position = Vector2(16 if i == 0 else 1160, 12)
 		frame.size = Vector2(104, 104)
-		frame.add_theme_stylebox_override("panel", Lodge.skin("frame", 8))
+		frame.add_theme_stylebox_override("panel", Lodge.skin("frame", 13))
 		layer.add_child(frame)
 		var cloth := TextureRect.new() # the face stands on its faction's cloth, inside the wood
-		cloth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cloth.texture_filter = Lodge.SOFT
 		cloth.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		cloth.position = Vector2(16, 16)
 		cloth.size = Vector2(72, 72)
@@ -893,9 +894,10 @@ func _build_hud() -> void:
 		bars.append([fill, ghost, number])
 	message = _label(layer, Rect2(20, 596, 1240, 40), 22, HORIZONTAL_ALIGNMENT_CENTER)
 	plaque = Panel.new() # between the health bars, clear of the crowd and the buttons
+	plaque.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	plaque.position = Vector2(476, 10)
 	plaque.size = Vector2(328, 84)
-	plaque.add_theme_stylebox_override("panel", Lodge.skin("frame", 8))
+	plaque.add_theme_stylebox_override("panel", Lodge.skin("frame", 13))
 	layer.add_child(plaque)
 	banner = _label(plaque, Rect2(22, 16, 284, 52), 38, HORIZONTAL_ALIGNMENT_CENTER)
 	banner.add_theme_font_override("font", Lodge.BOLD)

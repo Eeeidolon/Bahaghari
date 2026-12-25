@@ -36,6 +36,15 @@ func _init() -> void:
 		if not Tribe.of("rust-sand-brawler-a").learned.has(node):
 			print("FAILED ", node)
 	await _shot("tree")
+	for node in Tribe.nodes(): # on the plain part of the cloth, and clear of one another
+		var one: Button = main.lodge.find_child(node.replace(".", "_"), true, false)
+		var cloth: Control = one.get_parent()
+		var round_: float = 31.0 if node.ends_with("s") else 19.0
+		if not Rect2(28, 28, cloth.size.x - 56, cloth.size.y - 24 - 56).encloses(Rect2(Lodge.spot(node), Vector2.ZERO).grow(round_)):
+			print("FAILED off its cloth ", node)
+		for other in Tribe.nodes():
+			if other != node and other[0] == node[0] and Lodge.spot(node).distance_to(Lodge.spot(other)) < round_ + (31.0 if other.ends_with("s") else 19.0):
+				print("FAILED touching ", node, " ", other)
 	_press("Fighter")
 	await _shot("fighter")
 	main.lodge.open("datu-1", "fighter")
