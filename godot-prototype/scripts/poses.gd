@@ -386,8 +386,8 @@ const MOVES := {
 		# Turn the hips and stab with the rear knife.
 		"crossJab": [[-330, {}, "io"],
 			[-110, {"hip": Vector2(-4, -41), "lean": 2.0, "hand": Vector2(18, 2), "aim": -28.0, "off": Vector2(-2, 12), "aim2": -6.0, "twist": -4.0}, "io"],
-			[0, {"hip": Vector2(14, -39), "lean": 18.0, "head": -10.0, "hand": Vector2(-2, 12), "aim": -20.0, "off": Vector2(31, -1), "aim2": -3.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "in"],
-			[90, {"hip": Vector2(14, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(-2, 13), "aim": -18.0, "off": Vector2(30, 1), "aim2": -1.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "out"],
+			[0, {"hip": Vector2(14, -39), "lean": 18.0, "head": -10.0, "hand": Vector2(19, -5), "aim": -52.0, "off": Vector2(31, -1), "aim2": -3.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "in"],
+			[90, {"hip": Vector2(14, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(18, -4), "aim": -50.0, "off": Vector2(30, 1), "aim2": -1.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "out"],
 			[390, {}, "io"]],
 		# Rear knife feints, front knife lands.
 		"oneTwo": [[-370, {}, "io"],
@@ -410,14 +410,14 @@ const MOVES := {
 		# Drop and slice at the ankles.
 		"ankleCut": [[-350, {}, "io"],
 			[-130, {"hip": Vector2(-3, -30), "lean": 24.0, "head": -15.0, "hand": Vector2(-4, 16), "aim": 150.0, "off": Vector2(18, 8), "aim2": -10.0, "feet": Vector2(18, -19)}, "out"],
-			[0, {"hip": Vector2(10, -26), "lean": 32.0, "head": -22.0, "hand": Vector2(28, 14), "aim": 12.0, "off": Vector2(-10, 4), "aim2": 20.0, "feet": Vector2(29, -22)}, "in"],
-			[90, {"hip": Vector2(11, -27), "lean": 27.0, "head": -18.0, "hand": Vector2(29, 2), "aim": -22.0, "off": Vector2(-12, 2), "aim2": 24.0, "feet": Vector2(29, -22)}, "out"],
+			[0, {"hip": Vector2(10, -26), "lean": 32.0, "head": -22.0, "hand": Vector2(28, 14), "aim": 12.0, "off": Vector2(0, 15), "aim2": -12.0, "feet": Vector2(29, -22)}, "in"],
+			[90, {"hip": Vector2(11, -27), "lean": 27.0, "head": -18.0, "hand": Vector2(29, 2), "aim": -22.0, "off": Vector2(-1, 15), "aim2": -12.0, "feet": Vector2(29, -22)}, "out"],
 			[450, {}, "io"]],
 		# Dart in low behind the point.
 		"knifeLunge": [[-370, {}, "io"],
 			[-150, {"hip": Vector2(-11, -34), "lean": 16.0, "head": -9.0, "hand": Vector2(-4, 10), "aim": -6.0, "off": Vector2(14, 12), "aim2": -14.0, "feet": Vector2(13, -20)}, "io"],
-			[0, {"hip": Vector2(20, -33), "lean": 26.0, "head": -16.0, "hand": Vector2(29, -1), "aim": 0.0, "off": Vector2(-16, 2), "aim2": 16.0, "feet": Vector2(37, -21)}, "in"],
-			[140, {"hip": Vector2(20, -32), "lean": 26.0, "head": -16.0, "hand": Vector2(28, 1), "aim": 3.0, "off": Vector2(-16, 3), "aim2": 18.0, "feet": Vector2(37, -21)}, "out"],
+			[0, {"hip": Vector2(20, -33), "lean": 26.0, "head": -16.0, "hand": Vector2(29, -1), "aim": 0.0, "off": Vector2(-2, 15), "aim2": -12.0, "feet": Vector2(37, -21)}, "in"],
+			[140, {"hip": Vector2(20, -32), "lean": 26.0, "head": -16.0, "hand": Vector2(28, 1), "aim": 3.0, "off": Vector2(-2, 15), "aim2": -10.0, "feet": Vector2(37, -21)}, "out"],
 			[530, {}, "io"]],
 		# Spring up and drive both knives down.
 		"pounce": [[-430, {}, "io"],
@@ -436,8 +436,8 @@ const MOVES := {
 			[560, {"spin": 1.0}, "io"]],
 		# Cross both knives.
 		"block": [[-170, {}, "io"],
-			[-20, {"hip": Vector2(-3, -41), "lean": 0.0, "head": 2.0, "hand": Vector2(19, -5), "aim": -55.0, "off": Vector2(27, -3), "aim2": -105.0, "twist": 9.0}, "out"],
-			[60, {"hip": Vector2(-9, -39), "lean": -8.0, "head": 6.0, "hand": Vector2(14, -5), "aim": -62.0, "off": Vector2(23, -3), "aim2": -112.0, "twist": 9.0, "feet": Vector2(12, -19)}, "out"],
+			[-20, {"hip": Vector2(-3, -41), "lean": 0.0, "head": 2.0, "hand": Vector2(24, -1), "aim": -42.0, "off": Vector2(30, 1), "aim2": -80.0, "twist": 9.0}, "out"],
+			[60, {"hip": Vector2(-9, -39), "lean": -8.0, "head": 6.0, "hand": Vector2(21, -1), "aim": -48.0, "off": Vector2(28, 1), "aim2": -86.0, "twist": 9.0, "feet": Vector2(12, -19)}, "out"],
 			[230, {"hip": Vector2(-4, -41), "lean": 0.0, "hand": Vector2(17, 2), "aim": -40.0, "off": Vector2(20, 4), "aim2": -70.0, "twist": 4.0}, "io"],
 			[420, {}, "io"]],
 		# Cross the knives low.
@@ -730,9 +730,9 @@ const MOVES := {
 			[420, {}, "io"]],
 		# Kneel and gather an arrow.
 		"pickup": [[-430, {}, "io"],
-			[-90, {"hip": Vector2(4, -23), "lean": 38.0, "head": -20.0, "hand": Vector2(22, -6), "aim": -16.0, "off": Vector2(27, 20), "twist": 8.0, "feet": Vector2(22, -15)}, "out"],
-			[0, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(22, -6), "aim": -16.0, "off": Vector2(28, 21), "twist": 8.0, "feet": Vector2(22, -15)}, "io"],
-			[12, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(22, -6), "aim": -16.0, "off": Vector2(28, 21), "twist": 8.0, "arrow": 1.0, "aim2": -6.0, "feet": Vector2(22, -15)}, "lin"],
+			[-90, {"hip": Vector2(4, -23), "lean": 38.0, "head": -20.0, "hand": Vector2(27, -13), "aim": 4.0, "off": Vector2(27, 20), "twist": 8.0, "feet": Vector2(22, -15)}, "out"],
+			[0, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(27, -13), "aim": 4.0, "off": Vector2(28, 21), "twist": 8.0, "feet": Vector2(22, -15)}, "io"],
+			[12, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(27, -13), "aim": 4.0, "off": Vector2(28, 21), "twist": 8.0, "arrow": 1.0, "aim2": -6.0, "feet": Vector2(22, -15)}, "lin"],
 			[190, {"hip": Vector2(1, -38), "lean": 10.0, "head": -4.0, "hand": Vector2(24, 6), "aim": -2.0, "off": Vector2(-9, -14), "arrow": 1.0, "aim2": -70.0, "feet": Vector2(17, -14)}, "io"],
 			[204, {"hip": Vector2(1, -38), "lean": 10.0, "head": -4.0, "hand": Vector2(24, 6), "aim": -2.0, "off": Vector2(-9, -14), "feet": Vector2(17, -14)}, "lin"],
 			[340, {}, "io"]],

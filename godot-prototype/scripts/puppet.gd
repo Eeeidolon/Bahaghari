@@ -178,10 +178,6 @@ func _draw() -> void:
 	var in_front: bool = long or (type == "javelin" and held == "weapon" and p.two + over > 0.5)
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
 	var both: bool = type == "blade" and p.two > 0.5
-	if type == "archer" and p.drop < 0.5: # the bow is on the far side of everything
-		_group([weapon], lit)
-		if p.draw < 0.05:
-			_string(weapon_at, along, weapon_at)
 	if parts.has("back"):
 		_cape("back", hip, turn, lit)
 	for i in 2:
@@ -205,10 +201,18 @@ func _draw() -> void:
 	_skirt("fill", hip, turn, knees, lit)
 	if p.flat >= 0.5: # lying down, the forearm rests across the body
 		_group([far_arm[1]], far)
-	if both and p.drop < 0.5: # held in front of the body
-		_group([weapon], lit)
 	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var near_hand: Vector2 = near + p.off
+	var pulled := (near + (near_hand - near).limit_length(reach)).round()
+	var flex := 0.0
+	if type == "archer" and p.drop < 0.5: # clear of the clothes, with the bow hand round the grip
+		if p.draw >= 0.05:
+			flex = bend(body.string, (pulled - weapon_at).rotated(-along.angle()))
+		_bow(weapon_at, along.angle(), flex, lit)
+		if p.flat < 0.5:
+			_group([far_arm[1]], far)
+	if both and p.drop < 0.5: # held in front of the body
+		_group([weapon], lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
@@ -221,9 +225,8 @@ func _draw() -> void:
 			_ribbon("tails", at, tilt, 0.6)
 	_group([["head_" + face, neck, neck + look * 20, false]], lit)
 	if type == "archer": # string and arrow come to the cheek, under the pulling hand
-		var pulled := (near + (near_hand - near).limit_length(reach)).round()
 		if p.draw >= 0.05 and p.drop < 0.5:
-			_string(weapon_at, along, pulled)
+			_string(weapon_at, along, pulled, flex)
 		if p.arrow >= 0.5:
 			var line := (hand + Vector2(0, -5) - pulled).angle()
 			var point := Vector2.from_angle(lerp_angle(deg_to_rad(p.aim2), line, smoothstep(0, 0.2, p.draw)))
@@ -234,6 +237,8 @@ func _draw() -> void:
 	if held and p.drop >= 0.5:
 		squash = 0.5 if type == "archer" else 1.0
 		_group([weapon], lit)
+		if type == "archer":
+			_string(weapon_at, along, weapon_at)
 		squash = 1.0
 	if (long and p.drop < 1) or (in_front and p.drop < 0.5):
 		# The rear hand slides along the shaft to wherever it can reach.
@@ -259,6 +264,8 @@ func _draw() -> void:
 		_group([["near_fore", near_elbow, near_hand, true]], lit)
 	else:
 		_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
+	if type == "archer" and p.drop < 0.5 and p.draw < 0.05: # at rest the string runs in front of both arms
+		_string(weapon_at, along, weapon_at)
 	if type == "shield":
 		var lying: float = p.drop
 		var shield_at: Vector2 = (near_hand + Vector2(0, body.carry)).lerp(Vector2(p.rest - 20, 4).lerp(Vector2(-76, 5), p.flat), lying)
@@ -284,15 +291,58 @@ func _cape(part: String, hip: Vector2, turn: float, tint: Color) -> void:
 
 
 ## Bow string from end to end through the pulling hand.
-func _string(grip: Vector2, along: Vector2, pulled: Vector2) -> void:
+func _string(grip: Vector2, along: Vector2, pulled: Vector2, flex := 0.0) -> void:
 	draw_set_transform_matrix(Transform2D())
 	var ends := []
 	for at in body.string:
-		ends.append(grip + Vector2(at[0], at[1] * (0.5 if pose.drop >= 0.5 else 1.0)).rotated(along.angle()))
+		var end := flexed(Vector2(at[0], at[1]), at[1], flex)
+		ends.append(grip + end.rotated(along.angle()) * Vector2(1, squash))
 	var middle: Vector2 = pulled if pulled != grip else (ends[0] + ends[1]) / 2
 	for tone in [[3.0, Color("1a0f0d")], [1.0, Color("efe3c8")]]:
 		draw_line(ends[0], middle, tone[1], tone[0])
 		draw_line(middle, ends[1], tone[1], tone[0])
+
+
+## Where a point of the bow goes when its tips come back by `flex`.
+static func flexed(at: Vector2, tip: float, flex: float) -> Vector2:
+	var out := clampf(at.y / tip, 0, 1.2)
+	return at - Vector2(flex, signf(tip) * flex * 0.3) * out * out
+
+
+## How far the tips come back for a string of fixed length to reach the hand.
+static func bend(ends: Array, hand: Vector2) -> float:
+	var top := Vector2(ends[0][0], ends[0][1])
+	var low := Vector2(ends[1][0], ends[1][1])
+	var least := 0.0
+	var most := 18.0
+	for i in 10:
+		var flex := (least + most) / 2
+		if flexed(top, top.y, flex).distance_to(hand) + flexed(low, low.y, flex).distance_to(hand) > top.distance_to(low) + 1:
+			least = flex
+		else:
+			most = flex
+	return least
+
+
+func _bow(grip: Vector2, angle: float, flex: float, tint: Color) -> void:
+	var m: Dictionary = parts.weapon
+	var size := Vector2(m.size[0], m.size[1])
+	var a := Vector2(m.a[0], m.a[1])
+	draw_set_transform_matrix(Transform2D())
+	const ROWS := 24
+	for layer in ["ink", "fill"]:
+		var origin := Vector2(m[layer][0], m[layer][1])
+		var above: Array = []
+		for r in ROWS + 1:
+			var line := []
+			for x in [0.0, size.x]:
+				var at := Vector2(x, size.y * r / ROWS)
+				var local := (at - a) * TEXEL
+				local = flexed(local, body.string[0 if local.y < 0 else 1][1], flex)
+				line.append([grip + local.rotated(angle), (origin + at) / Vector2(atlas.get_size())])
+			if above.size():
+				_quad(above, line, tint if layer == "fill" else Color.WHITE)
+			above = line
 
 
 ## A cloth strip that bends more towards its loose end.

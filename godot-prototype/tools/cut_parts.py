@@ -347,10 +347,14 @@ def other(name, d):
         upper, lower, grip, top, low = d["bow"]
         im = cut(nicks, upper, (), 1); under = cut(nicks, lower, (), 1)
         im[under[..., 3] > 0] = under[under[..., 3] > 0]
+        im[(im[..., :3].max(-1).astype(int) - im[..., :3].min(-1) < 34) & (lum(im) > 70), 3] = 0 # scraps of the old string
+        bits, count = nd.label(im[..., 3] > 0, np.ones((3, 3)))
+        for k in range(1, count + 1):
+            if (bits == k).sum() < 12: im[bits == k, 3] = 0
         ys, xs = np.nonzero(im[..., 3] > 0) # the fist hid the grip: bind it again
-        ends = [np.array([xs[ys == y].mean() - PAD + .5, y - PAD + .5]) for y in (ys[ys < grip[1] + PAD].max(), ys[ys > grip[1] + PAD].min())]
+        ends = [np.array([xs[ys == y].mean() - PAD + .5, y - PAD + .5]) for y in (ys[ys < grip[1] + PAD].max() - 2, ys[ys > grip[1] + PAD].min() + 2)]
         yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
-        for y in range(int(ends[0][1]) - 2, int(ends[1][1]) + 3):
+        for y in range(int(ends[0][1]), int(ends[1][1]) + 1):
             x = np.interp(y, [ends[0][1], grip[1], ends[1][1]], [ends[0][0], grip[0], ends[1][0]])
             for dx in range(-3, 3): put(im, int(round(x)) + dx, y, 1, 1, "#472413" if dx == -3 or y % 4 == 0 else ("#94592f" if dx > 0 else "#6e3d22"))
         p["weapon"] = im, grip, (grip[0] + 20, grip[1])
@@ -417,6 +421,8 @@ def one(who):
     parts, body = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
     lender = MORE.get(who, {}).get("upper_from") # a whole bare arm, where the sheet only shows a covered one
     if lender: parts["near_upper"] = other(lender, MORE[lender])[0]["near_upper"]
+    lender = MORE.get(who, {}).get("fore_from") # a forearm and fist, where the sheet shows no hand
+    if lender: parts["near_fore"] = other(lender, MORE[lender])[0]["near_fore"]
     swap = SWAPS.get(SHEETS[who]["number"], {})
     frames = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
     Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, max(f[1] + f[3] for f in frames))).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)

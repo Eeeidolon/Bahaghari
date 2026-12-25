@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Skirmishers' hands and Archers' bow strings
+
+- indigo-clay-skirmisher-b has real fists. The original sheet draws ring guards where the hands should be.
+- Skirmishers block with the knives in front of the face instead of across the eyes. In the cross jab the other knife is held up in guard, and in low attacks the rear hand stays at the waist.
+- The bow string runs in front of both arms and the clothes, and meets the bow at its nocks. Only the fist pulling it covers it.
+- Bows bend as they are drawn, so the string keeps its length instead of stretching. Scraps of the old string and a kink above some grips are gone.
+- A dropped bow keeps its string.
+- Archers lift the bow clear of the face and ground when they kneel for an arrow.
+- Rules, damage and results are unchanged. Sound was not listened to.
+- Validation: all twelve reviewed in their moves; 171 full fights at 60 fps with no problems, planted-foot slides or hidden attacks; tests/grip.gd finds no gap; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: Javelin Fighters' hands and javelins
 
 - Javelin Fighters hold the javelin in both hands, in front of the body, at rest and while blocking, dodging and thrusting. Before, most of the shaft was hidden and the near hand was idle.
