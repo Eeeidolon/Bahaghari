@@ -1,6 +1,6 @@
 extends SceneTree
-## Quick Fight's chooser: a random mandirigma and keeping one.
-## godot --path . --script tests/picker.gd -- folder
+## Quick Fight's chooser: the known mandirigmas, or with "random" a random one and keeping it.
+## godot --path . --script tests/picker.gd -- folder [random]
 
 var main
 var failed := 0
@@ -21,6 +21,7 @@ func _shot(what: String) -> void:
 func _init() -> void:
 	Tribe.saving = false
 	seed(4)
+	People.random = "random" in OS.get_cmdline_user_args()
 	main = load("res://game.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -29,6 +30,17 @@ func _init() -> void:
 	main.hud.show()
 	main._open_picker(0)
 	await _shot("new")
+	if not People.random:
+		_check(not main.buttons.has("stranger") and main.pages.size() == 3, "only the known ones")
+		main._show_page(2)
+		await _shot("rust")
+		main._choose("rust-sand-heavy-a")
+		_check(main.fighters[0].id == "rust-sand-heavy-a" and main.fighters[0].tall == 1.0, "as they were")
+		main.lodge.open("rust-sand-heavy-a", "fighter")
+		await _shot("page")
+		print("picker checked, failures ", failed)
+		quit()
+		return
 	main.buttons.stranger.pressed.emit()
 	var who: String = main.picked[0]
 	_check(People.is_new(who) and Lodge.faction_of(who) == 0 and main.fighters[0].id == who and not main.picker.visible, "somebody new")

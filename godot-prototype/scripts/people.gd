@@ -95,6 +95,10 @@ const KNOWN := {
 	"datu-2": "Datu Talim",
 }
 
+## Set aside for now: only the 54 known mandirigmas and the three Datus fight. Turning this on
+## brings random people back to Quick Fight and the campaign.
+static var random := false
+
 static var known := {} ## id -> everything about them
 static var favorites := [] ## kept for Quick Fight
 static var names := KNOWN.duplicate() ## id -> name, shared with everyone who shows names
@@ -110,6 +114,10 @@ static func exists(id: Variant) -> bool:
 	Fighter.open()
 	if id in Fighter.data.order:
 		return true
+	return random and named(id)
+
+
+static func named(id: String) -> bool:
 	var p: PackedStringArray = id.split("-")
 	return p.size() == 4 and p[0] == "new" and p[1] in ["0", "1", "2"] and p[2] in CLASSES and p[3].is_valid_int() and int(p[3]) >= 0 and str(int(p[3])) == p[3]
 
@@ -219,6 +227,47 @@ static func restore() -> void:
 			favorites = was.favorites.filter(func(id): return exists(id) and is_new(id)).slice(-10)
 	for id in favorites:
 		of(id)
+
+
+## A campaign saved with random people goes on with known ones: of the same village, and of the
+## same class while there is one left. What was saved before is kept under another name.
+static func settle() -> void:
+	if random or not Tribe.saving:
+		return
+	Fighter.open()
+	for key in [Tribe.KEY, Care.KEY]: # Quick Fight forgets its random people, but nothing is lost
+		var kept = Tribe.take(key)
+		if kept and kept.contains('"new-') and not Tribe.take(key + "-with-random"):
+			Tribe.put(key + "-with-random", kept)
+	var keys := [Season.KEY, Tribe.KEY + "-season", Care.KEY + "-season"]
+	var words := keys.map(func(key): return Tribe.take(key))
+	var was = JSON.parse_string(words[0]) if words[0] else null
+	if not was is Dictionary or not words[0].contains('"new-'):
+		return
+	var place := {} ## id -> who stands in; those who live come first
+	var used: Array = Fighter.data.order.filter(func(id): return words[0].contains('"%s"' % id))
+	var find := RegEx.create_from_string('"(new-[0-2]-[a-z]+-[0-9]+)"')
+	for part in [was.get("team"), was.get("rivals"), was.get("guest"), was]:
+		for m in find.search_all(JSON.stringify(part)):
+			var id: String = m.get_string(1)
+			if place.has(id) or not named(id):
+				continue
+			var home: Array = Fighter.data.order.filter(func(one): return not one.begins_with("datu") and Lodge.faction_of(one) == village(id))
+			var alike := home.filter(func(one): return Tribe.kind(one) == Tribe.kind(id))
+			for some in [alike.filter(func(one): return not one in used), home.filter(func(one): return not one in used), alike]:
+				if some:
+					place[id] = some[0]
+					break
+			used.append(place[id])
+	for k in 3:
+		if words[k]:
+			Tribe.put(keys[k] + "-with-random", words[k])
+			var now: String = words[k]
+			for id in place:
+				now = now.replace('"%s"' % id, '"%s"' % place[id])
+				if k == 0: # and in the news
+					now = RegEx.create_from_string("\\b%s\\b" % of(id).first).sub(now, KNOWN[place[id]], true)
+			Tribe.put(keys[k], now)
 
 
 ## Knows everyone a saved game speaks of, however deep they are in it.

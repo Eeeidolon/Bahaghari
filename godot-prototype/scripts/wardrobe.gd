@@ -25,7 +25,6 @@ static func dress(who: String) -> Dictionary:
 	if People.is_new(who):
 		return mix(People.look(who))
 	var body: Dictionary = Fighter.data.bodies[who].duplicate(true)
-	body["tall"] = TALL.heavy if body.style == "heavy" else 1.0
 	return {"parts": Fighter.data.parts[who], "body": body, "sheet": picture(who)}
 
 

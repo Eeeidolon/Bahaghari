@@ -12,9 +12,9 @@ Open this folder in Godot 4.8 and press Play. **Change fighter** and
 | --- | --- |
 | `scripts/bout_sim.gd` | 1v1 rules for the nine classes and the Datus, ported from `../game-model.js` |
 | `scripts/poses.gd` | Every pose and move: edit these tables to change the animation |
-| `scripts/ways.gd` | The River and Hawk sets of moves; `poses.gd` holds the Mountain set |
+| `scripts/ways.gd` | The River and Hawk sets of moves, set aside for now (`Poses.many`); `poses.gd` holds the Mountain set |
 | `scripts/wardrobe.gd` | Mixes a random mandirigma from the cut sprites of their village: in the arena, in the village and as a portrait |
-| `scripts/people.gd` | Names, traits, stories and looks of new mandirigmas |
+| `scripts/people.gd` | Names, traits, stories and looks of random mandirigmas, set aside for now (`People.random`) |
 | `scripts/fighter.gd` | Planted-foot stepping, cloth motion, the fighter's picture in the arena |
 | `scripts/puppet.gd` | Skeleton and part drawing on a small pixel grid |
 | `scripts/pixel_part.gdshader` | Keeps turning parts in crisp, original-colour pixels |

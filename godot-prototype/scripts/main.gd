@@ -109,6 +109,7 @@ func _ready() -> void:
 	People.restore()
 	Season.names = NAMES
 	Season.factions = FACTIONS
+	People.settle()
 	Season.restore()
 	Season.play(false)
 	if Care.lead: # as it was left
@@ -1105,20 +1106,20 @@ func _build_picker(layer: CanvasLayer) -> void:
 	layer.add_child(picker)
 	var heading := _label(picker, Rect2(140, 14, 1000, 44), 30, HORIZONTAL_ALIGNMENT_CENTER)
 	heading.name = "Heading"
-	for k in 4:
+	for k in 4 if People.random else 3:
 		var page := Control.new()
 		picker.add_child(page)
 		pages.append(page)
 		var tab := _button(picker, "tab%d" % k, FACTIONS[k] if k < 3 else "Favorites", _show_page.bind(k))
-		tab.position = Vector2(242 + k * 202, 64)
+		tab.position = Vector2((242 if People.random else 343) + k * 202, 64)
 		tab.custom_minimum_size = Vector2(190, 48)
 	var order: Array = Fighter.data.order
 	for k in order.size():
 		_cell(pages[k / 19], k % 19, order[k])
-	var row := [["stranger", "Random mandirigma", _choose_stranger], ["keep", "Keep", _keep], ["close", "Back to the fight", func(): picker.hide()]]
+	var row := [["close", "Back to the fight", func(): picker.hide()]] if not People.random else [["stranger", "Random mandirigma", _choose_stranger], ["keep", "Keep", _keep], ["close", "Back to the fight", func(): picker.hide()]]
 	for k in row.size():
 		var b := _button(picker, row[k][0], row[k][1], row[k][2])
-		b.position = Vector2(250 + k * 264, 656)
+		b.position = Vector2(646 - row.size() * 132 + k * 264, 656)
 		b.custom_minimum_size = Vector2(252, 48)
 	picker.hide()
 
@@ -1172,13 +1173,12 @@ func _keep() -> void:
 
 
 func _show_page(faction: int) -> void:
-	for k in 4:
+	for k in pages.size():
 		pages[k].visible = k == faction
 		buttons["tab%d" % k].modulate = Color.WHITE if k == faction else Color(1, 1, 1, 0.55)
 
 
-func _open_picker(i: int) -> void:
-	choosing = i
+func _fill_favorites() -> void:
 	for c in pages[3].get_children():
 		pages[3].remove_child(c)
 		c.queue_free()
@@ -1189,9 +1189,15 @@ func _open_picker(i: int) -> void:
 		_cell(pages[3], k, People.favorites[k])
 	if People.favorites.is_empty():
 		_label(pages[3], Rect2(140, 320, 1000, 60), 22, HORIZONTAL_ALIGNMENT_CENTER).text = "Nobody yet. Meet a random mandirigma, and keep the ones you like, up to ten."
-	var now: String = picked[i]
+	var now: String = picked[choosing]
 	buttons.keep.disabled = not People.is_new(now)
 	buttons.keep.text = "Keep %s" % NAMES[now] if not now in People.favorites else "Let %s go" % NAMES[now]
+
+
+func _open_picker(i: int) -> void:
+	choosing = i
+	if People.random:
+		_fill_favorites()
 	for id in cells: # the seriously hurt cannot be chosen
 		cells[id][0].disabled = Care.unfit(id)
 		cells[id][0].modulate = Color(0.6, 0.55, 0.55) if Care.unfit(id) else Color.WHITE
@@ -1199,7 +1205,7 @@ func _open_picker(i: int) -> void:
 	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
 	for id in cells:
 		_show_face(id)
-	_show_page(Lodge.faction_of(now))
+	_show_page(Lodge.faction_of(picked[i]))
 	picker.show()
 
 

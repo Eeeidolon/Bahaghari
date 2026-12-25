@@ -891,6 +891,7 @@ const VICTORY := {
 }
 
 
+static var many := false ## River and Hawk are set aside: everyone moves as at first
 const WAYS := ["", ".river", ".hawk"]
 const WAY_NAMES := {"": "Mountain", "river": "River", "hawk": "Hawk"}
 static var _guards := {}
@@ -899,6 +900,8 @@ static var _guards := {}
 ## The way a fighter moves, written "blade", "blade.river" or "blade.hawk".
 ## A person keeps the same way for life. The known people share the three out evenly.
 static func way_of(id: String, type: String) -> String:
+	if not many:
+		return type
 	var n := 0
 	if People.KNOWN.has(id):
 		for other in People.KNOWN:

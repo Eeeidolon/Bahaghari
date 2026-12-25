@@ -86,11 +86,19 @@ static func six(faction: int, besides: Array = []) -> Array:
 	for k in kinds.slice(0, 6):
 		var id := ""
 		for turn in 12:
-			id = People.someone(faction, k, randf, besides + all)
+			id = _one(faction, k, besides + all)
 			if k == "heavy" or not _big(id) or (all + ([] if "heavy" in all.map(Tribe.kind) or not "heavy" in kinds.slice(0, 6) else [""])).filter(func(one): return one == "" or _big(one)).size() < 2:
 				break
 		all.append(id)
 	return all
+
+
+static func _one(faction: int, kind: String, not_these: Array) -> String:
+	if People.random:
+		return People.someone(faction, kind, randf, not_these)
+	var two := ["a", "b"].map(func(k): return "%s-%s-%s" % [Wardrobe.VILLAGES[faction], kind, k])
+	var free := two.filter(func(id): return not id in not_these)
+	return (free if free else two).pick_random()
 
 
 static func _big(id: String) -> bool:
@@ -412,15 +420,27 @@ static func _taken() -> Array:
 	return s.team + s.rivals[0] + s.rivals[1] + s.rivals[2] + [s.guest.get("id", "")]
 
 
-## Somebody new from a village, of a class that is missing if there is one.
+## Somebody new from a village, of a class that is missing if there is one. Of the known people
+## the fallen do not come back, unless in the end nobody else is left: then it is a child who
+## carries the name.
 static func _fresh(faction: int, beside: Array) -> String:
 	var kinds: Array = BoutSim.CLASSES.keys()
 	var other := kinds.filter(func(k): return not beside.any(func(one): return Tribe.kind(one) == k))
-	var id := People.someone(faction, (other if other else kinds).pick_random(), randf, _taken() + s.fallen.map(func(d): return d.id))
+	var id := _known(faction, other) if not People.random else People.someone(faction, (other if other else kinds).pick_random(), randf, _taken() + s.fallen.map(func(d): return d.id))
 	Tribe.folk.erase(id)
 	s.bouts.erase(id)
 	s.wins.erase(id)
 	return id
+
+
+static func _known(faction: int, kinds: Array) -> String:
+	var gone: Array = s.fallen.map(func(d): return d.id)
+	var all: Array = Fighter.data.order.filter(func(id): return not id.begins_with("datu") and Lodge.faction_of(id) == faction and not id in _taken())
+	var able := all.filter(func(id): return not id in gone)
+	if able.is_empty():
+		able = all
+	var other := able.filter(func(id): return Tribe.kind(id) in kinds)
+	return (other if other else able).pick_random()
 
 
 ## Who died is remembered, and someone takes the empty place.

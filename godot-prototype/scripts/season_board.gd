@@ -263,7 +263,8 @@ func found() -> void:
 func meet() -> void:
 	var l := _page("Six want to fight for you", "Choose three. Everyone starts at level 1, and others may join you later.")
 	var last: String = three[-1] if three else met[0]
-	_line(l, Rect2(LEFT, 568, WIDE, 30), "%s. %s" % [People.of(last).name, People.of(last).story], 15, Lodge.STRAW, false, MIDDLE)
+	if People.is_new(last):
+		_line(l, Rect2(LEFT, 568, WIDE, 30), "%s. %s" % [People.of(last).name, People.of(last).story], 15, Lodge.STRAW, false, MIDDLE)
 	for k in 6:
 		var id: String = met[k]
 		var x := LEFT + 2 + k * 164
@@ -279,7 +280,8 @@ func meet() -> void:
 		_line(l, Rect2(x + 4, 270, 148, 32), l.names[id], 22, Lodge.GOLD, true, MIDDLE)
 		_line(l, Rect2(x + 4, 298, 148, 26), _class(id), 16, Lodge.STRAW, false, MIDDLE)
 		var nature := People.trait_of(id)
-		_line(l, Rect2(x + 4, 322, 148, 24), nature[0], 16, Lodge.IVORY, true, MIDDLE)
+		if nature:
+			_line(l, Rect2(x + 4, 322, 148, 24), nature[0], 16, Lodge.IVORY, true, MIDDLE)
 		var own := Tribe.born(id, Tribe.kind(id), false)
 		for row in 6:
 			var a: int = Tribe.SHOWN[row]

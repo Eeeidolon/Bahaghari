@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: back to the known mandirigmas
+
+- Random mandirigmas are set aside. Quick Fight and the campaign use only the 54 known mandirigmas and the three Datus, with their looks, sizes and stances from before the big changes.
+- The River and Hawk movements are set aside with them; everyone moves as at first.
+- Death, tiers, the smith and heirlooms stay. In the campaign the fallen do not come back while anyone else from their village is left.
+- A campaign saved with random people goes on with known ones of the same village, and of the same class while one is free. Levels, talents and wounds stay, and a copy of the old save is kept.
+- Validation: all 57 are pixel for pixel as in the version before the changes, in four poses, except one Skirmisher dodge with a later fix; 30 saved campaigns carried over; 93 full fights; 8,100 bouts equal to the live rules; villages, seasons, screens, injuries and simulated campaigns; the packed page in Chromium.
+
 ## 2026-12-25 — Godot prototype: random mandirigmas in the original art
 
 - The 54 mandirigmas and three Datus are again the ones cut from the original sprites. Everything painted by code is removed, and so is the button that switched between the two.
