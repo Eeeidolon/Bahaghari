@@ -289,13 +289,58 @@ def helper(who):
     return views
 
 
+# Neighbours, cut from the full-size people the live village was drawn from: the sheet, the row,
+# how far the hem is from the soles (a part of the height), and for the children other cloth.
+SOURCES = "../art/sprites/unified/sources/citizens-%s.png"
+CITIZENS = {"elder": ("a", 0, .185, None), "potter": ("a", 2, .185, None), "fisher": ("b", 0, .25, None), "weaver": ("b", 1, .165, None),
+            "child-a": ("b", 1, .165, "red"), "child-b": ("b", 0, .25, "moss")}
+
+
+def citizen(who):
+    """Five standing views in a row; front, side and back are the first, third and last."""
+    page, row, up, cloth = CITIZENS[who]; im = np.array(Image.open(SOURCES % page).convert("RGBA")); solid = im[..., 3] > 110
+    label, n = nd.label(nd.binary_dilation(solid, iterations=2)); found = [(s, i + 1) for i, s in enumerate(nd.find_objects(label)) if (label[s] == i + 1).sum() > 4000]
+    found.sort(key=lambda f: f[0][0].start); five = sorted(found[row * 5:row * 5 + 5], key=lambda f: f[0][1].start); cells = []
+    high = max(s[0].stop - s[0].start for s, _ in five) - 4; k = 208 / high
+    for s, i in (five[0], five[4], five[2]):
+        a = im[s].astype("float32"); a[(label[s] != i) | ~solid[s]] = 0
+        if cloth: a = child(a, cloth)
+        a[..., :3] *= a[..., 3:] / 255; a = cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_AREA); m = a[..., 3] > 127
+        b = np.zeros(a.shape, "uint8"); b[m, :3] = np.clip(a[m, :3] / (a[m, 3:] / 255), 0, 255); b[m, 3] = 255
+        rows = np.nonzero(m.any(1))[0]; cols = np.nonzero(m[rows[0]:rows[-1] // 2].any(0))[0]; cells.append(place(b, (cols[0] + cols[-1]) // 2, rows[-1]))
+    front, back, body = cells; tall = FOOT - np.nonzero(body[..., 3].any(1))[0][0]; hem = int(FOOT - tall * up)
+    lender = "olive-rattan-skirmisher-b"; _, leg, h2, t2, _ = side_parts(steady(poses(Image.open(SHEETS + lender + ".png").convert("RGBA"), DATA[lender]["rows"][3])), lender, False)
+    k2 = tall / t2 * .92; a = leg.astype("float32"); a[..., :3] *= a[..., 3:] / 255
+    a = cv2.warpAffine(a, np.float32([[k2, 0, W / 2 * (1 - k2)], [0, k2, FOOT * (1 - k2)]]), (W, H), flags=cv2.INTER_LINEAR); m = a[..., 3] > 127
+    leg = np.zeros((H, W, 4), "uint8"); leg[m, :3] = np.clip(a[m, :3] / (a[m, 3:] / 255), 0, 255); leg[m, 3] = 255
+    thigh, y0 = fill_up(leg, int(FOOT - (FOOT - h2) * k2), tall); leg[:y0] = 0; shut = close(body, hem, None, body)
+    info = {"staff": False, "tall": int(tall), "hem": hem, "top": int(y0), "ankle": joints(leg, y0, tall), "from": 0, "hip": hip(shut, hem, False), "size": .64 if cloth else .9}
+    return np.hstack([front, back, shut, thigh]), info
+
+
+def child(a, cloth):
+    """The same hand's drawing with a child's build, a larger head on a shorter body, in other cloth."""
+    solid = a[..., 3] > 0; hsv = cv2.cvtColor(a[..., :3].astype("uint8"), cv2.COLOR_RGB2HSV).astype(int); high, wide = a.shape[:2]; y = np.arange(high)[:, None]
+    hue, full, light = (hsv[..., k] for k in range(3)); r, b = a[..., 0], a[..., 2]
+    if cloth == "red": m = solid & (b >= r - 6) & (light > 32) & (y > high * .3)  # blue and green cloth
+    else: m = solid & (hue > 10) & (hue < 26) & (full < 125) & (light > 90) & (y > high * .3) & (y < high * .8)  # undyed cloth, not skin
+    if cloth == "red": hsv[m, 0] = 6; hsv[m, 1] = np.clip(full[m] * 1.1 + 95, 0, 170); hsv[m, 2] = np.clip(light[m] * 1.35, 0, 255)
+    else: hsv[m, 0] = 34; hsv[m, 1] = np.clip(full[m] * 1.05, 0, 255); hsv[m, 2] = light[m] * .68
+    a[..., :3] = cv2.cvtColor(hsv.astype("uint8"), cv2.COLOR_HSV2RGB); neck = high * .32; tall = int(neck + (high - neck) * .74)
+    ys = np.arange(tall); back = np.where(ys < neck, ys, neck + (ys - neck) / .74); slim = 1 - .16 * np.clip((ys - neck) / (high * .05), 0, 1); mid = wide / 2 # the shoulders narrow gradually
+    xs = (np.arange(wide)[None] - mid) / slim[:, None] + mid; ok = (xs >= 0) & (xs < wide); out = a[np.clip(back.astype(int), 0, high - 1)[:, None], np.clip(xs.astype(int), 0, wide - 1)].copy(); out[~ok] = 0
+    return out
+
+
 HELPERS = {"garden-tender": "tools/helpers/garden-tender.png", "healer": "tools/helpers/healer.png", "requests": "tools/helpers/requests.png"}
 
 if __name__ == "__main__":
     data = DATA; os.makedirs(OUT, exist_ok=True)
     book = OUT + "figures.json"; figures = json.load(open(book)) if os.path.exists(book) else {}
-    for who in sys.argv[1:] or list(data) + list(HELPERS):
+    for who in sys.argv[1:] or list(data) + list(HELPERS) + list(CITIZENS):
         shaft = who == "datu-1" or "-spear-" in who or "-staff-" in who
+        if who in CITIZENS:
+            sheet, figures[who] = citizen(who); Image.fromarray(thrifty(sheet)).save(OUT + who + ".png", optimize=True); print(who, figures[who]); continue
         if who in HELPERS: cells = helper(who)
         else:
             im = Image.open(SHEETS + who + ".png").convert("RGBA"); cells = [steady(poses(im, data[who]["rows"][v])) for v in VIEWS]

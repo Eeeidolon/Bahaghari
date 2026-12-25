@@ -219,7 +219,7 @@ static func stats(f: Dictionary) -> Dictionary:
 static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: Array, kind: String) -> Dictionary:
 	var p: Array = own if own else PROFILES[kind]
 	var shoots: bool = RANGED.has(kind)
-	var well := Care.HURT_FORCE if f.get("hurt", false) else 1.0
+	var well: float = (Care.HURT_FORCE if f.get("hurt", false) else 1.0) * f.get("force", 1.0)
 	return {
 		"max_hp": js_round((32 + p[5] * 2.4) * well),
 		"attack": well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),

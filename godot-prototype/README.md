@@ -6,7 +6,7 @@ factions, plus the three Datus, rebuilt as jointed characters. The live browser
 game is separate and unchanged.
 
 Open this folder in Godot 4.8 and press Play. **Change fighter** and
-**Random pair** choose who fights. The game opens in a small village: walk with the arrow keys or WASD, or tap; **Arena Gate** leads to the fights and **Village** leads back.
+**Random pair** choose who fights. The game opens with two choices: the campaign "Three Seasons, One Honor" (its first season, Tagtanim, is playable) or Quick Fight, each with its own levels, gold and injuries. Quick Fight has a small village: walk with the arrow keys or WASD, or tap; **Arena Gate** leads to the fights and **Village** leads back.
 
 | File | Purpose |
 | --- | --- |
@@ -29,6 +29,8 @@ godot --headless --path . --script tests/parity.gd -- /tmp/ref.json   # rules ma
 godot --headless --path . --script tests/tribe.gd -- 0   # talent rules, and what each skill is worth (parts 0 to 3)
 godot --headless --path . --script tests/balance.gd -- 0 # who beats whom, shots against close combat; 1 and 2: what attributes are worth
 godot --headless --path . --script tests/care.gd   # days, gold, injuries and healing beds
+godot --headless --path . --script tests/season.gd -- 0 40   # the campaign's rules, saves and whole seasons (other part numbers: other seasons)
+godot --path . --script tests/season_screens.gd -- 0 [folder] [seed]   # plays Tagtanim by its buttons (0, 1 or 2: the village)
 godot --path . --script tests/lodge.gd -- /tmp   # presses the mandirigma screens and takes pictures
 godot --headless --path . --script tests/soak.gd -- 1 171             # whole fights at 60 fps, every fighter
 godot --headless --path . --script tests/grip.gd                       # both hands stay on long weapons

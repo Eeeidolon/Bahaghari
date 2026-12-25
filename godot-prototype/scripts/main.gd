@@ -148,8 +148,10 @@ func _ready() -> void:
 	camera.limit_bottom = 1024
 	add_child(camera)
 	Care.on = start_in_village
-	Tribe.restore()
-	Care.restore()
+	Season.names = NAMES
+	Season.factions = FACTIONS
+	Season.restore()
+	Season.play(false)
 	if Care.lead: # as it was left
 		_send_left(Care.lead)
 	_build_hud()
@@ -157,12 +159,13 @@ func _ready() -> void:
 	new_fight(int(randi() % 100000))
 	if start_in_village:
 		_open_village()
+		village.season.start()
 
 
 func new_fight(value: int, again := false) -> void:
 	seed_value = value
 	earning = not again
-	var stand_in := "" if again else _stand_ins()
+	var stand_in := "" if again or Season.on else _stand_ins()
 	if Care.on and Care.lead != picked[0]:
 		Care.lead = picked[0]
 		Care.save()
@@ -203,6 +206,7 @@ func new_fight(value: int, again := false) -> void:
 	_fit(message, stand_in if stand_in else "%s faces %s." % [_name(0), _name(1)], 22)
 	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
+	_show_buttons()
 
 
 ## Whoever is seriously hurt stays in the Healing House and a clan mate steps in.
@@ -234,7 +238,8 @@ func _sheet(i: int) -> Dictionary:
 		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
 			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id)}
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
-		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id)}
+		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id),
+		"force": Season.FORCE[Season.s.fight.grade] if i == 1 and Season.on and Season.s.fight else 1.0}
 
 
 func _move_of(e: Dictionary, roll: int) -> String:
@@ -568,7 +573,9 @@ func step(delta: float) -> void:
 		_fit(banner, "%s wins" % winner, 38)
 		plaque.show()
 		_fit(message, result.events[-1].text, 22)
-		if earning: # a replay teaches nothing new
+		if Season.on:
+			_campaign_end()
+		elif earning: # a replay teaches nothing new
 			earning = false
 			var before := Care.gold
 			var fresh := Care.after_fight(picked, ending.winner, ending.how, randf)
@@ -924,6 +931,9 @@ func _build_hud() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	layer.add_child(row)
+	_button(row, "help", "Help them up: +1 honor", _reply.bind("help"))
+	_button(row, "boast", "Boast to the crowd: +10 gold", _reply.bind("boast"))
+	_button(row, "home", "Back to the village", _reply.bind(""))
 	_button(row, "fight", "New fight", func(): new_fight(int(randi() % 100000)))
 	_button(row, "tribe", "Mandirigmas", _open_lodge)
 	_button(row, "random", "Random pair", random_pair)
@@ -946,6 +956,9 @@ func _build_hud() -> void:
 	village.to_hall.connect(func(id: String, page: String): lodge.open(id, page))
 	village.to_arena.connect(_leave_village)
 	village.to_faction.connect(_lead_faction)
+	village.to_play.connect(_play)
+	village.to_bout.connect(_campaign_fight)
+	_show_buttons()
 	lodge.wanted.connect(func(id: String, side: int):
 		picked[side] = id
 		lodge.hide()
@@ -968,6 +981,70 @@ func _button(row: Node, id: String, text: String, action: Callable) -> Button:
 	row.add_child(b)
 	buttons[id] = b
 	return b
+
+
+## Other levels, other gold: the campaign as it was left, or Quick Fight.
+func _play(campaign: bool) -> void:
+	Season.play(campaign)
+	if campaign and Season.s.fight:
+		_campaign_fight()
+		return
+	picked = [Season.s.team[0], Season.s.rivals[Season.others()[0]][0]] if campaign else ["olive-rattan-blade-a", "indigo-clay-spear-b"]
+	if not campaign and Care.lead:
+		_send_left(Care.lead)
+	new_fight(int(randi() % 100000))
+	_open_village()
+	if campaign:
+		village.season.now()
+
+
+func _campaign_fight() -> void:
+	var f: Dictionary = Season.s.fight
+	picked = [f.id, f.foe]
+	village.hide()
+	show()
+	hud.show()
+	crowd.set_enabled(sound.enabled)
+	new_fight(f.seed)
+	_fit(message, "The feast is watching." if f.feast else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)], 22)
+
+
+var outcome := "" ## what a campaign fight brought, shown again after a replay
+
+
+func _campaign_end() -> void:
+	if earning:
+		earning = false
+		var won: bool = ending.winner == 0
+		var foe := _name(1)
+		outcome = " ".join(Season.fought(won, ending.how, randf))
+		var grown := Season.xp(picked[0], won)
+		if grown:
+			outcome += " %s reaches level %d." % [_name(0), grown]
+		if won:
+			outcome += " What now for %s?" % foe
+	_fit(message, outcome, 22)
+	_show_buttons()
+
+
+## The answer to the crowd ends the day.
+func _reply(what: String) -> void:
+	if Season.s.after.is_empty():
+		return
+	Season.answer(what)
+	_open_village()
+	village.season.now()
+
+
+## Quick Fight has every button. In the campaign the fight is what was agreed.
+func _show_buttons() -> void:
+	for id in ["fight", "random", "swap0", "swap1", "village", "tribe"]:
+		buttons[id].visible = not Season.on
+	buttons.replay.visible = not Season.on or ended
+	var after: Dictionary = Season.s.get("after", {}) if Season.on and ended else {}
+	buttons.help.visible = after.get("won", false)
+	buttons.boast.visible = buttons.help.visible
+	buttons.home.visible = not after.is_empty() and not after.won
 
 
 func random_pair() -> void:

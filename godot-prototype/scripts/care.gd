@@ -6,7 +6,6 @@ extends RefCounted
 ## A light injury costs 5% instead of the live 14%: here that wins one even fight in four, not one in fifteen.
 
 const MOST_BEDS := 4
-const SAVE := "user://care.json"
 const KEY := "dangal-prototype-care"
 const WIN := 16
 const LOSS := 6
@@ -48,7 +47,7 @@ static func in_bed(id: String) -> bool:
 
 ## How many days of the injury one night takes away.
 static func _pace(id: String, bed: bool) -> int:
-	return 1 + (1 + int(hurt[id].type == "minor") if bed else 0) # the healer's strength is minor wounds
+	return 1 + (1 + int(hurt[id].type == "minor") if bed else 0) + int(Season.on and Lodge.faction_of(id) == 1) # the healer's strength is minor wounds; in the campaign Indigo Clay heals fastest
 
 
 ## Days until this one is well, if nothing changes.
@@ -99,6 +98,15 @@ static func end_day(fresh: Array = []) -> Array:
 	return well
 
 
+## One more night's healing for these.
+static func heal(ids: Array) -> void:
+	for id in ids:
+		hurt[id].days -= _pace(id, in_bed(id))
+	for id in ids:
+		if hurt[id].days <= 0:
+			hurt.erase(id)
+
+
 ## After a fight: pay, injuries, and the night. `pair` is left and right, and the left
 ## side is yours. `luck` gives numbers from 0 to 1. Returns who got hurt.
 static func after_fight(pair: Array, winner: int, how: String, luck: Callable) -> Array:
@@ -123,27 +131,23 @@ static func after_fight(pair: Array, winner: int, how: String, luck: Callable) -
 static func save() -> void:
 	if not (Tribe.saving and on):
 		return
-	var words_ := JSON.stringify({"day": day, "gold": gold, "beds": beds, "hurt": hurt, "lead": lead})
-	var shelf = Tribe._shelf()
-	if shelf:
-		shelf.setItem(KEY, words_)
-		return
-	var out := FileAccess.open(SAVE, FileAccess.WRITE)
-	if out:
-		out.store_string(words_)
+	Tribe.put(KEY + Tribe.book, JSON.stringify({"day": day, "gold": gold, "beds": beds, "hurt": hurt, "lead": lead}))
 
 
-## Takes back only what makes sense, so a damaged file does no harm.
-static func restore() -> void:
+static func fresh() -> void:
 	day = 1
 	gold = 40
 	beds = [1, 1, 1]
 	hurt = {}
 	lead = ""
+
+
+## Takes back only what makes sense, so a damaged file does no harm.
+static func restore() -> void:
+	fresh()
 	if not (Tribe.saving and on):
 		return
-	var shelf = Tribe._shelf()
-	var kept = shelf.getItem(KEY) if shelf else (FileAccess.get_file_as_string(SAVE) if FileAccess.file_exists(SAVE) else null)
+	var kept = Tribe.take(KEY + Tribe.book)
 	var was = JSON.parse_string(kept) if kept else null
 	if not was is Dictionary:
 		return
@@ -158,7 +162,7 @@ static func restore() -> void:
 		for id in was.hurt:
 			var one = was.hurt[id]
 			if id in Fighter.data.order and not id.begins_with("datu") and one is Dictionary and one.get("type") in ["minor", "serious"]:
-				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 3), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
+				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 5), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
 
 
 static func _number(value, otherwise: float) -> float:

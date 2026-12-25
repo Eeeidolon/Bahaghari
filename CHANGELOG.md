@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Tagtanim, the campaign's first season
+
+- The prototype opens with a choice: the new campaign "Three Seasons, One Honor", or Quick Fight as before. The campaign keeps its own levels, gold, beds and injuries, so Quick Fight's stay as they were.
+- Choose one of three villages (Olive Rattan farms better, Indigo Clay heals faster, Rust Sand earns more), then three of six mandirigmas. Everyone starts at level 1.
+- Eight days with one thing to do on each: answer a challenge, train, work the farm, or rest. Messengers wait up to three days with an easy, even or hard fight. The first no is free, later ones cost honor.
+- After a win, help the loser up (honor and a friendlier village) or boast (gold and a grudge). Friends send food or a healer, grudges bring harder challengers worth more honor. Once a season the Datu can fight in someone's place.
+- With enough honor someone comes to join. The season ends with a feast: the two rivals' fighters meet and the winner faces yours, then the villages are ranked.
+- The campaign village has ordinary people: a weaver, a fisher, a potter, an elder and two children, built from the live game's full-size villager drawings. More of them come as honor grows.
+- Tag-ulan and Tag-ani are not built yet. The live game is unchanged.
+- Validation: new `tests/season.gd` (rules, separate and damaged saves, 480 whole seasons, none stuck) and `tests/season_screens.gd` (seasons played by their buttons with all three villages, 0 problems); village life, healing, hall, talents and fight screens; 171 full fights; 8,100 bouts still equal to the live rules; first day played, reloaded in the middle of a fight and finished in a browser.
+
 ## 2026-12-25 — Godot prototype: choose your faction from the village
 
 - A Change button beside the village's name opens a board with the three factions, their Datus, beds and hurt. Choosing one goes straight to its village and puts its fighter on the left side.

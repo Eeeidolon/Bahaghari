@@ -21,5 +21,8 @@ func open() -> void:
 		l._text(body, Rect2(x, 462, 292, 28), "%d %s, %s" % [Care.beds[f], "bed" if Care.beds[f] == 1 else "beds", "%d hurt" % hurt if hurt else "nobody hurt"], 17, Lodge.STRAW, Lodge.PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
 		var go := l._press(body, Rect2(x + 26, 498, 240, 52), "You are here" if here else "Lead this faction", func(): village.change_faction(f))
 		go.disabled = here
-	l._press(body, Rect2(535, 574, 210, 48), "Close", hide)
+	l._press(body, Rect2(424, 574, 210, 48), "Main menu", func():
+		hide()
+		village.season.start())
+	l._press(body, Rect2(646, 574, 210, 48), "Close", hide)
 	show()

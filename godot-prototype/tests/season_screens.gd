@@ -1,0 +1,248 @@
+extends SceneTree
+## Plays Tagtanim through its screens, by its buttons, and looks for words that do not
+## fit, things that cover each other and days that cannot go on.
+## godot --path . --script tests/season_screens.gd -- 0|1|2 [folder for pictures] [seed]
+
+var bad := {}
+var main
+var v: Village
+var b: SeasonBoard
+var folder := ""
+var who := "0"
+var taken := {}
+
+
+func _init() -> void:
+	Tribe.saving = false
+	var a := OS.get_cmdline_user_args()
+	who = a[0]
+	folder = a[1] if a.size() > 1 and a[1] != "-" else ""
+	seed(int(a[2]) if a.size() > 2 else 3 + int(who))
+	main = load("res://game.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set_process(false)
+	v = main.village
+	v.set_process(false)
+	b = v.season
+	seed(int(a[2]) if a.size() > 2 else 3 + int(who))
+	_check(b.visible and not Season.on, "the game opens with the choice")
+	await _look("start")
+	_tap("Begin")
+	await _look("villages")
+	_all("Lead this village")[int(who)].pressed.emit()
+	await _look("six")
+	for k in 4:
+		(b.body.get_node("meet%d" % k) as Button).pressed.emit()
+	await _look("three")
+	_check(b.three.size() == 3, "three and no more")
+	_tap("Begin Tagtanim")
+	_wait(1.0)
+	_check(Season.on and v.faction == int(who) and b.visible, "the first morning")
+	await _village()
+	var turns := 0
+	while not Season.s.over and turns < 30:
+		turns += 1
+		b.now()
+		if Season.feast_day():
+			await _look("feast")
+			_send()
+			await _fight()
+			continue
+		await _look("day%d" % Season.s.day)
+		if Season.s.day == 4 and not Season.s.visited: # so that every run meets one
+			Season.s.honor[Season.ours()] = 6
+			Season._visits()
+			b.now()
+			await _look("someone came")
+		if Season.s.guest:
+			await _rooms()
+			b.visitor()
+			await _look("visitor")
+			_tap("Welcome them")
+			_wait(1.0)
+			_check(Season.s.team.size() == 4, "they joined")
+			_check(v.folk.any(func(one): return one.id == Season.s.team[3]) or v.trainees.any(func(t): return t.f.id == Season.s.team[3]), "and live here")
+			b.now()
+		var day: int = Season.s.day
+		var things: Array = range(4).map(func(k): return b.body.get_node("thing%d" % k)).filter(func(t): return not t.disabled)
+		var t: Button = b.body.get_node("thing0")
+		if t.disabled or randf() < 0.3 or Season.s.team.filter(Care.is_hurt).size() > 1:
+			t = things.pick_random()
+		var which := t.name
+		t.pressed.emit()
+		if which == "thing0":
+			await _look("messengers%d" % Season.s.offers.size())
+			if Season.s.offers.size() == 3:
+				_all("Say no")[0].pressed.emit()
+				await _look("after a no")
+			var yes := _all("Accept").filter(func(x): return not x.disabled)
+			if yes.is_empty():
+				b.errand("farm")
+			else:
+				yes[0].pressed.emit()
+				await _look("send")
+				_send()
+				await _fight()
+		elif which == "thing1":
+			await _look("train")
+			_send()
+		_wait(1.0)
+		if day == 3 or day == 6:
+			await _village()
+		_check(Season.s.day == day + 1, "day %d ended after %s" % [day, which])
+	b.now()
+	await _look("standings")
+	_check(Season.s.over and not Season.free_day(), "the season ends")
+	_tap("Walk around the village")
+	b.errand("farm")
+	_check(b.visible and Season.s.over, "no more errands afterwards")
+	b.start()
+	await _look("start again")
+	_tap("Quick Fight")
+	_wait(0.3)
+	_check(not Season.on and v.arena_button.text == "Arena" and v.trainees.size() == 2, "Quick Fight as before")
+	v.choice.open()
+	for k in bad:
+		print("PROBLEM ", k)
+	print("season screens %s, honor %s, problems %d" % [who, Season.s.honor, bad.size()])
+	quit()
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		bad[what] = true
+
+
+func _wait(seconds: float) -> void:
+	for i in int(seconds * 60):
+		v.step(1.0 / 60)
+
+
+func _all(words: String) -> Array:
+	return b.body.get_children().filter(func(c): return c is Button and c.text == words)
+
+
+func _tap(words: String) -> void:
+	var found := _all(words)
+	_check(found.size() > 0 and not found[0].disabled, "no button '%s'" % words)
+	if found:
+		found[0].pressed.emit()
+
+
+func _send() -> void:
+	for n in 6:
+		var c: Button = b.body.get_node_or_null("card%d" % n)
+		if c and not c.disabled:
+			c.pressed.emit()
+			return
+	_check(false, "nobody to send")
+
+
+func _fight() -> void:
+	_check(not v.visible and Season.s.fight, "the arena")
+	_check(["fight", "random", "swap0", "swap1", "village", "tribe", "help"].all(func(id): return not main.buttons[id].visible), "only the fight that was agreed")
+	var t := 0
+	while not main.ended and t < 20000:
+		main._process(1.0 / 20)
+		t += 1
+	await _picture("fight %s" % ("won" if main.buttons.help.visible else "lost"))
+	_check(main.buttons.help.visible or main.buttons.home.visible, "an answer is asked")
+	var words: String = main.message.text
+	main.buttons.replay.pressed.emit()
+	while not main.ended and t < 40000:
+		main._process(1.0 / 20)
+		t += 1
+	_check(main.message.text == words and Season.s.after, "a replay changes nothing")
+	if main.buttons.help.visible:
+		main.buttons[["help", "boast"].pick_random()].pressed.emit()
+	else:
+		main.buttons.home.pressed.emit()
+	_check(v.visible and b.visible, "home again")
+
+
+## Both houses, with the visitor in one and the hurt in the other.
+func _rooms() -> void:
+	b.hide()
+	for room in ["requests", "healer"]:
+		v._step_in(room)
+		_wait(0.5)
+		if room == "requests":
+			_check(v.folk.any(func(one): return one.id == Season.s.guest.id), "the visitor waits inside")
+		for one in v.folk:
+			v.datu.position = one.position + Vector2(0, 40)
+			v._look_around()
+			_check(v.prompt.visible, "a word with %s inside" % one.id)
+		await _picture(room)
+		if room == "healer":
+			v._see_patients()
+			await _picture("patients")
+			v.infirmary.hide()
+		v._step_out()
+		_wait(1.5)
+	b.now()
+
+
+func _village() -> void:
+	b.hide()
+	_wait(1.0)
+	_check(v.folk.filter(func(one): return one.title != "").size() >= 3, "ordinary people")
+	for one in v.folk:
+		v.datu.position = one.position + Vector2(0, 30)
+		v._talk(one)
+		v._look_around()
+		_check(one.said != "" and v.prompt.visible, "talking with " + one.id)
+		v._stop_talking()
+	v.datu.position = v._vec(v.layout.spawn)
+	for i in 1500:
+		v.step(1.0 / 60)
+		for one in v.folk:
+			_check(v.open_at(one.position), one.id + " is inside something")
+	await _picture("village day%d" % Season.s.day)
+	for i in v.ui.get_child_count():
+		for j in range(i + 1, v.ui.get_child_count()):
+			var p: Control = v.ui.get_child(i)
+			var q: Control = v.ui.get_child(j)
+			_check(not (p.visible and q.visible and p.get_global_rect().intersects(q.get_global_rect())), "on the screen %s covers %s" % [q.get_global_rect(), p.get_global_rect()])
+
+
+## Where the words of a label really are.
+func _ink(l: Label) -> Rect2:
+	var font := l.get_theme_font("font")
+	var size_ := l.get_theme_font_size("font_size")
+	var wide := minf(l.size.x, font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, l.size.x, size_).x)
+	var at := l.get_global_rect().position
+	at.x += (l.size.x - wide) * [0.0, 0.5, 1.0][l.horizontal_alignment]
+	return Rect2(at + Vector2(0, 3), Vector2(wide, l.get_line_count() * l.get_line_height() - 6))
+
+
+func _look(name_: String) -> void:
+	await process_frame
+	var things := []
+	for c in b.body.get_children():
+		if c is Button:
+			things.append([c.get_global_rect(), "'%s'" % c.text])
+			var wide: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
+			_check(wide < c.size.x - 12, "%s: '%s' is too long for its button" % [name_, c.text])
+			for l in c.get_children():
+				if l is Label:
+					_check(c.get_global_rect().grow(-4).encloses(_ink(l)), "%s: '%s' leaves its button" % [name_, l.text])
+	for c in b.body.get_children():
+		if c is Label and c.text:
+			var box := _ink(c)
+			if not things.any(func(t): return t[0].encloses(box) and t[1] == "''"):
+				things.append([box, "'%s'" % c.text])
+			_check(SeasonBoard.BOX.grow(-18).encloses(box), "%s: '%s' leaves the board" % [name_, c.text])
+	for i in things.size():
+		for j in range(i + 1, things.size()):
+			_check(not things[i][0].intersects(things[j][0]), "%s: %s covers %s" % [name_, things[i][1], things[j][1]])
+	await _picture(name_)
+
+
+func _picture(name_: String) -> void:
+	if folder == "" or taken.has(name_):
+		return
+	taken[name_] = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/s%s_%s.png" % [folder, who, name_.replace(" ", "_")])

@@ -8,6 +8,8 @@ extends CanvasLayer
 signal to_arena(id: String) ## a mandirigma to send, or "" for whoever is fighting
 signal to_faction(which: int) ## lead another faction from now on
 signal to_hall(id: String, page: String)
+signal to_play(campaign: bool)
+signal to_bout ## a campaign fight that Season has written down
 
 const WORLD := Vector2(1000, 562.5)
 const ZOOM := 1.28
@@ -36,6 +38,14 @@ const BADLY := ["Do not make me laugh. My ribs are listening.", "The healer says
 const PILLOWS := [Vector2(238, 306), Vector2(761, 306), Vector2(356, 306), Vector2(645, 306)] ## in the order beds are added
 const WAITING := [[Vector2(446, 350), Vector2(560, 350)], [Vector2(566, 376), Vector2(450, 376)]]
 const WINNER := ["Did you hear that crowd? They were shouting for me!", "It was closer than it looked. Do not tell the others."]
+const VISITOR := ["I walked two days to see if the stories were true.", "Your people eat well and laugh. That tells me enough."]
+const NEIGHBOURS := { ## in the campaign ordinary people live here too
+	"weaver": ["Weaver", "Every village has its own knots. Yours are hard ones.", "I am weaving a cloth for the feast. No, you may not see it."],
+	"elder": ["Elder", "I have seen sixty plantings. The quiet ones are the good ones.", "Win if you can, Datu. Help them up either way."],
+	"fisher": ["Fisher", "The river gives more to those who wait.", "I left the big one for tomorrow. It knows my face now."],
+	"potter": ["Potter", "Clay remembers every thumb. People too.", "I made six bowls for the feast. Try not to break these."],
+	"child-a": ["Child", "I can beat everyone! Except the ones who are awake.", "Is it true that you fought a crocodile, Datu?"],
+	"child-b": ["Child", "When I grow up I will carry two shields.", "I counted all the seedlings. There are a hundred and many."]}
 const INDOORS := 1.7
 const LAMPS := {"healer": [Vector2(214, 156), Vector2(785, 156)], "requests": [Vector2(342, 174), Vector2(657, 174)]}
 
@@ -68,6 +78,9 @@ var going := "" ## where to when the screen has gone dark: a house, "out" or not
 var guests := {} ## who the last fight sent to the story mat
 var infirmary := Infirmary.new()
 var choice := FactionBoard.new()
+var season := SeasonBoard.new()
+var arena_button: Button
+var menu_panel: Panel
 var change_button: Button
 var chosen := 0
 var purse: Label
@@ -144,7 +157,11 @@ func enter(which: int) -> void:
 	heading.text = "%s village" % main.FACTIONS[which]
 	infirmary.hide()
 	choice.hide()
+	season.hide()
 	change_button.show()
+	change_button.text = "Menu" if Season.on else "Change"
+	arena_button.text = "Today" if Season.on else "Arena"
+	signs.arena.text = "Challenges" if Season.on else layout.places.arena.name
 	_tell_day()
 	show()
 	step(0.0)
@@ -206,11 +223,47 @@ func _at_a_door(want: Vector2) -> void:
 	if _box(layout.gate).has_point(datu.position):
 		datu.position = _vec(layout.places.arena.at)
 		datu.velocity = Vector2.ZERO
+		_to_arena()
+
+
+## In Quick Fight straight there, in the campaign first to whoever waits for an answer.
+func _to_arena(id := "") -> void:
+	if not Season.on:
+		to_arena.emit(id)
+	elif not going and not climb:
+		datu.path = []
+		season.errand("fight")
+
+
+func _today() -> void:
+	if not Season.on:
 		to_arena.emit("")
+	elif not going and not climb:
+		season.now()
 
 
 func _tell_day() -> void:
-	purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
+	menu_panel.position.y = 6.0 if Season.on else 14.0 # above the signs, some of which reach higher
+	menu_panel.size = Vector2(530, 48) if Season.on else Vector2(230, 54)
+	purse.position.y = 11.0 if Season.on else 14.0
+	purse.size.x = menu_panel.size.x - 20
+	if not Season.on:
+		purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
+		return
+	var s := Season.s
+	purse.text = "%s     Honor %d     Food %d     %d gold" % ["Tagtanim is over" if s.over else "The feast" if s.day > Season.DAYS else "Tagtanim, day %d of %d" % [s.day, Season.DAYS], s.honor[s.faction], s.food, Care.gold]
+
+
+## The night passes behind a dark screen, and the new day begins.
+func morning() -> void:
+	infirmary.hide()
+	_stop_talking()
+	going = "morning"
+
+
+## Everyone who lives and fights here.
+func _clan() -> Array:
+	return Season.s.team.duplicate() if Season.on else Fighter.data.order.slice(faction * 19, faction * 19 + 18)
 
 
 ## The room once more after something changed: dark for a moment, and the board again.
@@ -235,6 +288,11 @@ func _through_the_door(delta: float) -> void:
 	if going and veil.color.a >= 1.0:
 		if going == "out":
 			_step_out()
+		elif going == "morning":
+			guests.clear()
+			enter(faction)
+			season.now()
+			veil.color.a = 1.0
 		elif going == "faction":
 			to_faction.emit(chosen)
 			veil.color.a = 1.0
@@ -305,7 +363,9 @@ func _step_in(room: String) -> void:
 	host.position.x += 26 if room == "healer" else 40
 	# The last fight's loser or winner, and others with nothing better to do.
 	var busy: Array = outside.folk.map(func(v): return v.id) + outside.trainees.map(func(t): return t.f.id)
-	var free: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 18).filter(func(id): return not id in busy and not id in guests.values())
+	if Season.on and Season.s.guest:
+		guests.requests = Season.s.guest.id
+	var free: Array = _clan().filter(func(id): return not id in busy and not id in guests.values())
 	if room == "healer":
 		_patients(free)
 	var spots: Array = [] if room == "healer" else [[Vector2(586, 452), Vector2(490, 452)], [Vector2(338, 330), Vector2(420, 332)], [Vector2(420, 332), Vector2(338, 330)]]
@@ -316,7 +376,7 @@ func _step_in(room: String) -> void:
 		var v := _someone(guests[room] if known else free[k], spots[k][0])
 		v.post = spots[k][1]
 		if known:
-			v.lines = WINNER
+			v.lines = VISITOR if Season.on and Season.s.guest else WINNER
 	for v in folk:
 		v.look(v.post)
 	heading.text = layout_name(room)
@@ -446,8 +506,8 @@ func _furnish() -> void:
 
 
 func _people() -> void:
-	var ids: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 19)
-	datu = _someone(ids.pop_back(), Vector2(layout.spawn[0], layout.spawn[1]))
+	var ids := _clan()
+	datu = _someone("datu-%d" % faction, Vector2(layout.spawn[0], layout.spawn[1]))
 	for key in guests.keys(): # rivals go home to their own village
 		if not guests[key] in ids:
 			guests.erase(key)
@@ -455,12 +515,14 @@ func _people() -> void:
 	var indoors: Array = guests.values() + Care.patients(faction).slice(0, Care.beds[faction] + WAITING.size())
 	ids = ids.filter(func(id): return not id in indoors and not Care.unfit(id))
 	var posts: Array = layout.pieces.filter(func(p): return p.target)
-	for post in posts: # they practise with the arena's own moves
+	for post in posts.slice(0, 1) if Season.on else posts: # they practise with the arena's own moves
 		var who: String = ""
 		for id in ids:
 			if REACH.has(Tribe.kind(id)) and not trainees.any(func(t): return t.type == Tribe.kind(id)):
 				who = id
 				break
+		if who == "" or Season.on and ids.size() < 2:
+			break
 		ids.erase(who)
 		var f := Fighter.new()
 		f.setup(who, 1.0)
@@ -471,6 +533,12 @@ func _people() -> void:
 		trainees.append({"f": f, "type": f.type, "moves": _drills(f.type), "move": "", "ms": 0.0, "rest": randf_range(0.4, 2.0), "from": {}, "blend": 1.0, "hit": false})
 	for id in ids.slice(0, STROLLERS):
 		_someone(id, _free_spot())
+	for id in Season.neighbours() if Season.on else []:
+		var one := _someone(id, _free_spot())
+		one.title = NEIGHBOURS[id][0]
+		one.lines = NEIGHBOURS[id].slice(1)
+		if id.begins_with("child"):
+			one.pace = randf_range(84, 100)
 	var v := _someone("garden-tender", _vec(layout.farmer.work), true)
 	v.state = "work"
 	v.working = true
@@ -674,7 +742,7 @@ func _walk_datu(delta: float) -> void:
 			_climb(delta)
 		return
 	var keys := Vector2.ZERO
-	if delta > 0 and is_inside_tree() and visible and not going and not infirmary.visible and not choice.visible:
+	if delta > 0 and is_inside_tree() and visible and not going and not infirmary.visible and not choice.visible and not season.visible:
 		for k in [[KEY_LEFT, KEY_A, Vector2.LEFT], [KEY_RIGHT, KEY_D, Vector2.RIGHT], [KEY_UP, KEY_W, Vector2.UP], [KEY_DOWN, KEY_S, Vector2.DOWN]]:
 			if Input.is_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
 				keys += k[2]
@@ -933,18 +1001,30 @@ func _show_prompt() -> void:
 			prompt.hide()
 			return
 		var p: Dictionary = layout.places[near_place]
-		_fill(p.name, {"healer": _hurt_words(), "requests": news if news else "Elders and neighbours trade stories here.",
-			"train": "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
-			null, {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", func(): to_arena.emit("")]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id, "tree")]]}.get(near_place, []))
-	elif who.worker:
-		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work.", who,
-			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else []))
+		var does: Array = {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", _to_arena]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id if trainees else datu.id, "tree")]]}.get(near_place, [])
+		if Season.on and Season.free_day():
+			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Work the farm", season.errand.bind("farm")]]}.get(near_place, [])
+		if Season.on and near_place == "arena":
+			does = [["Challenges", _to_arena]]
+		_fill(p.name, {"healer": _hurt_words(), "requests": _waiting() if Season.on else news if news else "Elders and neighbours trade stories here.",
+			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
+			null, does)
+	elif who.worker or who.title:
+		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else "Lives in the village.", who,
+			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else [["Messengers", season.errand.bind("fight")]] if who.id == "requests" and Season.on else []))
 	else:
-		var third := ["Send to fight", func(): to_arena.emit(who.id)]
+		var third := ["Challenges", _to_arena] if Season.on else ["Send to fight", _to_arena.bind(who.id)]
+		if Season.on and Season.s.guest.get("id", "") == who.id:
+			third = ["Join us?", season.visitor]
 		if Care.is_hurt(who.id) and inside == "healer":
 			third = ["Patients", _see_patients]
 		_fill(main.NAMES[who.id], who.said if talking else Care.words(who.id) if Care.is_hurt(who.id) else "%s, level %d" % [main.TITLES[Tribe.kind(who.id)], Tribe.of(who.id).level], who,
-			[["Say more" if talking else "Talk", func(): _talk(who)], ["Talents", func(): to_hall.emit(who.id, "tree")], third])
+			[["Say more" if talking else "Talk", func(): _talk(who)], third] if third[0] == "Join us?" else [["Say more" if talking else "Talk", func(): _talk(who)], ["Talents", func(): to_hall.emit(who.id, "tree")], third])
+
+
+func _waiting() -> String:
+	var many: int = Season.s.offers.size()
+	return "%s with a challenge." % ("One messenger waits" if many == 1 else "%d messengers wait" % many) if many else "Elders and neighbours trade stories here."
 
 
 func _see_patients() -> void:
@@ -960,7 +1040,7 @@ func _hurt_words() -> String:
 
 
 func _fill(title: String, words: String, who: Villager, choices: Array) -> void:
-	var face := who != null and not who.worker
+	var face := who != null and not who.worker and who.title == ""
 	prompt_face.visible = face
 	prompt_cloth.visible = face
 	if face:
@@ -1002,7 +1082,7 @@ func go_to(place: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and not lodge.visible and not infirmary.visible and not choice.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+	if visible and not lodge.visible and not infirmary.visible and not choice.visible and not season.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
 		act()
 
 
@@ -1133,11 +1213,15 @@ func _build_ui() -> void:
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	change_button = lodge._press(sign, Rect2(220, 12, 96, 42), "Change", func():
 		if not going and not climb and not inside:
-			choice.open())
+			if Season.on:
+				season.start()
+			else:
+				choice.open())
 	var day := lodge._board(ui, Rect2(352, 14, 230, 54), "frame")
+	menu_panel = day
 	purse = lodge._text(day, Rect2(10, 14, 210, 30), "", 19, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	lodge._press(ui, Rect2(1010, 14, 150, 48), "Mandirigmas", func(): to_hall.emit(datu.id, "tree"))
-	lodge._press(ui, Rect2(1166, 14, 100, 48), "Arena", func(): to_arena.emit(""))
+	arena_button = lodge._press(ui, Rect2(1166, 14, 100, 48), "Arena", _today)
 	out_button = lodge._press(ui, Rect2(890, 14, 114, 48), "Outside", pass_door.bind("out"))
 	out_button.hide()
 	prompt = lodge._board(ui, Rect2(190, 602, 900, 112))
@@ -1155,9 +1239,12 @@ func _build_ui() -> void:
 	for k in 3:
 		prompt_buttons.append(lodge._press(prompt, Rect2(0, 0, 142, 48), "", act.bind(k)))
 	prompt.hide()
-	for board: VillageBoard in [infirmary, choice]:
+	for board: VillageBoard in [infirmary, choice, season]:
 		board.village = self
 		add_child(board)
+	lodge.closed.connect(func():
+		if season.visible and season.again.is_valid():
+			season.again.call())
 	veil.color = Color(0.09, 0.05, 0.03, 0)
 	veil.size = Vector2(1280, 720)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -13,7 +13,7 @@ func open(note := "") -> void:
 	var f := village.faction
 	l._board(body, Rect2(190, 40, 900, 640))
 	l._text(body, Rect2(226, 66, 400, 44), "Healing House", 32, Lodge.GOLD, Lodge.BOLD)
-	l._text(body, Rect2(654, 74, 400, 30), "Day %d      %d gold" % [Care.day, Care.gold], 21, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	l._text(body, Rect2(654, 74, 400, 30), "%d gold" % Care.gold if Season.on else "Day %d      %d gold" % [Care.day, Care.gold], 21, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	l._text(body, Rect2(226, 110, 828, 28), "Injuries heal one day each night. A bed doubles that, and the healer mends light ones faster still.", 17, Lodge.STRAW)
 	var ids := Care.patients(f)
 	if first >= ids.size():
@@ -34,7 +34,7 @@ func open(note := "") -> void:
 		if Care.add_bed(f):
 			village.refresh("The new bed is ready."))
 	more.disabled = full or Care.gold < Care.price(f)
-	l._press(body, Rect2(592, 596, 240, 52), "Rest until tomorrow", _rest)
+	l._press(body, Rect2(592, 596, 240, 52), "Rest today" if Season.on else "Rest until tomorrow", _rest).disabled = Season.on and not Season.free_day()
 	l._press(body, Rect2(844, 596, 210, 52), "Close", hide)
 	show()
 
@@ -54,6 +54,10 @@ func _row(l: Lodge, f: int, id: String, y: float) -> void:
 
 
 func _rest() -> void:
+	if Season.on:
+		Season.rest()
+		village.morning()
+		return
 	var well := Care.end_day()
 	var who := ", ".join(well.filter(func(id): return Lodge.faction_of(id) == village.faction).map(func(id): return village.lodge.names[id]))
 	village.refresh("A quiet night. %s" % ("Well again: %s." % who if who else ""))

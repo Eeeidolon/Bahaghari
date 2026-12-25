@@ -200,6 +200,7 @@ func open(id: String, on_page := "tree") -> void:
 func _show_faction(k: int) -> void:
 	faction = k
 	for i in 3:
+		tabs[i].visible = not Season.on # the others keep their secrets
 		tabs[i].modulate = Color.WHITE if i == k else Color(0.72, 0.68, 0.64)
 	_fill_list()
 	scroll.scroll_vertical = 0
@@ -212,6 +213,8 @@ func _fill_list() -> void:
 		c.queue_free()
 	var ids: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 19)
 	ids.push_front(ids.pop_back()) # the Datu first
+	if Season.on:
+		ids = [Season.datu()] + Season.s.team
 	for id in ids:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(212, 78)
@@ -404,6 +407,8 @@ func _details(f: int) -> void:
 
 
 func _send(x: float, y: float) -> void:
+	if Season.on: # the messengers decide who fights
+		return
 	_text(body, Rect2(x, y - 34, 260, 26), Care.words(who) if Care.is_hurt(who) else "Send to the arena", 17, STRAW)
 	var left := _press(body, Rect2(x, y, 126, 50), "Left side", func(): wanted.emit(who, 0))
 	var right := _press(body, Rect2(x + 134, y, 126, 50), "Right side", func(): wanted.emit(who, 1))

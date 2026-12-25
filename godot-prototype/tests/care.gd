@@ -43,7 +43,7 @@ func _init() -> void:
 	_check(Care.after_fight(["datu-0", "datu-1"], 0, "fatal", func(): return 0.0).is_empty(), "the Datus")
 	_check(Care.after_fight([b, b], 0, "spared", func(): return 0.0) == [b], "against one's own shadow")
 	# Saved and brought back, and a damaged file does no harm.
-	var was := [Care.SAVE, FileAccess.get_file_as_string(Care.SAVE) if FileAccess.file_exists(Care.SAVE) else ""]
+	var was := [Tribe.place(Care.KEY), FileAccess.get_file_as_string(Tribe.place(Care.KEY)) if FileAccess.file_exists(Tribe.place(Care.KEY)) else ""]
 	Tribe.saving = true
 	Care.lead = "rust-sand-staff-a"
 	Care.save()
@@ -52,15 +52,15 @@ func _init() -> void:
 	Care.restore()
 	_check(str([Care.lead, Care.day, Care.gold, Care.beds, Care.hurt.keys(), Care.days(b)]) == before, "comes back after saving")
 	for broken in ["nonsense", "[]", '{"day":"x","gold":-5,"beds":[9,"a"],"hurt":{"nobody":1,"datu-0":{"type":"minor","days":2}}}', '{"beds":[9,-1,null],"hurt":[1],"lead":"nobody"}']:
-		var out := FileAccess.open(Care.SAVE, FileAccess.WRITE)
+		var out := FileAccess.open(Tribe.place(Care.KEY), FileAccess.WRITE)
 		out.store_string(broken)
 		out.close()
 		Care.restore()
 		_check(Care.hurt.is_empty() and Care.gold >= 0 and Care.beds.all(func(n): return n >= 1 and n <= 4) and Care.lead == "", "damaged: " + broken)
 	if was[1]:
-		FileAccess.open(Care.SAVE, FileAccess.WRITE).store_string(was[1])
+		FileAccess.open(Tribe.place(Care.KEY), FileAccess.WRITE).store_string(was[1])
 	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Care.SAVE))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Tribe.place(Care.KEY)))
 	Tribe.saving = false
 	# How often a hurt fighter still wins against a well one of the same class.
 	for type in ["blade", "archer", "heavy"]:

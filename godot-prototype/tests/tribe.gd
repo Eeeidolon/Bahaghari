@@ -86,7 +86,7 @@ func _rules() -> void:
 			if node.begins_with("0"):
 				Tribe.learn(id, node)
 	_check(Tribe.points(id) == 5 and Tribe.skills(id).size() == 4, "a whole path fits")
-	var path := Tribe.SAVE
+	var path := Tribe.place(Tribe.KEY)
 	Tribe.saving = true
 	var had := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	Tribe.save()

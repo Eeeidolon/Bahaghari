@@ -19,11 +19,11 @@ const START := 3 ## points at level 1
 const PER_LEVEL := 2
 const TOP := 10
 const GATES := [0, 3, 7, 11] ## points spent before each tier opens
-const SAVE := "user://tribe.json"
 const KEY := "dangal-prototype-tribe"
 
 static var folk := {} ## id -> {"level", "xp", "learned": {node: true}}
 static var saving := true
+static var book := "" ## the campaign keeps its people apart from Quick Fight's
 
 
 ## Everyone has the class's 30 points, shifted by one here and there, always the same way.
@@ -179,14 +179,29 @@ static func save() -> void:
 	for id in folk:
 		if folk[id].level > 1 or folk[id].xp or folk[id].learned:
 			plain[id] = {"level": folk[id].level, "xp": folk[id].xp, "learned": folk[id].learned.keys()}
-	var words := JSON.stringify(plain)
+	put(KEY + book, JSON.stringify(plain))
+
+
+## Writes something down under a name, wherever this machine keeps things.
+static func put(key: String, words: String) -> void:
 	var shelf = _shelf()
 	if shelf:
-		shelf.setItem(KEY, words)
+		shelf.setItem(key, words)
 		return
-	var out := FileAccess.open(SAVE, FileAccess.WRITE)
+	var out := FileAccess.open(place(key), FileAccess.WRITE)
 	if out:
 		out.store_string(words)
+
+
+static func take(key: String):
+	var shelf = _shelf()
+	if shelf:
+		return shelf.getItem(key)
+	return FileAccess.get_file_as_string(place(key)) if FileAccess.file_exists(place(key)) else null
+
+
+static func place(key: String) -> String:
+	return "user://%s.json" % key.trim_prefix("dangal-prototype-")
 
 
 ## The browser's own storage keeps a change at once; the engine's files there take
@@ -201,8 +216,7 @@ static func restore() -> void:
 	folk = {}
 	if not saving:
 		return
-	var shelf = _shelf()
-	var words = shelf.getItem(KEY) if shelf else (FileAccess.get_file_as_string(SAVE) if FileAccess.file_exists(SAVE) else null)
+	var words = take(KEY + book)
 	if not words:
 		return
 	var plain = JSON.parse_string(words)
