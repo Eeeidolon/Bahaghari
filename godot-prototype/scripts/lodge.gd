@@ -66,6 +66,13 @@ static func portrait(id: String) -> AtlasTexture:
 	return t
 
 
+static func cloth(of_faction: int) -> AtlasTexture:
+	var t := AtlasTexture.new()
+	t.atlas = art("weave%d0" % of_faction)
+	t.region = Rect2(20, 20, 60, 60)
+	return t
+
+
 static func faction_of(id: String) -> int:
 	return Fighter.data.order.find(id) / 19
 
@@ -227,10 +234,7 @@ func _fill_list() -> void:
 
 ## A square of the faction's cloth, for behind a face.
 func _cloth(on: Node, box: Rect2, of_faction: int) -> void:
-	var t := AtlasTexture.new()
-	t.atlas = art("weave%d0" % of_faction)
-	t.region = Rect2(20, 20, 60, 60)
-	var p := _picture(on, t, box.position, 1.0)
+	var p := _picture(on, cloth(of_faction), box.position, 1.0)
 	p.size = box.size
 	var rim := Panel.new()
 	rim.position = box.position

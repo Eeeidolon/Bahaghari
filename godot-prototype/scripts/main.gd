@@ -69,7 +69,7 @@ const FACTIONS := ["Olive Rattan", "Indigo Clay", "Rust Sand"]
 const DATU_FACTION := {"datu-0": "olive-rattan", "datu-1": "indigo-clay", "datu-2": "rust-sand"}
 const DATU_ATTACKS := { ## the rules give a Datu plain strikes: show ones that suit the weapon
 	"blade": ["bladeCut", "bladeThrust", "bladeSweep"], "spear": ["spearThrust", "spearSweep", "spearJab"], "shield": ["shieldCut", "shieldBash", "shieldCut"]}
-const BAR := 348.0 ## width of a health bar
+const BAR := 290.0 ## width of a health bar
 const IVORY := Color("f7e7c6")
 
 var fighters: Array[Fighter] = []
@@ -109,11 +109,13 @@ var titles: Array = []
 var picker: Control
 var lodge := Lodge.new()
 var faces: Array = []
+var cloths: Array = []
 var sheets: Array = [] ## who is fighting, kept so that a replay shows the same fight
 var earning := true
 var pages: Array = []
 var message: Label
 var banner: Label
+var plaque: Panel
 var buttons := {}
 
 
@@ -151,8 +153,9 @@ func new_fight(value: int, again := false) -> void:
 	for i in 2:
 		if fighters[i].id != picked[i]:
 			fighters[i].setup(picked[i], fighters[i].facing)
-		titles[i].text = "%s, %s" % [_name(i), "Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]]
+		_fit(titles[i], "%s, %s" % [_name(i), "Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]], 24)
 		faces[i].texture = Lodge.portrait(picked[i])
+		cloths[i].texture = Lodge.cloth(Lodge.faction_of(picked[i]))
 	if not again or sheets.is_empty():
 		sheets = [_sheet(0), _sheet(1)]
 	var sim := BoutSim.new(sheets.duplicate(true), value)
@@ -166,7 +169,7 @@ func new_fight(value: int, again := false) -> void:
 	effects.clear()
 	arena.clear()
 	crowd.clear()
-	banner.hide()
+	plaque.hide()
 	for i in 2:
 		hp[i] = units[i].max_hp
 		hp_shown[i] = hp[i]
@@ -179,7 +182,7 @@ func new_fight(value: int, again := false) -> void:
 		f.trail = []
 		f.pose = Poses.guard(f.type)
 		f.plant()
-	message.text = "%s faces %s." % [_name(0), _name(1)]
+	_fit(message, "%s faces %s." % [_name(0), _name(1)], 22)
 	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
 
@@ -528,15 +531,15 @@ func step(delta: float) -> void:
 	if ending and not ended and time > ending.t + (1700 if ending.loser >= 0 else 300):
 		ended = true
 		var winner: String = _name(ending.winner)
-		banner.text = "%s wins" % winner
-		banner.show()
-		message.text = result.events[-1].text
+		_fit(banner, "%s wins" % winner, 38)
+		plaque.show()
+		_fit(message, result.events[-1].text, 22)
 		if earning: # a replay teaches nothing new
 			earning = false
 			for i in 2:
 				var grown := Tribe.gain(picked[i], 25 if i == ending.winner else 18)
 				if grown:
-					message.text += " %s reaches level %d." % [_name(i), grown]
+					_fit(message, message.text + " %s reaches level %d." % [_name(i), grown], 22)
 
 
 ## Shots left, and what the front hand is holding right now.
@@ -721,7 +724,7 @@ func _impact(s: Dictionary) -> void:
 	var b: int = 1 - s.actor
 	var side := 1.0 if s.actor == 0 else -1.0
 	var heading := 0.0 if side > 0 else PI
-	message.text = s.text
+	_fit(message, s.text, 22)
 	if s.effect == "pickup":
 		return
 	if s.effect == "rally":
@@ -833,28 +836,47 @@ func _label(parent: Node, rect: Rect2, size: int, align := HORIZONTAL_ALIGNMENT_
 	return l
 
 
+## Writes the words as large as they fit on one line.
+func _fit(l: Label, words: String, size: int) -> void:
+	if l.text == words:
+		return
+	var font := l.get_theme_font("font")
+	while size > 13 and font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > l.size.x - 4:
+		size -= 1
+	l.text = "" # a label never shrinks back once old words in a new size have stretched it
+	l.add_theme_font_size_override("font_size", size)
+	l.text = words
+
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	for i in 2:
-		var x := 116.0 if i == 0 else 816.0
+		var x := 132.0 if i == 0 else 1148.0 - BAR
 		var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		var frame := Panel.new()
-		frame.position = Vector2(20 if i == 0 else 1172, 14)
-		frame.size = Vector2(88, 88)
+		frame.position = Vector2(16 if i == 0 else 1160, 12)
+		frame.size = Vector2(104, 104)
 		frame.add_theme_stylebox_override("panel", Lodge.skin("frame", 8))
 		layer.add_child(frame)
+		var cloth := TextureRect.new() # the face stands on its faction's cloth, inside the wood
+		cloth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cloth.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cloth.position = Vector2(16, 16)
+		cloth.size = Vector2(72, 72)
+		frame.add_child(cloth)
+		cloths.append(cloth)
 		var who := TextureRect.new()
 		who.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		who.position = Vector2(8, 8)
+		who.position = Vector2(16, 16)
 		who.size = Vector2(72, 72)
 		who.flip_h = i == 1
 		frame.add_child(who)
 		faces.append(who)
-		titles.append(_label(layer, Rect2(x, 14, BAR, 30), 24, align))
+		titles.append(_label(layer, Rect2(x if i == 0 else 816.0, 14, 332, 30), 24, align))
 		var swap := _button(layer, "swap%d" % i, "Change fighter", _open_picker.bind(i))
-		swap.position = Vector2(116 if i == 0 else 1004, 84)
+		swap.position = Vector2(132 if i == 0 else 988, 84)
 		swap.custom_minimum_size = Vector2(160, 44)
 		var back := Panel.new()
 		back.position = Vector2(x, 50)
@@ -869,9 +891,15 @@ func _build_hud() -> void:
 		back.add_child(fill)
 		var number := _label(back, Rect2(8, 0, BAR - 16, 26), 17, align)
 		bars.append([fill, ghost, number])
-	message = _label(layer, Rect2(140, 596, 1000, 40), 22, HORIZONTAL_ALIGNMENT_CENTER)
-	banner = _label(layer, Rect2(140, 84, 1000, 80), 58, HORIZONTAL_ALIGNMENT_CENTER)
-	banner.add_theme_constant_override("outline_size", 16)
+	message = _label(layer, Rect2(20, 596, 1240, 40), 22, HORIZONTAL_ALIGNMENT_CENTER)
+	plaque = Panel.new() # between the health bars, clear of the crowd and the buttons
+	plaque.position = Vector2(476, 10)
+	plaque.size = Vector2(328, 84)
+	plaque.add_theme_stylebox_override("panel", Lodge.skin("frame", 8))
+	layer.add_child(plaque)
+	banner = _label(plaque, Rect2(22, 16, 284, 52), 38, HORIZONTAL_ALIGNMENT_CENTER)
+	banner.add_theme_font_override("font", Lodge.BOLD)
+	banner.add_theme_color_override("font_color", Lodge.GOLD)
 	var row := HBoxContainer.new()
 	row.position = Vector2(20, 648)
 	row.size = Vector2(1240, 52)
@@ -1018,4 +1046,4 @@ func _hud(delta: float) -> void:
 			bar.position = Vector2(3 if i == 0 else BAR - 3 - width, 3)
 		bars[i][2].text = "%d / %d" % [hp[i], full]
 		if fighters[i].type in RANGED:
-			titles[i].text = "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")]
+			_fit(titles[i], "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")], 24)

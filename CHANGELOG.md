@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: fight screen without overlaps
+
+- The winner's name stands on a carved wooden sign between the health bars instead of over the crowd.
+- Portraits sit fully inside their frames, on their faction's cloth, and the health bars are shorter to give them room.
+- Long names and messages are written smaller so that they stay in their place.
+- Validation: tests/hud.gd plays a fight with each of the 57 fighters and finds nothing overlapping or cut off; 171 full fights at 60 fps with no problems; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: attributes, talent trees and portraits
 
 - Add a Mandirigmas screen with everyone's portrait, level, attributes, attacks and talent tree, in the game's own look: carved wood, banig mats and hanging weavings in each faction's colours. Portraits come from the fighters' own sprites and also stand beside the health bars.
