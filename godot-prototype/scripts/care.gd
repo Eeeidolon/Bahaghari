@@ -32,7 +32,7 @@ static func unfit(id: String) -> bool:
 static func patients(faction: int) -> Array:
 	if not on:
 		return []
-	var ids: Array = hurt.keys().filter(func(id): return Lodge.faction_of(id) == faction)
+	var ids: Array = hurt.keys().filter(func(id): return Season.on or Lodge.faction_of(id) == faction) # in the campaign only your own can be hurt, wherever they came from
 	var place := {}
 	for k in ids.size():
 		place[ids[k]] = [-hurt[ids[k]].turn, 0 if hurt[ids[k]].type == "serious" else 1, k]
@@ -41,13 +41,15 @@ static func patients(faction: int) -> Array:
 
 
 static func in_bed(id: String) -> bool:
-	var f := Lodge.faction_of(id)
+	var f := Season.ours() if Season.on else Lodge.faction_of(id)
 	return patients(f).find(id) in range(beds[f])
 
 
 ## How many days of the injury one night takes away.
 static func _pace(id: String, bed: bool) -> int:
-	return 1 + (1 + int(hurt[id].type == "minor") if bed else 0) + int(Season.on and Lodge.faction_of(id) == 1) # the healer's strength is minor wounds; in the campaign Indigo Clay heals fastest
+	if Season.on:
+		bed = bed and Season.beds_help()
+	return 1 + (1 + int(hurt[id].type == "minor") + int(Season.on and Season.rains()) if bed else 0) + int(Season.on and Season.ours() == 1) # the healer's strength is minor wounds; in the campaign Indigo Clay heals fastest
 
 
 ## Days until this one is well, if nothing changes.
@@ -162,7 +164,7 @@ static func restore() -> void:
 		for id in was.hurt:
 			var one = was.hurt[id]
 			if id in Fighter.data.order and not id.begins_with("datu") and one is Dictionary and one.get("type") in ["minor", "serious"]:
-				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 5), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
+				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 6), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
 
 
 static func _number(value, otherwise: float) -> float:

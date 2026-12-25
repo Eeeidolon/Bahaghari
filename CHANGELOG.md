@@ -1,5 +1,17 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Tag-ulan, the campaign's rain season
+
+- Tagtanim now leads into Tag-ulan: eight days and a feast in the rain. Team, food, honor, friends, grudges and finished Tagtanim saves carry over.
+- Weather: drizzle, heavy rain or storm, with tomorrow's told every morning. Heavy rain makes mud, where Shield, Heavy and Staff Fighters stand firm, Skirmishers and Brawlers dodge less and Archers miss more. Nobody fights, fishes or farms in a storm.
+- Food: the village eats every night (more with five mandirigmas). Fishing is a new thing to do, and traders sell food for gold. Hungry people fight weaker and beds stop helping; nobody dies.
+- Storms bring a problem with two answers (a rival's lost food, the Healing House roof, travelers at night, a flooding field). Two small stories change the mandirigma they are about, and a beaten rival you helped can ask to join. A team can have six.
+- The feast is a shared table: choose how much food to give, fight once in the mud, and the winner says who eats first.
+- The game tells what matters: a "How it works" page for each season, "Before you choose" every morning with urgent things first in orange, a reason on every choice that is closed, what each answer costs, and "Good chance", "Even fight" or "Risky" for each fighter against each challenger.
+- Rain, puddles, darker skies and soft lightning over the village and arena, muddy splashes under the fighters, people hurrying home, and generated rain and thunder sounds that follow the Sound button.
+- Tag-ani is not built yet. Fights outside the campaign and the live game are unchanged.
+- Validation: `tests/season.gd` (rules, old and damaged saves, 720 whole seasons, none stuck; fights called good, even and risky were won about 69%, 50% and 24% of the time), `tests/season_screens.gd` with all three villages and with six fighters, 0 problems; village life, healing, hall, talents and fight screens; 171 full fights; 8,100 bouts still equal to the live rules; an older Tagtanim save continued into the rain in a browser.
+
 ## 2026-12-25 — Godot prototype: Tagtanim, the campaign's first season
 
 - The prototype opens with a choice: the new campaign "Three Seasons, One Honor", or Quick Fight as before. The campaign keeps its own levels, gold, beds and injuries, so Quick Fight's stay as they were.

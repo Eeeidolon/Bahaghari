@@ -7,6 +7,12 @@ float river(vec3 c) {
 	return smoothstep(0.02, 0.12, c.b - c.r) * step(0.2, c.b);
 }
 
+varying vec4 shade; // the darker sky of the rain, and fading
+
+void vertex() {
+	shade = COLOR;
+}
+
 void fragment() {
 	vec2 size = 1.0 / TEXTURE_PIXEL_SIZE;
 	vec4 here = texture(TEXTURE, UV);
@@ -20,5 +26,5 @@ void fragment() {
 		float wave = sin(q.x * 0.13 + sin(q.y * 0.19) * 1.7) * sin(q.y * 0.23 - q.x * 0.05 + TIME * 0.6);
 		here.rgb += vec3(0.16, 0.22, 0.2) * step(0.86, wave) * wet;
 	}
-	COLOR = here;
+	COLOR = here * shade;
 }

@@ -1,5 +1,5 @@
 extends SceneTree
-## Plays Tagtanim through its screens, by its buttons, and looks for words that do not
+## Plays both seasons through their screens, by its buttons, and looks for words that do not
 ## fit, things that cover each other and days that cannot go on.
 ## godot --path . --script tests/season_screens.gd -- 0|1|2 [folder for pictures] [seed]
 
@@ -39,18 +39,81 @@ func _init() -> void:
 	_tap("Begin Tagtanim")
 	_wait(1.0)
 	_check(Season.on and v.faction == int(who) and b.visible, "the first morning")
+	await _look("guide")
+	_tap("I understand")
 	await _village()
+	if a.size() > 3: # straight to the rain
+		Season.s.over = true
+		Season.s.honor[Season.ours()] = 9
+		if a[3] == "six": # a full house, some of them from another village, and strong
+			for id in Fighter.data.order:
+				if Season.s.team.size() < 6 and id not in Season.s.team and not id.begins_with("datu"):
+					Season.s.team.append(id)
+			for id in Season.s.team:
+				Tribe.of(id).level = 6
+				for n in 12: # sure to win, to see what follows
+					Tribe.of(id).gift = Tribe.of(id).get("gift", []) + [n % 4]
+		b.now()
+	else:
+		await _days()
+	await _look("standings")
+	_tap("Begin Tag-ulan")
+	_wait(1.0)
+	_check(Season.rains() and b.visible, "the rain begins")
+	await _look("guide")
+	_tap("I understand")
+	Season.s.food = 12 if a.size() > 3 and int(who) == 1 else int(Season.s.food)
+	await _days()
+	await _look("standings")
+	_check(Season.s.over and not Season.free_day(), "the season ends")
+	_tap("Walk around the village")
+	b.errand("farm")
+	_check(b.visible and Season.s.over, "no more errands afterwards")
+	b.start()
+	await _look("start again")
+	_tap("Quick Fight")
+	_wait(0.3)
+	_check(not Season.on and v.arena_button.text == "Arena" and v.trainees.size() == 2, "Quick Fight as before")
+	v.choice.open()
+	for k in bad:
+		print("PROBLEM ", k)
+	print("season screens %s, honor %s, team %d, problems %d" % [who, Season.s.honor, Season.s.team.size(), bad.size()])
+	quit()
+
+
+## One season, from its first morning to its feast.
+func _days() -> void:
 	var turns := 0
 	while not Season.s.over and turns < 30:
 		turns += 1
 		b.now()
+		if Season.feast_day() and Season.rains():
+			await _look("share")
+			while not _all("Less")[0].disabled and randf() < 0.7:
+				_tap("Less")
+			await _look("share less")
+			_tap("Lay the table")
 		if Season.feast_day():
 			await _look("feast")
 			_send()
 			await _fight()
+			if Season.s.after:
+				await _look("who eats first")
+				(b.body.get_node("first%d" % (randi() % 3)) as Button).pressed.emit()
+				_wait(1.0)
 			continue
+		while Season.s.trouble or Season.s.story:
+			await _look(Season.s.trouble if Season.s.trouble else Season.s.story.kind)
+			var first: Button = b.body.get_node("answer0")
+			(b.body.get_node("answer1") if first.disabled or randf() < 0.4 else first).pressed.emit()
 		await _look("day%d" % Season.s.day)
-		if Season.s.day == 4 and not Season.s.visited: # so that every run meets one
+		if Season.rains():
+			await _village_sky()
+			if not Season.storm() and Care.gold >= Season.rice() and randf() < 0.4:
+				var had: int = Season.s.food
+				_all("Food, %d gold" % Season.rice() if Season.s.guest else "Buy 1 food, %d gold" % Season.rice())[0].pressed.emit()
+				_check(Season.s.food == had + 1, "buying food")
+		if Season.s.day == 4 and not Season.rains() and not Season.s.visited: # so that every run meets one
 			Season.s.honor[Season.ours()] = 6
 			Season._visits()
 			b.now()
@@ -61,11 +124,11 @@ func _init() -> void:
 			await _look("visitor")
 			_tap("Welcome them")
 			_wait(1.0)
-			_check(Season.s.team.size() == 4, "they joined")
-			_check(v.folk.any(func(one): return one.id == Season.s.team[3]) or v.trainees.any(func(t): return t.f.id == Season.s.team[3]), "and live here")
+			var newest: String = Season.s.team[-1]
+			_check(v.folk.any(func(one): return one.id == newest) or v.trainees.any(func(t): return t.f.id == newest) or Care.is_hurt(newest), "they live here")
 			b.now()
 		var day: int = Season.s.day
-		var things: Array = range(4).map(func(k): return b.body.get_node("thing%d" % k)).filter(func(t): return not t.disabled)
+		var things: Array = range(5).map(func(k): return b.body.get_node_or_null("thing%d" % k)).filter(func(t): return t and not t.disabled)
 		var t: Button = b.body.get_node("thing0")
 		if t.disabled or randf() < 0.3 or Season.s.team.filter(Care.is_hurt).size() > 1:
 			t = things.pick_random()
@@ -92,21 +155,6 @@ func _init() -> void:
 			await _village()
 		_check(Season.s.day == day + 1, "day %d ended after %s" % [day, which])
 	b.now()
-	await _look("standings")
-	_check(Season.s.over and not Season.free_day(), "the season ends")
-	_tap("Walk around the village")
-	b.errand("farm")
-	_check(b.visible and Season.s.over, "no more errands afterwards")
-	b.start()
-	await _look("start again")
-	_tap("Quick Fight")
-	_wait(0.3)
-	_check(not Season.on and v.arena_button.text == "Arena" and v.trainees.size() == 2, "Quick Fight as before")
-	v.choice.open()
-	for k in bad:
-		print("PROBLEM ", k)
-	print("season screens %s, honor %s, problems %d" % [who, Season.s.honor, bad.size()])
-	quit()
 
 
 func _check(ok: bool, what: String) -> void:
@@ -146,6 +194,8 @@ func _fight() -> void:
 	while not main.ended and t < 20000:
 		main._process(1.0 / 20)
 		t += 1
+		if t % 20 == 10 and t < 200:
+			await _picture("fighting %d" % t)
 	await _picture("fight %s" % ("won" if main.buttons.help.visible else "lost"))
 	_check(main.buttons.help.visible or main.buttons.home.visible, "an answer is asked")
 	var words: String = main.message.text
@@ -154,7 +204,9 @@ func _fight() -> void:
 		main._process(1.0 / 20)
 		t += 1
 	_check(main.message.text == words and Season.s.after, "a replay changes nothing")
-	if main.buttons.help.visible:
+	if main.buttons.home.text == "Choose who eats first":
+		main.buttons.home.pressed.emit()
+	elif main.buttons.help.visible:
 		main.buttons[["help", "boast"].pick_random()].pressed.emit()
 	else:
 		main.buttons.home.pressed.emit()
@@ -183,10 +235,18 @@ func _rooms() -> void:
 	b.now()
 
 
+## The village under each kind of sky.
+func _village_sky() -> void:
+	b.hide()
+	_wait(1.0)
+	await _picture("village " + Season.SKIES[Season.sky()])
+	b.now()
+
+
 func _village() -> void:
 	b.hide()
 	_wait(1.0)
-	_check(v.folk.filter(func(one): return one.title != "").size() >= 3, "ordinary people")
+	_check(v.folk.filter(func(one): return one.title != "").size() >= (1 if Season.rains() else 3), "ordinary people")
 	for one in v.folk:
 		v.datu.position = one.position + Vector2(0, 30)
 		v._talk(one)
@@ -240,9 +300,9 @@ func _look(name_: String) -> void:
 
 
 func _picture(name_: String) -> void:
-	if folder == "" or taken.has(name_):
+	if folder == "" or taken.has(name_ + str(Season.rains())):
 		return
-	taken[name_] = true
+	taken[name_ + str(Season.rains())] = true
 	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/s%s_%s.png" % [folder, who, name_.replace(" ", "_")])
+	root.get_texture().get_image().save_png("%s/%s%s_%s.png" % [folder, "r" if Season.on and Season.rains() else "s", who, name_.replace(" ", "_")])

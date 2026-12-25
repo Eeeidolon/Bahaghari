@@ -14,7 +14,7 @@ func open(note := "") -> void:
 	l._board(body, Rect2(190, 40, 900, 640))
 	l._text(body, Rect2(226, 66, 400, 44), "Healing House", 32, Lodge.GOLD, Lodge.BOLD)
 	l._text(body, Rect2(654, 74, 400, 30), "%d gold" % Care.gold if Season.on else "Day %d      %d gold" % [Care.day, Care.gold], 21, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	l._text(body, Rect2(226, 110, 828, 28), "Injuries heal one day each night. A bed doubles that, and the healer mends light ones faster still.", 17, Lodge.STRAW)
+	l._text(body, Rect2(226, 110, 828, 28), _how(), 17, SeasonBoard.URGENT if Season.on and not Season.beds_help() else Lodge.STRAW)
 	var ids := Care.patients(f)
 	if first >= ids.size():
 		first = 0
@@ -51,6 +51,14 @@ func _row(l: Lodge, f: int, id: String, y: float) -> void:
 		l._press(body, Rect2(844, y + 10, 210, 48), "Give a bed", func():
 			Care.give_bed(id)
 			village.refresh("%s gets a bed." % l.names[id]))
+
+
+func _how() -> String:
+	if Season.on and Season.s.wet:
+		return "The beds are wet: for %d more %s they help nobody." % [Season.s.wet, "day" if Season.s.wet == 1 else "days"]
+	if Season.on and Season.s.hungry:
+		return "Everyone is hungry, and a bed does not help on an empty stomach. Get food first."
+	return "Injuries heal one day each night. A bed doubles that, and the healer mends light ones faster still."
 
 
 func _rest() -> void:

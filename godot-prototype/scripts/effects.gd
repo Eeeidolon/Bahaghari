@@ -12,10 +12,10 @@ func clear() -> void:
 	queue_redraw()
 
 
-func burst(at: Vector2, count: int, color: Color, speed: float, direction := 0.0, spread := PI, gravity := 700.0) -> void:
+func burst(at: Vector2, count: int, color: Color, speed: float, direction := 0.0, spread := PI, gravity := 700.0, big := 1.0) -> void:
 	for i in count:
 		var a := direction + randf_range(-spread, spread)
-		bits.append({"p": at, "v": Vector2.from_angle(a) * speed * randf_range(0.35, 1.0), "life": 1.0, "fade": randf_range(2.2, 4.5), "c": color, "g": gravity, "s": randf_range(2.0, 5.0)})
+		bits.append({"p": at, "v": Vector2.from_angle(a) * speed * randf_range(0.35, 1.0), "life": 1.0, "fade": randf_range(2.2, 4.5), "c": color, "g": gravity, "s": randf_range(2.0, 5.0) * big})
 
 
 func number(at: Vector2, text: String, color: Color, size := 34) -> void:

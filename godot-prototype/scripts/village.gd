@@ -56,6 +56,8 @@ var layout := {}
 var villages := {}
 var world := Node2D.new()
 var ground := Sprite2D.new()
+var puddles := Rain.new()
+var rain := Rain.new()
 var marks := Node2D.new()
 var actors := Node2D.new()
 var air := Node2D.new()
@@ -124,12 +126,15 @@ func _ready() -> void:
 	backdrop.position = Vector2((WORLD.x - 1452 * backdrop.scale.x) / 2, 0)
 	backdrop.hide()
 	world.add_child(backdrop)
+	world.add_child(puddles)
+	rain.area = Rect2(Vector2.ZERO, WORLD)
 	world.add_child(marks)
 	marks.draw.connect(_draw_marks)
 	actors.y_sort_enabled = true
 	world.add_child(actors)
 	world.add_child(air)
 	air.draw.connect(_draw_air)
+	world.add_child(rain)
 	world.scale = Vector2.ONE * ZOOM
 	_build_ui()
 	hide()
@@ -154,6 +159,7 @@ func enter(which: int) -> void:
 	spoken = {}
 	_furnish()
 	_people()
+	_pour()
 	heading.text = "%s village" % main.FACTIONS[which]
 	infirmary.hide()
 	choice.hide()
@@ -251,7 +257,7 @@ func _tell_day() -> void:
 		purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
 		return
 	var s := Season.s
-	purse.text = "%s     Honor %d     Food %d     %d gold" % ["Tagtanim is over" if s.over else "The feast" if s.day > Season.DAYS else "Tagtanim, day %d of %d" % [s.day, Season.DAYS], s.honor[s.faction], s.food, Care.gold]
+	purse.text = "%s     Honor %d     Food %d     %d gold" % [Season.title() + " is over" if s.over else "The feast" if s.day > Season.DAYS else "%s, day %d of %d" % [Season.title(), s.day, Season.DAYS] if not Season.rains() else "Day %d of %d     %s" % [s.day, Season.DAYS, Season.SKIES[Season.sky()]], s.honor[s.faction], s.food, Care.gold]
 
 
 ## The night passes behind a dark screen, and the new day begins.
@@ -533,12 +539,21 @@ func _people() -> void:
 		trainees.append({"f": f, "type": f.type, "moves": _drills(f.type), "move": "", "ms": 0.0, "rest": randf_range(0.4, 2.0), "from": {}, "blend": 1.0, "hit": false})
 	for id in ids.slice(0, STROLLERS):
 		_someone(id, _free_spot())
-	for id in Season.neighbours() if Season.on else []:
+	var sky := Season.painted()
+	var out: Array = Season.neighbours() if Season.on else []
+	if sky >= Season.HEAVY: # most stay under a roof, and the rest hurry
+		out = out.filter(func(id): return id == "fisher" or not id.begins_with("child")).slice(0, 3 if sky == Season.HEAVY else 1)
+	for id in out:
 		var one := _someone(id, _free_spot())
 		one.title = NEIGHBOURS[id][0]
 		one.lines = NEIGHBOURS[id].slice(1)
 		if id.begins_with("child"):
 			one.pace = randf_range(84, 100)
+	if sky >= Season.HEAVY:
+		for one in folk:
+			one.pace *= 1.4
+	if sky == Season.STORM: # nobody works the rows now
+		return
 	var v := _someone("garden-tender", _vec(layout.farmer.work), true)
 	v.state = "work"
 	v.working = true
@@ -724,6 +739,7 @@ func step(delta: float) -> void:
 		_practise(t, delta)
 	_thin_out(delta)
 	_look_around()
+	_weather(delta)
 	marks.queue_redraw()
 	air.queue_redraw()
 	bubbles.queue_redraw()
@@ -918,6 +934,30 @@ func _practise(t: Dictionary, delta: float) -> void:
 	f.animate(delta, f.position)
 
 
+## Where the water collects: open ground, always the same places in each village.
+func _pour() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 40 + faction
+	puddles.pools = []
+	for n in 400:
+		var p := Vector2(dice.randf_range(40, WORLD.x - 40), dice.randf_range(130, 500))
+		var wide := dice.randf_range(15, 27)
+		var spread := [Vector2.ZERO, Vector2(wide + 6, 0), Vector2(-wide - 6, 0), Vector2(0, 12), Vector2(0, -12)]
+		if spread.all(func(d): return open_at(p + d)) and not _box(layout.garden).grow(8).has_point(p) and puddles.pools.all(func(q): return q[0].distance_to(p) > 105):
+			puddles.pools.append([p, wide, wide * 0.32])
+		if puddles.pools.size() >= 9:
+			break
+
+
+func _weather(delta: float) -> void:
+	var sky := Season.painted()
+	puddles.sky = sky if inside == "" else -1
+	rain.sky = puddles.sky
+	puddles.advance(delta)
+	rain.advance(delta)
+	world.modulate = Rain.tint(rain.sky)
+
+
 func _thin_out(delta: float) -> void:
 	var body := Rect2(datu.position + Vector2(-20, -62), Vector2(40, 60))
 	for c in crowns:
@@ -1003,15 +1043,15 @@ func _show_prompt() -> void:
 		var p: Dictionary = layout.places[near_place]
 		var does: Array = {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", _to_arena]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id if trainees else datu.id, "tree")]]}.get(near_place, [])
 		if Season.on and Season.free_day():
-			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Work the farm", season.errand.bind("farm")]]}.get(near_place, [])
+			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Work the farm", season.errand.bind("farm")]] if Season.crop() else []}.get(near_place, [])
 		if Season.on and near_place == "arena":
 			does = [["Challenges", _to_arena]]
 		_fill(p.name, {"healer": _hurt_words(), "requests": _waiting() if Season.on else news if news else "Elders and neighbours trade stories here.",
-			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
+			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": ("The rows are under water today." if Season.crop() == 0 else "A day of work here brings %d food." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
 			null, does)
 	elif who.worker or who.title:
 		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else "Lives in the village.", who,
-			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else [["Messengers", season.errand.bind("fight")]] if who.id == "requests" and Season.on else []))
+			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else [["Messengers", season.errand.bind("fight")]] if who.id == "requests" and Season.on else [["Go fishing", season.errand.bind("fish")]] if who.id == "fisher" and Season.rains() and Season.free_day() and not Season.storm() else []))
 	else:
 		var third := ["Challenges", _to_arena] if Season.on else ["Send to fight", _to_arena.bind(who.id)]
 		if Season.on and Season.s.guest.get("id", "") == who.id:
@@ -1024,6 +1064,8 @@ func _show_prompt() -> void:
 
 func _waiting() -> String:
 	var many: int = Season.s.offers.size()
+	if Season.storm():
+		return "Everyone sits close together and listens to the storm."
 	return "%s with a challenge." % ("One messenger waits" if many == 1 else "%d messengers wait" % many) if many else "Elders and neighbours trade stories here."
 
 
@@ -1150,7 +1192,7 @@ func _draw_air() -> void:
 					for d in [Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0), Vector2(2, 1), Vector2(1, 2), Vector2(0, 3), Vector2(1, 3), Vector2(2, 3), Vector2(3, 3)]:
 						air.draw_rect(Rect2(at + d * dot, Vector2.ONE * dot), Color(1, 0.95, 0.82, sin(up * PI) * 0.95))
 		return
-	for k in 5:
+	for k in 5 if Season.painted() < 0 else 0: # butterflies like it dry
 		var home := [Vector2(150, 300), Vector2(430, 130), Vector2(520, 380), Vector2(950, 380), Vector2(300, 500)][k] as Vector2
 		var t := clock * 0.42 + k * 2.1
 		var at := home + Vector2(sin(t) * 46 + sin(t * 2.7) * 14, cos(t * 1.3) * 26 + sin(t * 3.9) * 7)
@@ -1172,7 +1214,7 @@ func _draw_air() -> void:
 		var turned := sin(life * 30 + k) > 0
 		air.draw_rect(Rect2(at, Vector2(6, 2) if turned else Vector2(4, 4)), leaf)
 	var flight := fposmod(clock, 26.0) / 9.0
-	if flight < 1:
+	if flight < 1 and Season.painted() < Season.HEAVY:
 		for k in 5:
 			var at := (Vector2(-100, 400) + Vector2(1300, -360) * flight + Vector2(-absf(k - 2) * 34, (k - 2) * 26)).round()
 			var up := sin(clock * 9 + k) * 6

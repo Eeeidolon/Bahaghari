@@ -215,18 +215,23 @@ static func stats(f: Dictionary) -> Dictionary:
 	}
 
 
+## In the mud quick feet slip and wet bowstrings shoot wide, while the steady ones stand firm.
+const MUD := {"skirmisher": -0.07, "brawler": -0.07, "archer": -0.09, "shield": 0.05, "heavy": 0.05, "staff": 0.05}
+
+
 ## What the six attributes come to. Speed and reach belong to the class and its weapon.
 static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: Array, kind: String) -> Dictionary:
 	var p: Array = own if own else PROFILES[kind]
 	var shoots: bool = RANGED.has(kind)
+	var ground: float = MUD.get(kind, 0.0) if f.get("mud", false) else 0.0 # who keeps their footing
 	var well: float = (Care.HURT_FORCE if f.get("hurt", false) else 1.0) * f.get("force", 1.0)
 	return {
 		"max_hp": js_round((32 + p[5] * 2.4) * well),
 		"attack": well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
-		"accuracy": (p[0] - 5) * 0.025,
+		"accuracy": (p[0] - 5) * 0.025 + (ground if shoots else 0.0),
 		"combo_force": 1 + (p[2] - 5) * 0.05,
-		"dodge": maxf(0.03, (0.03 + p[1] * 0.026 + stance.defense) * well),
-		"guard": maxf(0.05, (0.04 + p[3] * 0.026 + stance.defense) * well),
+		"dodge": maxf(0.03, (0.03 + p[1] * 0.026 + stance.defense + (ground if ground < 0 and not shoots else 0.0)) * well),
+		"guard": maxf(0.05, (0.04 + p[3] * 0.026 + stance.defense + maxf(0, ground)) * well),
 		"interval": js_round(maxf(1250, base.interval * stance.tempo / well)),
 		"windup": js_round(maxf(220, base.windup * stance.tempo / well)),
 		"recovery": js_round(maxf(520, base.recovery * stance.tempo / well)),

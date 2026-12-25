@@ -103,6 +103,9 @@ var spent := Shots.new()
 var flying := Shots.new()
 var effects := Effects.new()
 var sound := CombatSound.new()
+var puddles := Rain.new()
+var rain := Rain.new()
+var rain_sound := RainSound.new()
 var crowd := CrowdSound.new()
 var bars: Array = []
 var titles: Array = []
@@ -130,6 +133,10 @@ func _ready() -> void:
 	spent.main = self
 	flying.main = self
 	flying.flying = true
+	puddles.px = Fighter.ART
+	for p in [[430, 560, 62], [700, 730, 80], [1010, 600, 70], [1190, 720, 50], [850, 480, 46], [330, 700, 48], [980, 830, 58]]:
+		puddles.pools.append([Vector2(p[0], p[1]), float(p[2]), p[2] * 0.3])
+	add_child(puddles)
 	add_child(spent)
 	actors.y_sort_enabled = true
 	add_child(actors)
@@ -140,6 +147,10 @@ func _ready() -> void:
 		fighters.append(f)
 	add_child(flying)
 	add_child(effects)
+	rain.px = Fighter.ART * 1.25
+	rain.area = Rect2(0, 0, 1536, 1024)
+	add_child(rain)
+	add_child(rain_sound)
 	add_child(sound)
 	add_child(crowd)
 	camera.limit_left = 0
@@ -236,10 +247,11 @@ func _sheet(i: int) -> Dictionary:
 	var id: String = picked[i]
 	if id in DATU_FACTION:
 		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
-			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id)}
+			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id), "force": Season.HUNGRY if Season.on and Season.s.hungry else 1.0}
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
 		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id),
-		"force": Season.FORCE[Season.s.fight.grade] if i == 1 and Season.on and Season.s.fight else 1.0}
+		"force": Season.FORCE[Season.s.fight.grade] if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if i == 0 and Season.on and Season.s.hungry else 1.0,
+		"mud": Season.on and Season.mud()}
 
 
 func _move_of(e: Dictionary, roll: int) -> String:
@@ -538,6 +550,11 @@ func _place(i: int, ms: float) -> Vector2:
 # --- Playback ----------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	for sky: Rain in [rain, village.rain]:
+		if sky.struck:
+			sky.struck = false
+			rain_sound.strike()
+	rain_sound.advance(delta, Season.painted(), village.visible and village.inside != "")
 	if not picker.visible and not lodge.visible and not village.visible:
 		step(minf(delta, 0.05))
 
@@ -563,6 +580,7 @@ func step(delta: float) -> void:
 	spent.queue_redraw()
 	flying.queue_redraw()
 	effects.advance(delta)
+	_weather(real)
 	arena.advance(real, (fighters[0].position.x + fighters[1].position.x) / 2)
 	crowd.advance(real)
 	_camera(real)
@@ -690,7 +708,7 @@ func _animate(i: int, delta: float) -> void:
 	_trail(i, action)
 	if airborne != _aloft[i]:
 		_aloft[i] = airborne
-		effects.burst(f.position, 7, Color(0.93, 0.72, 0.52, 0.3), 110 * Fighter.SIZE, -PI / 2, 1.5, -10)
+		_kick(f.position, 7, 0.3, 110)
 	f.animate(delta, _place(i, time))
 	walked[i] += f.position.distance_to(before)
 
@@ -815,7 +833,24 @@ func _impact(s: Dictionary) -> void:
 	if s.skill and s.skill != "staff": # Turning Guard was named when it caught the blow
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 	for i in 2:
-		effects.burst(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, Color(0.93, 0.72, 0.52, 0.2), 60 * Fighter.SIZE, -PI / 2, 1.4, -10)
+		_kick(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, 0.2, 60)
+
+
+## Feet raise dust, or in the rain splash mud and water.
+func _kick(at: Vector2, count: int, strength: float, speed_: float) -> void:
+	if Season.painted() < 0:
+		effects.burst(at, count, Color(0.93, 0.72, 0.52, strength), speed_ * Fighter.SIZE, -PI / 2, 1.5, -10)
+		return
+	effects.burst(at, count * 2, Color(0.8, 0.9, 0.97, 0.95), (speed_ + 260) * Fighter.SIZE, -PI / 2, 1.15, 800, 3.6)
+	effects.burst(at, count * 3, Color(0.33, 0.19, 0.13, 1.0), (speed_ + 220) * Fighter.SIZE, -PI / 2, 1.3, 800, 4.2)
+
+
+func _weather(delta: float) -> void:
+	for one in [puddles, rain]:
+		one.sky = Season.painted()
+		one.advance(delta)
+	arena.modulate = Rain.tint(rain.sky)
+	actors.modulate = Rain.tint(rain.sky).lerp(Color.WHITE, 0.55) # the fighters stay easy to see
 
 
 func _camera(delta: float) -> void:
@@ -1022,7 +1057,7 @@ func _campaign_end() -> void:
 		if grown:
 			outcome += " %s reaches level %d." % [_name(0), grown]
 		if won:
-			outcome += " What now for %s?" % foe
+			outcome += " Now share the meal." if Season.rains() and Season.s.after.feast else " What now for %s?" % foe
 	_fit(message, outcome, 22)
 	_show_buttons()
 
@@ -1031,7 +1066,8 @@ func _campaign_end() -> void:
 func _reply(what: String) -> void:
 	if Season.s.after.is_empty():
 		return
-	Season.answer(what)
+	if not (what == "" and Season.s.after.won): # who eats first is asked at home
+		Season.answer(what)
 	_open_village()
 	village.season.now()
 
@@ -1042,9 +1078,11 @@ func _show_buttons() -> void:
 		buttons[id].visible = not Season.on
 	buttons.replay.visible = not Season.on or ended
 	var after: Dictionary = Season.s.get("after", {}) if Season.on and ended else {}
-	buttons.help.visible = after.get("won", false)
+	var meal: bool = after.get("feast", false) and Season.rains()
+	buttons.help.visible = after.get("won", false) and not meal
 	buttons.boast.visible = buttons.help.visible
-	buttons.home.visible = not after.is_empty() and not after.won
+	buttons.home.visible = not after.is_empty() and (not after.won or meal)
+	buttons.home.text = "Choose who eats first" if meal and after.won else "Back to the village"
 
 
 func random_pair() -> void:
@@ -1148,7 +1186,7 @@ func _open_village() -> void:
 	crowd.set_enabled(false)
 	hide()
 	hud.hide()
-	village.enter(Lodge.faction_of(picked[0]))
+	village.enter(Season.ours() if Season.on else Lodge.faction_of(picked[0]))
 
 
 ## Puts someone on the left. A clan mate who stood on the right changes places with whoever leaves.
@@ -1182,6 +1220,7 @@ func _leave_village(id: String) -> void:
 
 func toggle_sound() -> void:
 	sound.enabled = not sound.enabled
+	rain_sound.enabled = sound.enabled
 	crowd.set_enabled(sound.enabled)
 	buttons.sound.text = "Sound: %s" % ("on" if sound.enabled else "off")
 

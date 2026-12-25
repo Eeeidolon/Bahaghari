@@ -126,6 +126,8 @@ static func attributes(id: String, type: String, leads: bool) -> Array:
 	for node in of(id).learned:
 		if not skill_at(id, node):
 			all[attribute_at(id, node)] += 1
+	for a in of(id).get("gift", []): # what a story in the campaign left behind
+		all[a] += 1
 	return all
 
 
@@ -177,8 +179,10 @@ static func save() -> void:
 		return
 	var plain := {}
 	for id in folk:
-		if folk[id].level > 1 or folk[id].xp or folk[id].learned:
+		if folk[id].level > 1 or folk[id].xp or folk[id].learned or folk[id].get("gift"):
 			plain[id] = {"level": folk[id].level, "xp": folk[id].xp, "learned": folk[id].learned.keys()}
+			if folk[id].get("gift"):
+				plain[id].gift = folk[id].gift
 	put(KEY + book, JSON.stringify(plain))
 
 
@@ -229,6 +233,8 @@ static func restore() -> void:
 		if not was is Dictionary or not was.get("learned") is Array:
 			continue
 		folk[id] = {"level": clampi(int(was.get("level", 1)), 1, TOP), "xp": maxi(0, int(was.get("xp", 0))), "learned": {}}
+		if was.get("gift") is Array:
+			folk[id].gift = was.gift.filter(func(a): return (a is float or a is int) and int(a) in range(6)).slice(0, 3).map(func(a): return int(a))
 		for turn in was.learned.size():
 			for node in was.learned:
 				if node in all:
