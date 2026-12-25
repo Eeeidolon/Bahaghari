@@ -1,5 +1,25 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: three ways of moving
+
+- Each of the nine classes now has three full sets of movements: Mountain (the set until now, upright and steady), River (low and circling) and Hawk (tall and sudden). Each has its own guard, attacks, blocks, dodges, hits, fall and victory. A way changes only what is seen, never who wins.
+- The 54 mandirigmas share the ways evenly within each class, and random mandirigmas get one of the three by chance. Their page tells which one, beside their attacks.
+- A Skirmisher's fists no longer hide each other, and nobody crosses the arena faster than a sprint before a blow.
+- Validation: hands stay on every weapon in all 27 sets on small and big bodies; no missing or floating part on 57 known and 108 random people; 93 full fights without a problem; 8,100 bouts equal to the live rules.
+
+## 2026-12-25 — Godot prototype: random mandirigmas and earned equipment
+
+- Every mandirigma in the campaign is now a new person with a Filipino name, a good and a bad trait and a line of story. Names are not repeated within a campaign, at most two of the six to choose from are big, your own people never leave without your choice, and every rival village gains one new rival a year.
+- Quick Fight has a "Random mandirigma" button and keeps up to ten favorites.
+- Weapons, armor and shields come in Plain, Fine, Master and Heirloom. Points only allow a tier. The smith makes Fine work for gold and Master work for more gold and good iron. Heirlooms are never sold: they are earned, at most one a year, get a name of their own and stay in the village when their owner dies.
+- Full Heirloom equipment wins about 59 of 100 otherwise even fights against Plain.
+
+## 2026-12-25 — Godot prototype: every mandirigma from new pieces
+
+- The 54 mandirigmas and the three Datus are painted from new shared pieces that fit every body, with the old sprites only as reference for the art style. A button in the picker brings the old versions back.
+- Olive Rattan, Indigo Clay and Rust Sand each have a pack of their own: colors, clothes, patterns, weapons, shields and armor in four tiers. A new village can be added as another pack.
+- Heavy Fighters are clearly larger with larger heads; everyone else differs a little in height.
+
 ## 2026-12-25 — Godot prototype: life, death and slower tiers
 
 - In the campaign whoever falls in a lost fight may die. The chance starts at 50% in a first fight, gets smaller with every fight and never goes below 5%. It is shown for everyone before they are sent. Rivals follow the same rule. A Datu never dies, and nobody dies in Quick Fight or by losing on points.

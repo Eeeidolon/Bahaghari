@@ -12,6 +12,7 @@ static var data: Dictionary = {}
 
 var id := ""
 var type := "blade" ## fighting style
+var way: String ## how this person moves, see Poses.way_of
 var tall := 1.0 ## height next to the others; drawn with more pixels, not bigger ones
 var facing := 1.0
 var held := "weapon" ## weapon, sidearm or nothing
@@ -73,7 +74,8 @@ func setup(who: String, side: float, gear := {}) -> void:
 	puppet.body = body
 	if not picture.texture:
 		_build_picture()
-	pose = Poses.guard(type)
+	way = Poses.way_of(id, type)
+	pose = Poses.guard(way)
 	held = "" if type == "brawler" else "weapon"
 	carried = {"archer": 6, "javelin": 4}.get(type, 0)
 

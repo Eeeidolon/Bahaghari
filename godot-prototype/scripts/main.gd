@@ -160,7 +160,7 @@ func new_fight(value: int, again := false) -> void:
 		f.position = _place(i, 0)
 		f.velocity = Vector2.ZERO
 		f.trail = []
-		f.pose = Poses.guard(f.type)
+		f.pose = Poses.guard(f.way)
 		f.plant()
 	if not again: # what the light was when the fight began, for its replay too
 		harvest_night = Season.autumn() == 1
@@ -274,7 +274,7 @@ func _schedule() -> void:
 			s.move = _variant(s.base, used[e.actor], roll)
 			used[e.actor] = s.move
 			s.reaction = _reaction(s, fighters[1 - e.actor].type, roll >> 5)
-			var windup := -Poses.start_of(fighters[e.actor].type, s.move)
+			var windup := -Poses.start_of(fighters[e.actor].way, s.move)
 			s.windup = windup
 			s.flight = clampf(e.projectile.flight, 170, 410) if e.has("projectile") else 0.0
 			var t: float = e.at + shift
@@ -321,7 +321,7 @@ func _schedule() -> void:
 		var b := 1 - a
 		var side := 1.0 if a == 0 else -1.0
 		var actor := fighters[a]
-		var tip: Vector2 = actor.arm_points(Poses.sample(actor.type, s.move, 0)).tip
+		var tip: Vector2 = actor.arm_points(Poses.sample(actor.way, s.move, 0)).tip
 		var room := 7.0 if s.effect == "hit" else 15.0
 		var gap := (tip.x + room) * Fighter.ART
 		var shot: bool = s.has("projectile")
@@ -339,6 +339,12 @@ func _schedule() -> void:
 			s.contact = at_b + Vector2(-side * (22 if s.effect == "block" else 4), -58) * Fighter.ART
 		if ranged:
 			var late := maxf(_arrival(a, at_a) - (s.cue - (s.windup * 0.8 if shot else 15.0)), _arrival(b, at_b) - s.t)
+			if late > 0:
+				extra += late
+				s.t += late
+				s.cue += late
+		else: # right after a dodge there may be a gap to close: never faster than a sprint
+			var late := maxf(_sprint(a, at_a) + 15 - s.t, _sprint(b, at_b) - s.t)
 			if late > 0:
 				extra += late
 				s.t += late
@@ -424,7 +430,7 @@ func _arrival(i: int, where: Vector2) -> float:
 ## Where a shot leaves the hand and where it ends up if it does not hit.
 func _plan_shot(s: Dictionary, at_a: Vector2, at_b: Vector2, k: int) -> void:
 	var actor := fighters[s.actor]
-	var p := Poses.sample(actor.type, s.move, 0)
+	var p := Poses.sample(actor.way, s.move, 0)
 	var pts := actor.arm_points(p)
 	var point: Vector2 = pts.tip
 	if actor.type == "archer":
@@ -443,7 +449,7 @@ func _plan_pickup(s: Dictionary, lying: Dictionary) -> float:
 	var i: int = s.actor
 	var item: Dictionary = lying[int(s.pickup)]
 	var side := 1.0 if i == 0 else -1.0
-	var p := Poses.sample(fighters[i].type, "pickup", 0)
+	var p := Poses.sample(fighters[i].way, "pickup", 0)
 	var hand: Vector2 = fighters[i].arm_points(p).near + p.off
 	var middle: Vector2 = item.lie - Vector2.from_angle(item.rest) * (18 if fighters[item.actor].type == "archer" else 45) * Fighter.ART
 	var spot := Vector2(clampf(middle.x - side * hand.x * Fighter.ART, 195, 1341), item.lie.y + 4)
@@ -486,6 +492,15 @@ func _stop(i: int, ms: float, where: Vector2, contact := false) -> void:
 	elif ms - track[-1][0] < maxf(60, track[-1][1].distance_to(where) * 1.8 / Fighter.SIZE):
 		return
 	track.append([ms, where, contact])
+
+
+## The earliest moment a fighter can be there, running flat out from the last blow.
+func _sprint(i: int, where: Vector2) -> float:
+	for k in range(tracks[i].size() - 1, -1, -1):
+		var stop: Array = tracks[i][k]
+		if stop[2]:
+			return stop[0] + stop[1].distance_to(where) * 2.2
+	return -INF
 
 
 func _place(i: int, ms: float) -> Vector2:
@@ -604,7 +619,7 @@ func _action(i: int) -> Array:
 		var move: String = s.move if s.actor == i else s.reaction
 		if move == "":
 			continue
-		var type := fighters[i].type
+		var type := fighters[i].way
 		var cue: float = s.cue if s.actor == i else s.t
 		var from: float = cue + Poses.start_of(type, move)
 		if s.actor == i and time >= from and time <= cue + 50:
@@ -620,11 +635,11 @@ func _animate(i: int, delta: float) -> void:
 	var action := _action(i)
 	var target: Dictionary
 	if action[0] == "victory":
-		target = Poses.victory(f.type)
+		target = Poses.victory(f.way)
 	elif action[0]:
-		target = Poses.sample(f.type, action[0], action[1])
+		target = Poses.sample(f.way, action[0], action[1])
 	else:
-		target = Poses.guard(f.type)
+		target = Poses.guard(f.way)
 	if action[0] in ["", "victory"]:
 		# Breathing and a loose guard, never a frozen frame.
 		var t := f.clock + i * 1.7
@@ -720,14 +735,14 @@ func _trail(i: int, action: Array) -> void:
 	var ms: float = action[1]
 	if ms < -110 or ms > 170:
 		return
-	var landing := Poses.sample(f.type, action[0], 0)
+	var landing := Poses.sample(f.way, action[0], 0)
 	if f.type == "shield" and landing.lead > 0.5:
 		return # a shield leaves no edge behind it
 	f.trail_alpha = 1.0 - smoothstep(20, 150, ms)
 	f.trail = []
 	for k in 13:
 		var at := maxf(-110, ms - 85 + k * 85 / 12.0)
-		var swung := Poses.sample(f.type, action[0], at)
+		var swung := Poses.sample(f.way, action[0], at)
 		for flag in ["lead", "short", "kick", "butt"]:
 			swung[flag] = landing[flag]
 		var pts := f.arm_points(swung)

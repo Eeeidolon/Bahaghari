@@ -46,7 +46,7 @@ for r, c in zip(rows, counts):
         if part == "near_fist" and "-shield-" in r[0] or part == "near_fist" and r[0] == "datu-0":
             continue # behind the shield it carries
         if need and c[k] < need * usual[r[0]][k]:
-            bad[(r[0].split("-", 2)[-1][:-2] if not r[0].startswith("datu") else r[0], r[1], part)].append((r[0], r[2], c[k] / max(1, usual[r[0]][k])))
+            bad[(r[8], r[1], part)].append((r[0], r[2], c[k] / max(1, usual[r[0]][k])))
 def longest(hits): # the longest stretch any one fighter goes without the part
     best = 0
     for f in {h[0] for h in hits}:

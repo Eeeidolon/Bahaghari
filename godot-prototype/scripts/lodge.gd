@@ -550,6 +550,7 @@ func _fighter_page() -> void:
 
 	_board(body, Rect2(950, 398, 318, 310))
 	_text(body, Rect2(982, 422, 240, 32), "Attacks", 24, GOLD, BOLD)
+	_text(body, Rect2(1072, 426, 172, 26), "Moves like the %s" % Poses.way_name(Poses.way_of(who, type)), 16, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_RIGHT)
 	var u := BoutSim.stats({"type": type, "personality": 1, "arms": Tribe.arms(who), "isDatu": leads, "leads" if leads else "attributes": now})
 	var force: float = u.attack
 	if leads:

@@ -1000,7 +1000,7 @@ func _practise(t: Dictionary, delta: float) -> void:
 		t.ms += delta * 1000
 		if t.ms >= 0 and not t.hit:
 			t.hit = true
-		if t.ms > Poses.end_of(f.type, t.move):
+		if t.ms > Poses.end_of(f.way, t.move):
 			t.move = ""
 			t.from = f.pose.duplicate()
 			t.blend = 0.0
@@ -1009,14 +1009,14 @@ func _practise(t: Dictionary, delta: float) -> void:
 		t.rest -= delta
 		if t.rest <= 0:
 			t.move = t.moves.pick_random()
-			t.ms = Poses.start_of(f.type, t.move)
+			t.ms = Poses.start_of(f.way, t.move)
 			t.hit = false
 			t.from = f.pose.duplicate()
 			t.blend = 0.0
 	if t.move:
-		target = Poses.sample(f.type, t.move, t.ms)
+		target = Poses.sample(f.way, t.move, t.ms)
 	else:
-		target = Poses.guard(f.type)
+		target = Poses.guard(f.way)
 		target.hip.y += sin(f.clock * 3.1) * 0.8
 		target.lean += sin(f.clock * 3.1 + 0.6) * 1.1
 		target.hand += Vector2(sin(f.clock * 2.3) * 1.1, sin(f.clock * 3.1 + 0.9) * 1.2)

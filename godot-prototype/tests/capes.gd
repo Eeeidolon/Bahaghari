@@ -15,19 +15,23 @@ class Watched extends Puppet:
 	func _string(_grip: Vector2, _along: Vector2, _pulled: Vector2, _flex := 0.0) -> void: pass
 
 func _init() -> void:
-	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+	Fighter.open()
 	var worst := 0
-	for id in Fighter.data.parts:
-		if not Fighter.data.parts[id].has("mantle"):
+	var ids: Array = Fighter.data.bodies.keys()
+	for n in 90:
+		ids.append("new-%d-%s-%d" % [n % 3, Poses.GUARD.keys()[n / 3 % 9], n])
+	for id in ids:
+		var made := Wardrobe.dress(People.look(id), People.gear(id))
+		if not made.parts.has("mantle"):
 			continue
 		var puppet := Watched.new()
-		puppet.body = Fighter.data.bodies[id].duplicate()
+		puppet.body = made.body.duplicate()
 		for point in ["near", "far", "neck"]:
 			puppet.body[point] = Vector2(puppet.body[point][0], puppet.body[point][1])
 		puppet.type = puppet.body.style
-		puppet.parts = Fighter.data.parts[id]
+		puppet.parts = made.parts
 		for frame in 240: # four seconds of breathing and a light breeze
-			var p := Poses.guard(puppet.type)
+			var p := Poses.guard(Poses.way_of(id, puppet.type))
 			p.lean += sin(frame / 60.0 * 2.6) * 1.2
 			puppet.pose = p
 			puppet.cloth = sin(frame / 60.0 * 3.7) * 6

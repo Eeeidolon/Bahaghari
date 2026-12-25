@@ -600,8 +600,8 @@ const MOVES := {
 			[410, {}, "io"]],
 		# Fist to palm.
 		"salute": [[-500, {}, "io"],
-			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(9, 5), "off": Vector2(26, 3), "twist": 8.0}, "out"],
-			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(9, 5), "off": Vector2(26, 3), "twist": 8.0}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(15, -3), "off": Vector2(25, 7), "twist": 7.0}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(15, -3), "off": Vector2(25, 7), "twist": 7.0}, "io"],
 			[620, {}, "io"]],
 	},
 	"staff": {
@@ -891,16 +891,53 @@ const VICTORY := {
 }
 
 
-static func guard(type: String) -> Dictionary:
-	return GUARD[type].duplicate()
+const WAYS := ["", ".river", ".hawk"]
+const WAY_NAMES := {"": "Mountain", "river": "River", "hawk": "Hawk"}
+static var _guards := {}
 
 
-static func victory(type: String) -> Dictionary:
-	return GUARD[type].merged(VICTORY[type], true)
+## The way a fighter moves, written "blade", "blade.river" or "blade.hawk".
+## A person keeps the same way for life. The known people share the three out evenly.
+static func way_of(id: String, type: String) -> String:
+	var n := 0
+	if People.KNOWN.has(id):
+		for other in People.KNOWN:
+			if other == id:
+				break
+			n += int(Fighter.data.bodies[other].style == type)
+	else:
+		n = absi(hash([id, "way", hash(id) >> 7]))
+	return type + WAYS[n % 3]
 
 
-static func keys(type: String, move: String) -> Array:
-	return MOVES[type].get(move, MOVES[LIKE.get(type, type)].get(move, REACTIONS.get(move, [])))
+static func way_name(way: String) -> String:
+	return WAY_NAMES[way.get_slice(".", 1) if way.contains(".") else ""]
+
+
+static func guard(way: String) -> Dictionary:
+	if not _guards.has(way):
+		_guards[way] = GUARD[way.get_slice(".", 0)].merged(Ways.GUARD.get(way, {}), true)
+	return _guards[way].duplicate()
+
+
+static func victory(way: String) -> Dictionary:
+	return guard(way).merged(Ways.VICTORY.get(way, VICTORY[way.get_slice(".", 0)]), true)
+
+
+## A fighter's own version of a move first, then the plain one, then what the class borrows.
+static func keys(way: String, move: String) -> Array:
+	var type := way.get_slice(".", 0)
+	var like: String = LIKE.get(type, type)
+	if way != type:
+		var kind := way.get_slice(".", 1)
+		var own: Dictionary = Ways.MOVES[way]
+		if own.has(move):
+			return own[move]
+		if not MOVES[type].has(move) and Ways.MOVES[like + "." + kind].has(move):
+			return Ways.MOVES[like + "." + kind][move]
+		if Ways.REACTIONS[kind].has(move):
+			return Ways.REACTIONS[kind][move]
+	return MOVES[type].get(move, MOVES[like].get(move, REACTIONS.get(move, [])))
 
 
 static func has(type: String, move: String) -> bool:
@@ -925,12 +962,16 @@ static func ease_by(x: float, kind: String) -> float:
 ## The exact pose at any moment, so motion is as smooth as the display allows.
 static func sample(type: String, move: String, ms: float) -> Dictionary:
 	var pose := _sample(type, move, ms)
-	if type == "archer" and REACTIONS.has(move): # a tall bow is kept upright and clear of the body
-		var stance: Dictionary = GUARD.archer
+	var plain := type.get_slice(".", 0)
+	if plain == "archer" and REACTIONS.has(move): # a tall bow is kept upright and clear of the body
+		var stance := guard(type)
 		var bow: float = 1 - pose.drop
 		pose.aim = lerpf(pose.aim, stance.aim + (pose.aim - stance.aim) * 0.15, bow)
 		pose.hand = (pose.hand as Vector2).lerp((pose.hand as Vector2).lerp(stance.hand, 0.8), bow)
-	if type == "shield" and REACTIONS.has(move): # the shield stays below the eyes
+	if plain == "skirmisher": # one fist never hides the other
+		var apart := Vector2(pose.hand.x + 14 - pose.off.x - pose.twist * 1.6, pose.hand.y - pose.off.y)
+		pose.hand += Vector2(9, -8) * clampf(1.35 - apart.length() / 13.0, 0, 1) * (1 - pose.drop)
+	if plain == "shield" and REACTIONS.has(move): # the shield stays below the eyes
 		var kept: float = 1 - pose.drop
 		pose.off.y = lerpf(pose.off.y, maxf(pose.off.y, 13 - maxf(0, pose.hip.y + 38)), kept)
 		# It is the shield that guards: it goes out in front, with the sword held low.
@@ -942,7 +983,7 @@ static func sample(type: String, move: String, ms: float) -> Dictionary:
 
 static func _sample(type: String, move: String, ms: float) -> Dictionary:
 	var list := keys(type, move)
-	var stance: Dictionary = GUARD[type]
+	var stance := guard(type)
 	var previous: Dictionary = stance.duplicate()
 	for i in list.size():
 		var pose: Dictionary = stance.merged(list[i][1], true)

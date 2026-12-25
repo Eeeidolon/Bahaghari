@@ -1,6 +1,7 @@
 extends Node2D
 ## Development aid: draws poses of any fighters to one picture.
 ## xvfb-run godot --path . res://tests/pose_sheet.tscn -- out.png id,id [guard,move,move:ms] [scale]
+## WAY=river or hawk shows that way of moving instead of the fighter's own.
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("ff00ff") if OS.has_environment("MAGENTA") else Color("c98a58"))
@@ -24,21 +25,23 @@ func _ready() -> void:
 			elif move.contains(":"):
 				shots.append([id, move.get_slice(":", 0), float(move.get_slice(":", 1))])
 			else:
-				for k in Poses.keys(style, move).slice(1, 4):
+				for k in Poses.keys(_way(id, style), move).slice(1, 4):
 					shots.append([id, move, k[0]])
 	for i in shots.size():
 		var shot: Array = shots[i]
 		var f := Fighter.new()
 		view.add_child(f)
 		f.setup(shot[0], 1.0)
+		f.way = _way(shot[0], f.type)
+		f.pose = Poses.guard(f.way)
 		f.face = "calm"
 		var at := Vector2(75 + (i % across) * 168, 155 + (i / across) * 186) * big
 		f.position = at
 		f.scale = Vector2.ONE * 0.8 * big
 		if shot[1] == "victory":
-			f.pose = Poses.victory(f.type)
+			f.pose = Poses.victory(f.way)
 		elif shot[1] != "guard":
-			f.pose = Poses.sample(f.type, shot[1], shot[2])
+			f.pose = Poses.sample(f.way, shot[1], shot[2])
 		if f.type == "javelin":
 			if shot[1].begins_with("side"):
 				f.held = "sidearm"
@@ -57,3 +60,8 @@ func _ready() -> void:
 	await get_tree().create_timer(0.3).timeout
 	view.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0])
 	get_tree().quit()
+
+
+func _way(id: String, style: String) -> String:
+	var asked := OS.get_environment("WAY")
+	return Poses.way_of(id, style) if not asked else (style if asked == "mountain" else style + "." + asked)
