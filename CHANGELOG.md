@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: pixel-art arena with a living crowd
+
+- The arena is redrawn on the fighters' own pixel grid, with one pixel size, a short palette and dark outlines. The ring, river, huts, pavilion and palms keep their places.
+- The painted villagers behind the fence are replaced by two rows of moving ones, built from the fighters' heads, faces and arms in village clothes. They sway, blink and turn to follow the fight, clap at good hits, throw up their arms at strong ones and skills, and keep cheering after a win. A cheer spreads along the fence from where the blow landed.
+- The people along the bottom bob and hop with them. Banners wave and light moves on the river.
+- The camera sits a little higher so the crowd can be seen.
+- art/arena_painting.webp is the old picture. tools/make_arena.py draws everything from it. Add tests/crowd.gd for pictures of the crowd's moods.
+- Rules, damage and results are unchanged. There is no crowd sound yet.
+- Validation: crowd reviewed at rest, clapping and cheering and in filmed fights; 171 full fights at 60 fps with no problems, planted-foot slides or hidden attacks; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: missing parts, necks, outlines, swords, capes and spare javelins
 
 - Front fists close over the shaft or handle on spears, axes, javelins and two-handed blades. Before, the shaft was painted over the hand.

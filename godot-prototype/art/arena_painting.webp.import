@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bb5oea774rewb"
-path="res://.godot/imported/arena.webp-71a006b8e042d7d8f2ff7035356c8391.ctex"
+path="res://.godot/imported/arena_painting.webp-3a31467d07687b009ba36a2f3aa75220.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/arena.webp"
-dest_files=["res://.godot/imported/arena.webp-71a006b8e042d7d8f2ff7035356c8391.ctex"]
+source_file="res://art/arena_painting.webp"
+dest_files=["res://.godot/imported/arena_painting.webp-3a31467d07687b009ba36a2f3aa75220.ctex"]
 
 [params]
 

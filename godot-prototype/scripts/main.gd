@@ -96,6 +96,7 @@ var ammo := [0, 0]
 var _aloft := [false, false]
 
 var camera := Camera2D.new()
+var arena := Arena.new()
 var actors := Node2D.new()
 var spent := Shots.new()
 var flying := Shots.new()
@@ -111,10 +112,7 @@ var buttons := {}
 
 
 func _ready() -> void:
-	var ring := Sprite2D.new()
-	ring.texture = load("res://art/arena.webp")
-	ring.centered = false
-	add_child(ring)
+	add_child(arena)
 	spent.main = self
 	flying.main = self
 	flying.flying = true
@@ -154,6 +152,7 @@ func new_fight(value: int) -> void:
 	next_strike = 0
 	ended = false
 	effects.clear()
+	arena.clear()
 	banner.hide()
 	for i in 2:
 		hp[i] = units[i].max_hp
@@ -168,7 +167,7 @@ func new_fight(value: int) -> void:
 		f.pose = Poses.guard(f.type)
 		f.plant()
 	message.text = "%s faces %s." % [_name(0), _name(1)]
-	camera.position = Vector2(768, 560)
+	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
 
 
@@ -507,6 +506,7 @@ func step(delta: float) -> void:
 	spent.queue_redraw()
 	flying.queue_redraw()
 	effects.advance(delta)
+	arena.advance(real, (fighters[0].position.x + fighters[1].position.x) / 2)
 	_camera(real)
 	_hud(real)
 	if ending and not ended and time > ending.t + (1700 if ending.loser >= 0 else 300):
@@ -705,6 +705,7 @@ func _impact(s: Dictionary) -> void:
 	if s.effect == "rally":
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 		effects.burst(fighters[s.actor].position + Vector2(0, -150) * Fighter.SIZE, 14, Color("ffcf5e"), 300, -PI / 2, 3.0)
+		arena.cheer(fighters[s.actor].position, 0.8, 1.2)
 		return
 	if s.effect == "hit" and s.has("shove"):
 		freeze = 0.05
@@ -723,6 +724,7 @@ func _impact(s: Dictionary) -> void:
 		effects.burst(s.contact, 5, Color("a8332a"), 330 * Fighter.SIZE, heading, 0.7)
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("ffd98a") if not strong else Color("ff9d5c"), 46 if strong else 36)
 		sound.play("finish" if final else ("heavy" if strong else "hit"))
+		arena.cheer(s.contact, 1.0 if final else (0.75 if strong else 0.34), 9.0 if final else (1.1 if strong else 0.6))
 	elif s.effect == "block":
 		freeze = 0.04
 		shake = 2.5
@@ -770,7 +772,7 @@ func _camera(delta: float) -> void:
 		zoom = 0.92
 	var w := 1.0 - exp(-delta * 2.6)
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, w)
-	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -110), w)
+	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -150), w)
 	shake = maxf(0, shake - delta * 40)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 
