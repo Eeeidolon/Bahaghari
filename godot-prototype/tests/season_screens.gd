@@ -162,6 +162,8 @@ func _days() -> void:
 			await _look(Season.s.trouble if Season.s.trouble else Season.s.story.kind)
 			var first: Button = b.body.get_node("answer0")
 			(b.body.get_node("answer1") if first.disabled or randf() < 0.4 else first).pressed.emit()
+		if Season.s.day in [2, 5] and Season.s.offers: # so that every run sees one
+			Season.s.offers[0].death = true
 		await _look("day%d" % Season.s.day)
 		if Season.rains():
 			await _village_sky()
@@ -241,7 +243,7 @@ func _days() -> void:
 ## Words whose gaps were never filled in.
 func _gaps(from: Node) -> void:
 	for l in from.find_children("*", "Label", true, false) + from.find_children("*", "Button", true, false):
-		_check(not l.text.contains("%"), "unfinished words: " + l.text)
+		_check(not l.text.replace("% death risk", "").replace("% risk of death", "").contains("%"), "unfinished words: " + l.text)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -298,6 +300,16 @@ func _fight() -> void:
 	else:
 		main.buttons.home.pressed.emit()
 	_check(v.visible and b.visible, "home again")
+	if Season.s.after.has("dead") and not Season.s.after.won:
+		var gone: String = Season.s.after.dead
+		await _look("farewell")
+		_tap("Say farewell")
+		_wait(1.0)
+		_check(not gone in Season.s.team and Season.s.team.size() >= 3 and not v.folk.any(func(one): return one.id == gone), "nobody walks after a burial")
+		if _all("Memory"):
+			_tap("Memory")
+			await _look("memory%d" % Season.s.fallen.size())
+			_tap("Back")
 
 
 ## Both houses, with the visitor in one and the hurt in the other.

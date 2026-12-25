@@ -18,11 +18,13 @@ const TYPICAL_BLOCK := 0.18
 const START := 3 ## points at level 1
 const PER_LEVEL := 2
 const TOP := 10
-const GATES := [0, 3, 7, 11] ## points spent before each tier opens
+const GATES := [0, 5, 11, 17] ## points spent before each tier opens
+const ONCE := [0, 3, 7, 11] ## what they were: skills learned then are kept
 const KEY := "dangal-prototype-tribe"
 
 static var folk := {} ## id -> {"level", "xp", "learned": {node: true}}
 static var saving := true
+static var reading := false ## learning again what was written down
 static var book := "" ## the campaign keeps its people apart from Quick Fight's
 
 
@@ -78,7 +80,7 @@ static func blocked(id: String, node: String) -> String:
 	if learned.has(node):
 		return "Learned"
 	var tier := int(node.split(".")[1])
-	if spent(id) < GATES[tier]:
+	if spent(id) < (ONCE if reading else GATES)[tier]:
 		return "Opens after %d points are spent" % GATES[tier]
 	var before := needs(node)
 	if before and not before.any(func(n): return learned.has(n)):
@@ -231,6 +233,7 @@ static func restore() -> void:
 	if not plain is Dictionary:
 		return
 	saving = false
+	reading = true
 	var all := nodes()
 	for id in plain:
 		var was = plain[id]
@@ -245,6 +248,7 @@ static func restore() -> void:
 			for node in was.learned:
 				if node in all:
 					learn(id, node)
+	reading = false
 	saving = true
 
 

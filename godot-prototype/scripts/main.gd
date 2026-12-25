@@ -259,7 +259,7 @@ func _sheet(i: int) -> Dictionary:
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
 		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id),
 		"force": Season.force(Season.s.fight.grade) if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if i == 0 and Season.on and Season.s.hungry else 1.0,
-		"mud": Season.on and Season.mud()}
+		"mud": Season.on and Season.mud()}.merged({"dies": Season.s.fight.get("dies", [false, false])[i]} if Season.on and Season.s.fight else {})
 
 
 func _move_of(e: Dictionary, roll: int) -> String:
@@ -1062,7 +1062,7 @@ func _campaign_fight() -> void:
 	crowd.set_enabled(sound.enabled)
 	new_fight(f.seed)
 	puddles.prints.clear()
-	_fit(message, ("Datu against Datu. The whole valley is watching." if f.has("final") else "The feast is watching." if f.feast else "Your honor is staked: %d more, or %d lost." % [Season.prize(f) * 2, Season.prize(f)] if f.has("stake") else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)]) + _underfoot(), 22)
+	_fit(message, ("Datu against Datu. The whole valley is watching." if f.has("final") else "The feast is watching." if f.feast else "A fight to the death against %s, for %d honor." % [FACTIONS[f.from], Season.prize(f)] if f.has("death") else "Your honor is staked: %d more, or %d lost." % [Season.prize(f) * 2, Season.prize(f)] if f.has("stake") else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)]) + _underfoot(), 22)
 
 
 ## What the mud means for these two.
@@ -1097,6 +1097,8 @@ func _campaign_end() -> void:
 			outcome += " %s reaches level %d." % [_name(0), grown]
 		if Season.s.after.has("final"):
 			outcome += "" if Season.s.after.won else " The year goes to %s." % foe if not won else " You stood beside the winner."
+		elif won and Season.s.after.has("dead"):
+			outcome += " %s did not get up again." % foe
 		elif won:
 			outcome += " Now share the meal." if Season.rains() and Season.s.after.feast else " What now for %s?" % foe
 	_fit(message, outcome, 22)
@@ -1107,7 +1109,7 @@ func _campaign_end() -> void:
 func _reply(what: String) -> void:
 	if Season.s.after.is_empty():
 		return
-	if not (what == "" and Season.s.after.won): # who eats first is asked at home
+	if not (what == "" and (Season.s.after.won or Season.s.after.has("dead"))): # who eats first is asked at home, and a farewell takes its time
 		Season.answer(what)
 	_open_village()
 	village.season.now()
@@ -1122,8 +1124,9 @@ func _show_buttons() -> void:
 	var meal: bool = after.get("feast", false) and Season.rains()
 	buttons.help.visible = after.get("won", false) and not meal
 	buttons.boast.visible = buttons.help.visible
+	buttons.help.text = "Honor the fallen: +1 honor" if after.has("dead") else "Help them up: +1 honor"
 	buttons.home.visible = not after.is_empty() and (not after.won or meal)
-	buttons.home.text = "Choose who eats first" if meal and after.won else "To the last table" if after.get("final", false) else "Back to the village"
+	buttons.home.text = "Carry them home" if after.has("dead") and not after.won else "Choose who eats first" if meal and after.won else "To the last table" if after.get("final", false) else "Back to the village"
 
 
 func random_pair() -> void:

@@ -838,6 +838,12 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 			next_attack[b] = maxf(next_attack[b], at + 1400)
 	if remaining > 0:
 		return {"effect": "block" if blocked else "hit"}
+	if fighters[b].has("dies"): # the campaign knows who will not get up
+		var dies: bool = fighters[b].dies and not datu[b]
+		if not dies:
+			_record(a, b, "down", bn + " goes down and surrenders.")
+		_record(a, b, "fatal" if dies else "spared", bn + " falls and does not get up again." if dies else "%s spares %s." % [an, bn])
+		return {"effect": "hit", "knockout": "fatal" if dies else "spared"}
 	if not datu[b] and rng() < (0.14 if remaining <= -5 else 0.035):
 		_record(a, b, "fatal", bn + " dies from the finishing blow.")
 		return {"effect": "hit", "knockout": "fatal"}

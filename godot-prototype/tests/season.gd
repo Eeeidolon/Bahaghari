@@ -23,11 +23,13 @@ func _init() -> void:
 	seed(part * 1000 + 5)
 	if part == 0:
 		_rules()
+		_deaths()
 		_rain()
 		_harvest()
 		_saves()
 	for style in ["careful", "bold", "proud", "careless"]:
 		_seasons(style, int(a[1]) if a.size() > 1 else 60)
+	print("deaths for each season, ours and theirs: ", deaths)
 	print("fights that looked good, even, risky were won: ", range(3).map(func(k): return "%d%% of %d" % [100 * looked[k][1] / maxi(1, looked[k][0] + looked[k][1]), looked[k][0] + looked[k][1]]))
 	print("season checked, failures ", failed)
 	quit()
@@ -56,10 +58,12 @@ func _rules() -> void:
 	# A hard loss: courage, and a serious injury. Easy fights never cause one.
 	s.offers = [{"from": 2, "foe": s.rivals[2][0], "grade": 2, "left": 3}, {"from": 2, "foe": s.rivals[2][1], "grade": 0, "left": 3}, {"from": 2, "foe": s.rivals[2][2], "grade": 0, "left": 3}]
 	Season.accept(0, s.team[1])
+	s.fight.dies = [false, false]
 	Season.fought(false, "killed", bad)
 	_check(s.honor[0] == 4 and Care.unfit(s.team[1]) and not s.team[1] in Season.can_fight(), "a brave loss")
 	Season.answer("")
 	Season.accept(0, s.team[2])
+	s.fight.dies = [false, false]
 	Season.fought(false, "killed", bad)
 	_check(s.honor[0] == 4 and Care.hurt[s.team[2]].type == "minor", "an easy fight only bruises")
 	Season.answer("")
@@ -97,6 +101,79 @@ func _rules() -> void:
 	Season.accept(0, Season.s.team[0])
 	Season.fought(true, "spared", good)
 	_check(Care.gold == 40 + 19, "Rust's crowd pays more, %d" % Care.gold)
+
+
+func _deaths() -> void:
+	var good := func(): return 0.99
+	Season.begin(0, Season.six(0).slice(0, 3))
+	var s := Season.s
+	var one: String = s.team[0]
+	var o := {"from": 1, "foe": s.rivals[1][0], "grade": 1, "left": 3}
+	var deadly := o.merged({"death": true})
+	_check(Season.risk(one, o) == 0.5 and Season.risk(one, deadly) == 0.8 and Season.risk("datu-0", deadly) == 0, "a beginner's risk")
+	var last := 1.0
+	for n in 40:
+		s.bouts[one] = n
+		_check(Season.risk(one, o) <= last and Season.risk(one, o) >= 0.05 and Season.risk(one, deadly) >= 0.5, "less with every fight")
+		last = Season.risk(one, o)
+	_check(last == 0.05, "never nothing")
+	s.bouts[one] = 0
+	_check(Season.prize(deadly) == 2 * Season.prize(o) and not Season.datu() in Season.can_answer(deadly) and not Season.can_stake(deadly), "to the death")
+	# One of yours dies, and someone comes.
+	Tribe.of(one).learned["0.0.s"] = true
+	s.offers = [o.duplicate()]
+	Season.accept(0, one)
+	s.fight.dies = [true, false]
+	Season.fought(false, "fatal", good)
+	_check(Season.xp(one, false) == 0 and one in s.team and s.after.dead == one and Season._sound(JSON.parse_string(JSON.stringify(s))), "until the farewell")
+	Season.answer("")
+	_check(not one in s.team and s.team.size() == 3 and s.fallen.size() == 1 and s.fallen[0].fights == 1 and s.fallen[0].ours and Tribe.of(one).learned.is_empty() and Care.lead in s.team and s.day == 2, "remembered and replaced")
+	# A rival dies: their village minds, unless it was agreed.
+	for agreed in [false, true]:
+		s.bond = [0, 0, 0]
+		var foe: String = s.rivals[1][0]
+		s.offers = [{"from": 1, "foe": foe, "grade": 1, "left": 3}.merged({"death": true} if agreed else {})]
+		Season.accept(0, s.team[1])
+		_check(s.fight.has("death") == agreed, "written down")
+		s.fight.dies = [false, true]
+		Season.fought(true, "fatal", good)
+		Season.answer("boast")
+		_check(not foe in s.rivals[1] and s.rivals[1].size() == 3 and not foe in s.boasted and s.bond[1] == (-1 if agreed else -2), "a rival is mourned")
+	# A win on points kills nobody.
+	s.offers = [o.merged({"foe": s.rivals[1][0]}, true)]
+	Season.accept(0, s.team[2])
+	s.fight.dies = [true, true]
+	Season.fought(false, "decision", good)
+	_check(not s.after.has("dead"), "only who falls can die")
+	Season.answer("")
+	s.offers = [{"from": 1, "foe": s.rivals[1][0], "grade": 1, "left": 3, "death": true}]
+	var no: int = s.refused
+	Season.refuse(0)
+	_check(s.refused == no, "refusing death is free")
+	# The rules of the fight say the same as what was written down.
+	var ends := {}
+	for n in 300:
+		var a := {"name": "A", "type": "blade", "personality": 1, "stance": "balanced", "dies": n % 2 == 0}
+		var b := {"name": "B", "type": "spear", "personality": 1, "stance": "balanced", "dies": n % 3 == 0}
+		var r: Dictionary = BoutSim.new([a, b], n).simulate()
+		ends[r.outcome] = ends.get(r.outcome, 0) + 1
+		_check(r.outcome == "decision" or (r.outcome == "fatal") == [a, b][1 - r.winner].dies, "a true ending")
+	print("endings ", ends)
+	# Many years of dying: the villages never run dry.
+	for n in 60:
+		s.day = 2
+		s.over = false
+		s.guest = {}
+		s.offers = [{"from": 1 + n % 2, "foe": s.rivals[1 + n % 2][0], "grade": 1, "left": 3}]
+		s.trouble = ""
+		s.story = {}
+		Season.accept(0, s.team[0])
+		var ours_die := n % 3 > 0
+		s.fight.dies = [ours_die, not ours_die]
+		Season.fought(not ours_die, "fatal", good)
+		Season.answer("help" if not ours_die else "")
+		var all: Array = s.team + s.rivals[1] + s.rivals[2]
+		_check(s.team.size() == 3 and all.all(func(id): return all.count(id) == 1) and Season._sound(JSON.parse_string(JSON.stringify(s))), "still three, all different %d" % n)
 
 
 func _saves() -> void:
@@ -203,7 +280,7 @@ func _damage() -> void:
 			Tribe.put(Season.KEY, JSON.stringify(broken))
 			Season.restore()
 			if Season.exists():
-				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories", "gave", "boasted", "helped"]
+				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories", "gave", "boasted", "helped", "fallen"]
 				fine = fine or key in ["bought", "wet"] and wrong is int and wrong >= 0 or key == "from" and wrong is int and whole.trouble == "" or key == "weather" and wrong is Array and wrong.is_empty() and whole.season != 1 or key == "year" and wrong is int and wrong == 99 and false
 				_check(fine, "damaged %s: %s" % [key, wrong])
 	Tribe.put(Season.KEY, JSON.stringify(whole))
@@ -377,7 +454,7 @@ func _harvest() -> void:
 
 
 static func sheet(id: String, force := 1.0) -> Dictionary:
-	var more := {"force": force, "mud": Season.mud()}
+	var more := {"force": force, "mud": Season.mud(), "dies": Season.s.fight.dies[int(id != Season.s.fight.id)]}
 	if id.begins_with("datu"):
 		return {"name": id, "type": "blade", "isDatu": true, "faction": "olive-rattan", "personality": 1, "stance": "balanced", "leads": Season.backed(int(id != Season.s.fight.id), Tribe.attributes(id, "blade", true)), "skills": Tribe.skills(id)}.merged(more)
 	var t := Tribe.kind(id)
@@ -408,6 +485,7 @@ func _bout(style: String) -> void:
 		if e.effect in ["killed", "fatal", "spared"]:
 			how = e.effect
 	Season.fought(won, how, randf)
+	deaths[mini(8, (s.year - 1) * 3 + s.season)][int(won)] += int(s.after.has("dead"))
 	Season.xp(f.id, won)
 	if f.feast and s.season == 1 and won:
 		Season.answer(["own", "theirs", "children"].pick_random())
@@ -416,6 +494,7 @@ func _bout(style: String) -> void:
 
 
 var tally := []
+var deaths := range(9).map(func(_k): return [0, 0])
 
 
 func _seasons(style: String, many: int) -> void:
@@ -495,6 +574,8 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 		var top: int = {"careful": 1, "bold": 2, "proud": 2, "careless": 2}[style]
 		var pick := -1
 		for k in s.offers.size():
+			if s.offers[k].has("death") and style != "bold":
+				continue
 			if s.offers[k].grade <= top and (pick < 0 or s.offers[k].grade > s.offers[pick].grade):
 				pick = k
 		var storm := Season.storm()

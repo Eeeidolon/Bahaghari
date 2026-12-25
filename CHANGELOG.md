@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: life, death and slower tiers
+
+- In the campaign whoever falls in a lost fight may die. The chance starts at 50% in a first fight, gets smaller with every fight and never goes below 5%. It is shown for everyone before they are sent. Rivals follow the same rule. A Datu never dies, and nobody dies in Quick Fight or by losing on points.
+- Some challenges are to the death: 80% for a beginner and 50% for a veteran, for twice the honor and 30 gold more. Saying no to one is always free.
+- The dead get a farewell and a place among those we remember. A newcomer, a little below the others, takes the place when fewer than three are left. A village minds when one of its own dies, unless the fight was agreed to be to the death.
+- Who would not get up again is decided when the fight is agreed and written down, so the fall on screen, a replay and a reopened page always agree.
+- The tiers of the skill tree open after 0, 5, 11 and 17 points instead of 0, 3, 7 and 11. Skills already learned are kept.
+- Validation: 64 simulated campaigns of two years, about 2.5 deaths a year, no campaign got stuck; rules, damaged saves, screens of all three villages, talents, injuries, 85 full fights and parity with the live rules.
+
 ## 2026-12-25 — Godot prototype: a color card for every village
 
 - The new Olive Rattan people stood out by their green. `tools/village_colors.py` now measures the cloth and trim colors of today's fighters and writes a card for each village; `tools/make_layers.py` paints village cloth from that card alone, in the two shades the real cloth has, and keeps brown for leather.

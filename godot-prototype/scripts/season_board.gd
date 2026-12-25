@@ -15,8 +15,8 @@ const GUIDES := [
 	[["One thing a day", "Answer a challenge, train, work the farm or rest. After eight days all three villages feast together."],
 	["Honor", "Easy, even and hard wins bring 1, 2 and 3 honor. Losing a hard fight bravely brings 1. The most honored village leads the year."],
 	["After a win", "Help the loser up for 1 honor and a friend, or boast for 10 gold and a grudge."],
-	["Messengers", "They wait three days. Your first no is free. Later ones cost 1 honor, and so does leaving them without an answer."],
-	["Injuries", "The seriously hurt cannot fight, the lightly hurt fight weaker. Beds heal faster, and gold buys more beds."],
+	["Messengers", "They wait three days. Your first no is free, later ones cost 1 honor. A fight to the death may always be refused."],
+	["Danger", "Whoever loses may die: half of the beginners, few of the experienced. The seriously hurt cannot fight until a bed has healed them."],
 	["Talents", "Every level gives talent points. Spend them before a fight: they are what makes someone stronger."]],
 	[["Weather", "The top of every morning shows today and tomorrow. No fights, fishing or farming in a storm."],
 	["Mud", "In heavy rain Shield, Heavy and Staff Fighters stand firm. Skirmishers and Brawlers slip, and Archers miss more."],
@@ -387,7 +387,11 @@ func today() -> void:
 	l._press(body, Rect2(LEFT + 510, 604, 150, 50), "How it works", guide)
 	if s.guest:
 		l._press(body, Rect2(LEFT, 604, 300, 50), "%s wants to join you" % l.names[s.guest.id], visitor, "button_on")
-	l._press(body, Rect2(LEFT + WIDE - 310, 604, 310, 50), "Walk around the village", hide)
+	if s.fallen.any(func(d): return d.ours):
+		l._press(body, Rect2(LEFT + 668, 604, 140, 50), "Memory", memory)
+		l._press(body, Rect2(LEFT + 816, 604, 164, 50), "Walk around", hide)
+	else:
+		l._press(body, Rect2(LEFT + WIDE - 310, 604, 310, 50), "Walk around the village", hide)
 	if Season.rains():
 		var buy := l._press(body, Rect2(LEFT + (312 if s.guest else 0), 604, 186 if s.guest else 300, 50), ("Food, %d gold" if s.guest else "Buy 1 food, %d gold") % Season.rice(), func():
 			Season.buy()
@@ -486,12 +490,12 @@ func messengers() -> void:
 		var best := _best(o)
 		_line(l, Rect2(LEFT + 410, y + 101, 546, 24), best[0], 16, best[1], true)
 		_line(l, Rect2(LEFT + 138, y + 78, 270, 26), Season.factions[o.from] + (", a friend" if Season.friend(o.from) else ", holds a grudge" if Season.grudge(o.from) else ""), 17, Lodge.STRAW)
-		_line(l, Rect2(LEFT + 410, y + 18, 230, 34), Season.GRADES[o.grade] + " fight", 23, COLORS[o.grade], true)
-		_line(l, Rect2(LEFT + 410, y + 52, 230, 26), "+%d honor for a win" % Season.prize(o), 17)
+		_line(l, Rect2(LEFT + 410, y + 18, 236, 34), "%s, to the death" % Season.GRADES[o.grade] if o.has("death") else Season.GRADES[o.grade] + " fight", 23, URGENT if o.has("death") else COLORS[o.grade], true)
+		_line(l, Rect2(LEFT + 410, y + 52, 236, 26), "+%d honor, +%d gold for a win" % [Season.prize(o), Season.PURSE] if o.has("death") else "+%d honor for a win" % Season.prize(o), 17)
 		_line(l, Rect2(LEFT + 410, y + 76, 230, 26), "Last day" if o.left == 1 else "Waits %d days" % o.left, 17, Lodge.STRAW)
 		var yes := l._press(body, Rect2(LEFT + 650, y + 36, 170, 54), "Accept", who.bind("fight", k), "button_on")
 		yes.name = "accept%d" % k
-		yes.disabled = Season.can_fight().is_empty()
+		yes.disabled = Season.can_answer(o).is_empty()
 		l._press(body, Rect2(LEFT + 832, y + 36, 124, 54), "Say no", func():
 			Season.refuse(k)
 			village._tell_day()
@@ -512,7 +516,7 @@ func who(what: String, k := 0) -> void:
 	if fight:
 		var o: Dictionary = Season.s.offers[k]
 		title = "Who faces %s%s?" % [village.lodge.names[o.foe], " in the mud" if Season.mud() else ""]
-		under = "%s, level %d, for %s. %s fight, +%d honor for a win.%s" % [_class(o.foe), maxi(Tribe.of(o.foe).level, Season.level_of(o.grade)), Season.factions[o.from], Season.GRADES[o.grade], Season.prize(o), _ground(o.foe)]
+		under = "%s, level %d, for %s. %s, +%d honor for a win.%s" % [_class(o.foe), maxi(Tribe.of(o.foe).level, Season.level_of(o.grade)), Season.factions[o.from], Season.GRADES[o.grade] + (" fight to the death" if o.has("death") else " fight"), Season.prize(o), _ground(o.foe)]
 	var l := _page(title, under)
 	again = who.bind(what, k)
 	if not fight:
@@ -525,7 +529,7 @@ func who(what: String, k := 0) -> void:
 			who(what, k), "button_on" if stake else "button")
 		bet.name = "stake"
 		bet.disabled = not Season.can_stake(o)
-		_line(l, Rect2(LEFT + 274, 616, 480, 28), "Win: +%d honor. Lose: -%d honor. You have %d." % [Season.prize(o) * 2, Season.prize(o), Season.s.honor[Season.ours()]] if stake else "A win counts twice, a loss costs %d honor." % Season.prize(o) if Season.can_stake(o) else "Not enough honor to stake.", 17, URGENT if stake else Lodge.STRAW)
+		_line(l, Rect2(LEFT + 274, 616, 480, 28), "Win: +%d honor. Lose: -%d honor. You have %d." % [Season.prize(o) * 2, Season.prize(o), Season.s.honor[Season.ours()]] if stake else "A win counts twice, a loss costs %d honor." % Season.prize(o) if Season.can_stake(o) else "Life is stake enough in this one." if o.has("death") else "Not enough honor to stake.", 17, URGENT if stake else Lodge.STRAW)
 	_cards(l, 150, "Send" if fight else "Train", Season.s.offers[k] if fight else {}, func(id: String):
 		if fight:
 			hide()
@@ -552,6 +556,16 @@ func _verdict(id: String, foe: Dictionary) -> Array:
 	return [OUTLOOK[k] + why, COLORS[k]]
 
 
+## The chance to die after losing, in percent, and its colour.
+func _risk(id: String, foe: Dictionary) -> int:
+	return roundi(100 * Season.risk(id, foe))
+
+
+func _dread(id: String, foe: Dictionary) -> Color:
+	var r := Season.risk(id, foe)
+	return URGENT if r >= 0.3 else COLORS[1] if r >= 0.12 else COLORS[0]
+
+
 func _cards(l: Lodge, y: float, verb: String, foe: Dictionary, does: Callable) -> void:
 	var ids: Array = Season.s.team + ([Season.datu()] if foe and not foe.has("opener") or not foe and Season.harvest() else [])
 	var step := 106.0 if ids.size() < 9 else 93.0
@@ -564,13 +578,13 @@ func _cards(l: Lodge, y: float, verb: String, foe: Dictionary, does: Callable) -
 	for n in ids.size():
 		var id: String = ids[n]
 		var leads := id.begins_with("datu")
-		var able: bool = (Season.datu_can() or not foe) if leads else id in Season.fit()
+		var able: bool = (Season.datu_can() and not foe.has("death") or not foe) if leads else id in Season.fit()
 		var level: int = Tribe.of(id).level
 		var state := "%d of %d experience" % [Tribe.of(id).xp, Tribe.xp_needed(level)]
 		if leads and foe:
-			state = "Once a season the Datu may fight in someone's place." if able else "Has already fought this season."
+			state = "Once a season the Datu may fight in someone's place." if able else "No Datu fights to the death." if foe.has("death") else "Has already fought this season."
 			if small:
-				state = "Has fought this season"
+				state = "Not to the death" if foe.has("death") else "Has fought this season"
 		elif id == Season.s.teacher:
 			state = "Teaches the others now"
 		elif Care.is_hurt(id):
@@ -586,6 +600,8 @@ func _cards(l: Lodge, y: float, verb: String, foe: Dictionary, does: Callable) -
 			_face(l, id, at + Vector2(16, 16 if step > 100 else 10), 72)
 			_line(l, Rect2(at + Vector2(98, 15 - up), Vector2(212, 28)), l.names[id], 20, Lodge.GOLD, true)
 			_line(l, Rect2(at + Vector2(98, 42 - up), Vector2(212, 22)), "%s, level %d" % [_class(id), level], 15)
+			if foe and able and not leads:
+				_line(l, Rect2(at + Vector2(194, 18 - up), Vector2(116, 22)), "%d%% death risk" % _risk(id, foe), 14, _dread(id, foe), true, HORIZONTAL_ALIGNMENT_RIGHT).name = "risk%d" % n
 			var told := _verdict(id, foe) if foe and able else [state, Lodge.STRAW]
 			if leads and able:
 				told[0] += ", once a season"
@@ -608,6 +624,8 @@ func _cards(l: Lodge, y: float, verb: String, foe: Dictionary, does: Callable) -
 				_line(l, Rect2(x + 8, y + 224, wide - 28, 26), told[0], 16, told[1], true, MIDDLE)
 				down = 26.0
 			_line(l, Rect2(x + 14, y + 226 + down, wide - 40, 50), state, 16, Lodge.STRAW, false, MIDDLE)
+			if foe and able and not leads:
+				_line(l, Rect2(x + 8, y + 276, wide - 28, 26), "%d%% risk of death if beaten" % _risk(id, foe), 15, _dread(id, foe), true, MIDDLE)
 			if free > 0:
 				l._press(body, Rect2(x + 18, y + 306, wide - 48, 44), talents, look).add_theme_font_size_override("font_size", 16)
 			go = l._press(body, Rect2(x + 18, y + 358, wide - 48, 52), button, does.bind(id), "button_on")
@@ -647,9 +665,12 @@ func _next_page() -> void:
 ## The answer to the crowd, when the page was closed before it was given.
 func crowd() -> void:
 	var a: Dictionary = Season.s.after
+	if a.has("dead") and not a.won:
+		farewell()
+		return
 	var l := _page("The fight is over")
 	_face(l, a.foe, Vector2(LEFT + 20, 150), 260)
-	_line(l, Rect2(LEFT + 320, 170, 620, 100), "You beat %s of %s. The crowd is waiting to see what you do." % [l.names[a.foe], Season.factions[a.from]] if a.won else "%s of %s won this one. Tomorrow is another day." % [l.names[a.foe], Season.factions[a.from]], 24)
+	_line(l, Rect2(LEFT + 320, 170, 620, 100), ("%s of %s fell and did not get up again. The crowd is silent, and looks at you." if a.has("dead") else "You beat %s of %s. The crowd is waiting to see what you do.") % [l.names[a.foe], Season.factions[a.from]] if a.won else "%s of %s won this one. Tomorrow is another day." % [l.names[a.foe], Season.factions[a.from]], 24)
 	if a.has("final") and Season.s.final.won and not a.won:
 		wipe()
 		l = _page("The last fight is over")
@@ -663,10 +684,44 @@ func crowd() -> void:
 	if a.won and a.feast and Season.rains():
 		meal()
 	elif a.won:
-		l._press(body, Rect2(LEFT + 320, 320, 330, 58), "Help them up: +1 honor", answer.bind("help"), "button_on")
+		l._press(body, Rect2(LEFT + 320, 320, 330, 58), "Honor the fallen: +1 honor" if a.has("dead") else "Help them up: +1 honor", answer.bind("help"), "button_on")
 		l._press(body, Rect2(LEFT + 320, 392, 330, 58), "Boast to the crowd: +10 gold", answer.bind("boast"))
 	else:
 		l._press(body, Rect2(LEFT + 320, 320, 330, 58), "To the last table" if a.feast and Season.harvest() else "Go home", answer.bind(""), "button_on")
+
+
+## One of your own did not come back.
+func farewell() -> void:
+	var a: Dictionary = Season.s.after
+	var id: String = a.dead
+	var l := _page("Farewell, %s" % village.lodge.names[id])
+	_face(l, id, Vector2(LEFT + 20, 150), 260)
+	_line(l, Rect2(LEFT + 320, 160, 620, 34), "%s, level %d" % [_class(id), Tribe.of(id).level], 22, Lodge.GOLD, true)
+	_line(l, Rect2(LEFT + 320, 196, 620, 30), _record(Season.bouts(id), int(Season.s.wins.get(id, 0))), 18, Lodge.STRAW)
+	_line(l, Rect2(LEFT + 320, 244, 620, 130), "%s fell against %s of %s. Your people carry them home without a word. An old woman washes the dust from their hands, and the children are allowed to stay up." % [l.names[id], l.names[a.foe], Season.factions[a.from]], 21)
+	l._press(body, Rect2(LEFT + 320, 400, 330, 58), "Say farewell", func():
+		Season.answer("")
+		_next(), "button_on")
+
+
+func _record(fights: int, wins: int) -> String:
+	return "%d %s, %d won" % [fights, "fight" if fights == 1 else "fights", wins]
+
+
+## Everyone the village has lost, the last one first.
+func memory() -> void:
+	var gone: Array = Season.s.fallen.filter(func(d): return d.ours)
+	gone.reverse()
+	var l := _page("Those we remember", "Nobody works on the day of a burial, and nobody forgets a name." if gone.size() <= 8 else "The last eight of %d. The elders know the other names by heart." % gone.size())
+	for n in mini(8, gone.size()):
+		var d: Dictionary = gone[n]
+		var at := Vector2(LEFT + n % 2 * 494, 146 + n / 2 * 112)
+		l._board(body, Rect2(at, Vector2(486, 104)), "frame")
+		_face(l, d.id, at + Vector2(16, 16), 72)
+		_line(l, Rect2(at + Vector2(102, 14), Vector2(366, 28)), l.names[d.id], 20, Lodge.GOLD, true)
+		_line(l, Rect2(at + Vector2(102, 41), Vector2(366, 24)), "%s, level %d. %s" % [_class(d.id), d.level, _record(d.fights, d.wins)], 15)
+		_line(l, Rect2(at + Vector2(102, 64), Vector2(366, 24)), "%s, year %d, against %s" % [Season.SEASONS[d.season], d.year, l.names[d.by]], 15, Lodge.STRAW)
+	l._press(body, Rect2(LEFT + WIDE - 210, 604, 210, 50), "Back", now)
 
 
 # --- The feast --------------------------------------------------------------
