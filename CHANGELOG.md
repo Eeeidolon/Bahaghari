@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: light arrows, heavy javelins
+
+- An arrow now takes about 10 health and a thrown javelin about 20; before they were close together (13.5 and 15). Archers draw faster to make up for it, Javelin Fighters draw a little slower and are weaker when caught.
+- For Archers and Javelin Fighters, Bagsik also adds 4% to the damage of a shot for each point.
+- One shot never takes more than 60% of the target's full health.
+- Validation: tests/balance.gd, tests/tribe.gd, lodge.gd and hud.gd; 8,100 live-rule bouts match with no difference; 171 full fights at 60 fps with no problems; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: weak archers up close, attributes in plain numbers
 
 - Archers and Javelin Fighters hit softly at close range and dodge and block less there, and nobody can draw or throw within reach of the opponent's sword or spear. A shove or thrust that lands opens a step back for the next shot. Their shots are stronger to make up for it: arrows now give about 80% of an Archer's damage and throws about 70% of a Javelin Fighter's (throws were under 20%).

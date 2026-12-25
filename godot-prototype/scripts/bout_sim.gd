@@ -76,11 +76,13 @@ const LEADERSHIP := {"olive-rattan": "rally", "indigo-clay": "measuredCounter", 
 
 ## The prototype's own rules, not in the live game: bows and javelins are strong from
 ## afar and weak when caught. "close" and "shot" change the damage, "caught" is what is
-## lost from dodging and from blocking when the opponent strikes from close by.
+## lost from dodging and from blocking when the opponent strikes from close by, "pace"
+## the time to draw. Arrows are light and quick, a javelin is slow and hits twice as hard.
 const RANGED := {
-	"archer": {"close": 0.70, "shot": 1.75, "caught": [0.06, 0.05]},
-	"javelin": {"close": 0.70, "shot": 2.6, "caught": [0.04, 0.04]},
+	"archer": {"close": 0.70, "shot": 1.35, "caught": [0.06, 0.05], "pace": 0.8},
+	"javelin": {"close": 0.60, "shot": 3.4, "caught": [0.08, 0.06], "pace": 1.1},
 }
+const MOST := 0.6 ## of the full health is the most one shot can take
 ## Who is hard to shoot: a long shaft knocks shots aside, a blade cuts some down, and an
 ## archer knows when to step aside. Added to blocking, for archers to dodging.
 const AGAINST_SHOTS := {"spear": 0.16, "blade": 0.08, "archer": 0.16}
@@ -188,7 +190,8 @@ static func stats(f: Dictionary) -> Dictionary:
 		"windup": js_round(maxf(220, base.windup * stance.tempo)),
 		"recovery": js_round(maxf(520, base.recovery * stance.tempo)),
 		"reach": base.reach,
-		"draw": 1.0 if live else clampf(1 - d[2] * 0.07, 0.6, 1.3), # fierceness hurries a shot
+		"shot_force": 1.0 if live or not RANGED.has(f.type) or leads else 1 + d[2] * 0.04, # and gives it force
+		"draw": 1.0 if live else clampf(1 - d[2] * 0.07, 0.6, 1.3) * RANGED.get(f.type, {}).get("pace", 1.0), # fierceness hurries a shot
 		"pressure": base.pressure + stance.pressure + (0.025 + d[2] * 0.05 if f.has("attributes") or f.get("isDatu", false) else f.personality * 0.025),
 	}
 
@@ -734,7 +737,9 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var thrust_vs_shield := id == "spearThrust" and target_type == "shield"
 	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else ((0.43 if id == "overhead" else 0.32) * units[a].combo_force if step > 1 else 0.43)
 	var match_up := 1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else (1.12 if jab_vs_brawler else (1.16 if id == "staffJab" and target_type == "blade" else 1.0)))
-	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost * _range_force(fighters[a].type, id)))
+	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost * _range_force(fighters[a].type, id) * (units[a].shot_force if shot else 1.0)))
+	if shot and not live:
+		damage = mini(damage, int(units[b].max_hp * MOST))
 	if blocked:
 		damage = 0
 	else:

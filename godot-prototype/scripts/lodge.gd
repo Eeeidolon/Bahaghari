@@ -390,7 +390,7 @@ func _details(f: int) -> void:
 		var leads := who.begins_with("datu")
 		var type: String = "blade" if leads else Tribe.kind(who)
 		var had: bool = Tribe.of(who).learned.has(chosen)
-		_text(body, Rect2(976, 312, 264, 56), ("Draws faster" if a == 2 and BoutSim.RANGED.has(type) else Tribe.ATTRIBUTES[a][2]) + ".", 20)
+		_text(body, Rect2(976, 312, 264, 56), ("Draws faster, shoots harder" if a == 2 and BoutSim.RANGED.has(type) else Tribe.ATTRIBUTES[a][2]) + ".", 20)
 		_text(body, Rect2(976, 370, 264, 28), "Now %s" % Tribe.worth(who, type, leads, a), 18, STRAW)
 		if not had:
 			_text(body, Rect2(976, 396, 264, 28), "Then %s" % Tribe.worth(who, type, leads, a, 1), 18, GOLD)
@@ -515,7 +515,7 @@ func _fighter_page() -> void:
 	else:
 		for k in MOVES[type].size():
 			var id: String = MOVES[type][k]
-			_attack(k, ATTACKS[id][0], ATTACKS[id][1], BoutSim.average(type, id, force))
+			_attack(k, ATTACKS[id][0], ATTACKS[id][1], BoutSim.average(type, id, force) * (1 + (now[2] - BoutSim.BASELINES[type][2]) * 0.04 if BoutSim.WEAPONS[id].max > 100 else 1.0))
 
 
 func _attack(row: int, words: String, kind: String, damage: float) -> void:

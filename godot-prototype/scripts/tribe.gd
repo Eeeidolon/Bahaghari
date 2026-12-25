@@ -148,7 +148,7 @@ static func worth(id: String, type: String, leads: bool, a: int, more := 0) -> S
 			return "%d%% to block" % roundi(100 * u.guard)
 		4:
 			var first: String = {"shield": "shieldCut", "spear": "spearThrust", "skirmisher": "knifeJab", "blade": "bladeCut", "heavy": "chop", "brawler": "punch", "staff": "staffSwing", "archer": "aim", "javelin": "cast"}[type]
-			return "%.1f damage a hit" % (u.attack * 0.43 if leads else BoutSim.average(type, first, u.attack))
+			return "%.1f damage a hit" % (u.attack * 0.43 if leads else BoutSim.average(type, first, u.attack) * u.shot_force)
 	return "%d health" % u.max_hp
 
 
