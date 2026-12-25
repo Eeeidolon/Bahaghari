@@ -299,7 +299,7 @@ func today() -> void:
 	if told.any(func(w): return w in news): # what your answer brought
 		for words: String in told:
 			var high := _tall(words, 470)
-			_line(l, Rect2(LEFT, y, 470, high), words, 17, COLORS[0])
+			_line(l, Rect2(LEFT, y, 470, high), words, 17, Lodge.GOLD)
 			y += high
 		y += 6
 		news = news.filter(func(w): return w not in told)
