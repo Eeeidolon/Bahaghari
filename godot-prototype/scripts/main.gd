@@ -108,6 +108,9 @@ var bars: Array = []
 var titles: Array = []
 var picker: Control
 var lodge := Lodge.new()
+var village := Village.new()
+var hud: CanvasLayer
+@export var start_in_village := false ## the game opens there, the tests in the arena
 var faces: Array = []
 var cloths: Array = []
 var sheets: Array = [] ## who is fighting, kept so that a replay shows the same fight
@@ -145,6 +148,8 @@ func _ready() -> void:
 	_build_hud()
 	randomize()
 	new_fight(int(randi() % 100000))
+	if start_in_village:
+		_open_village()
 
 
 func new_fight(value: int, again := false) -> void:
@@ -499,7 +504,7 @@ func _place(i: int, ms: float) -> Vector2:
 # --- Playback ----------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if not picker.visible and not lodge.visible:
+	if not picker.visible and not lodge.visible and not village.visible:
 		step(minf(delta, 0.05))
 
 
@@ -646,8 +651,6 @@ func _animate(i: int, delta: float) -> void:
 		effects.burst(f.position, 7, Color(0.93, 0.72, 0.52, 0.3), 110 * Fighter.SIZE, -PI / 2, 1.5, -10)
 	f.animate(delta, _place(i, time))
 	walked[i] += f.position.distance_to(before)
-	if f.show_original:
-		f.show_original_pose(_original_pose(i, action), action[0] != "" and absf(action[1]) < 34)
 
 
 ## The target pushes back: a caught weapon springs off, a missed one carries on.
@@ -773,29 +776,6 @@ func _impact(s: Dictionary) -> void:
 		effects.burst(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, Color(0.93, 0.72, 0.52, 0.2), 60 * Fighter.SIZE, -PI / 2, 1.4, -10)
 
 
-## The live game's pose picker (roster/playback.js) for the same moment.
-func _original_pose(i: int, action: Array) -> int:
-	var ms: float = action[1]
-	match action[0]:
-		"":
-			if fighters[i].velocity.length() > 30:
-				var forward := fighters[i].velocity.x * fighters[i].facing >= 0
-				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / (26 * Fighter.SIZE)) % 4]
-			return 0
-		"victory", "salute": return 0
-		"rally", "pickup": return 5
-		"fall", "yield": return 17 if ms < 160 else (20 if ms < 450 else 21)
-		"hurt", "gut", "buckle", "stagger": return 16 if ms < 90 else (17 if ms < 220 else 0)
-		"block", "lowBlock", "parry", "hold": return 5 if ms < 0 else (12 if ms < 110 else (19 if ms < 260 else 0))
-		"dodge", "slip", "duck", "hop", "backflip": return 5 if ms < -60 else (14 if ms < 110 else (15 if ms < 260 else 0))
-	var hit: int = {"shieldBash": 8, "shieldCut": 7, "knifeJab": 6, "knifeCut": 7, "knifeLunge": 9, "bladeCut": 7, "bladeSweep": 8, "bladeThrust": 7, "bladeLunge": 7, "skill": 11, "spearThrust": 7, "spearSweep": 9, "spearJab": 7, "spearCloseJab": 7}.get(strikes[int(action[2])].base, 7)
-	if ms < 0:
-		if fighters[i].type == "skirmisher":
-			return 5
-		return 5 if ms < -240 and action[0] != "skill" else (10 if action[0] == "skill" else 6)
-	return hit if ms < 90 else (18 if ms < 260 else 0)
-
-
 func _camera(delta: float) -> void:
 	var a := fighters[0].position
 	var b := fighters[1].position
@@ -850,6 +830,7 @@ func _fit(l: Label, words: String, size: int) -> void:
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	hud = layer
 	add_child(layer)
 	for i in 2:
 		var x := 132.0 if i == 0 else 1148.0 - BAR
@@ -913,17 +894,26 @@ func _build_hud() -> void:
 	_button(row, "random", "Random pair", random_pair)
 	_button(row, "replay", "Replay", func(): new_fight(seed_value, true))
 	_button(row, "slow", "Slow motion: off", toggle_slow)
-	_button(row, "art", "Showing: new", toggle_art)
+	_button(row, "village", "Village", _open_village)
 	_button(row, "sound", "Sound: on", toggle_sound)
 	_build_picker(layer)
 	lodge.names = NAMES
 	lodge.titles = TITLES
 	lodge.factions = FACTIONS
-	layer.add_child(lodge)
+	var above := CanvasLayer.new() # the hall opens over the arena and over the village
+	above.layer = 10
+	add_child(above)
+	above.add_child(lodge)
 	lodge.hide()
+	village.main = self
+	village.lodge = lodge
+	add_child(village)
+	village.to_hall.connect(func(id: String, page: String): lodge.open(id, page))
+	village.to_arena.connect(_leave_village)
 	lodge.wanted.connect(func(id: String, side: int):
 		picked[side] = id
 		lodge.hide()
+		_leave_village("")
 		new_fight(int(randi() % 100000)))
 
 
@@ -1025,10 +1015,29 @@ func toggle_slow() -> void:
 	buttons.slow.text = "Slow motion: %s" % ("on" if speed < 1 else "off")
 
 
-func toggle_art() -> void:
-	for f in fighters:
-		f.show_original = not f.show_original
-	buttons.art.text = "Showing: %s" % ("old" if fighters[0].show_original else "new")
+## The fight waits while you are in the village.
+func _open_village() -> void:
+	village.news = ""
+	if ended and ending.winner >= 0:
+		village.news = "Did you see it? %s beat %s in the arena." % [_name(ending.winner), _name(1 - ending.winner)]
+	crowd.set_enabled(false)
+	hide()
+	hud.hide()
+	village.enter(Lodge.faction_of(picked[0]))
+
+
+## Back to the arena, with someone from the village if one was chosen.
+func _leave_village(id: String) -> void:
+	if not village.visible:
+		return
+	village.hide()
+	show()
+	hud.show()
+	crowd.set_enabled(sound.enabled)
+	if id:
+		picked[0] = id
+	if id or ended:
+		new_fight(int(randi() % 100000))
 
 
 func toggle_sound() -> void:

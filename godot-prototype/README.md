@@ -6,8 +6,7 @@ factions, plus the three Datus, rebuilt as jointed characters. The live browser
 game is separate and unchanged.
 
 Open this folder in Godot 4.8 and press Play. **Change fighter** and
-**Random pair** choose who fights. **Showing: new/old** switches the
-same fight between the jointed fighters and the same characters' current sprites.
+**Random pair** choose who fights. The game opens in a small village: walk with the arrow keys or WASD, or tap; **Arena Gate** leads to the fights and **Village** leads back.
 
 | File | Purpose |
 | --- | --- |
@@ -22,7 +21,7 @@ same fight between the jointed fighters and the same characters' current sprites
 | `tools/roster.py` | Where to cut each fighter: outlines, joints and hand repairs |
 | `tools/pack_single_page.py` | Packs the web export into one HTML file |
 
-Checks, run from this folder:
+Checks, run from this folder (tests/village.gd -- 0, 1 or 2 watches village life with one faction):
 
 ```sh
 node tests/reference.cjs > /tmp/ref.json

@@ -1,0 +1,786 @@
+class_name Village
+extends CanvasLayer
+## One small village, all of it on a single screen, built from the live game's
+## Olive Rattan pictures (tools/export_village.cjs). You walk as the Datu of whoever
+## fights on the left, among mandirigmas of that faction.
+
+signal to_arena(id: String) ## a mandirigma to send, or "" for whoever is fighting
+signal to_hall(id: String, page: String)
+
+const WORLD := Vector2(1000, 562.5)
+const ZOOM := 1.28
+const SPEED := 158.0
+const TILE := 16
+const STROLLERS := 7
+const GARDEN := Rect2(60, 296, 446, 184) ## nobody idles among the crops
+const NEAR := 50.0 ## close enough to a doorway or a person for a word
+const REACH := {"shield": 40, "skirmisher": 37, "spear": 56, "blade": 47, "heavy": 46, "brawler": 34, "staff": 54} ## from the middle of a practice target
+const ORDER := ["healer", "requests", "train", "farm", "arena"]
+const LINES := {
+	"shield": ["Stand behind me and count the blows. I do.", "A good shield is patched, never replaced."],
+	"skirmisher": ["Two knives, light feet. The big ones hate me.", "Blink, and I am on your other side."],
+	"spear": ["Keep them at the end of the point. That is the whole lesson.", "I walk the fence every morning. Good for the arms."],
+	"blade": ["Both hands on the grip, eyes on their shoulders.", "I oiled the blade twice today. It is ready."],
+	"heavy": ["I only need to land one.", "They say I am slow. They say it from the ground."],
+	"brawler": ["Weapons break. Knuckles heal.", "Come closer. No, closer than that."],
+	"staff": ["A staff can stop a fight before it starts.", "Bend with the blow, then give it back."],
+	"archer": ["The wind is from the river. Good shooting weather.", "If they reach me, I have already made a mistake."],
+	"javelin": ["Five javelins. I like to go home with none.", "Throw with the hips, not the arm."]}
+const GARDENER := ["The rows are coming up well this season.", "Mind your feet, Datu. Those are seedlings."]
+
+var main: Node2D
+var lodge: Lodge
+var faction := 0
+var layout := {}
+var world := Node2D.new()
+var ground := Sprite2D.new()
+var marks := Node2D.new()
+var actors := Node2D.new()
+var air := Node2D.new()
+var walk: Image
+var grid := AStarGrid2D.new()
+var datu: Villager
+var folk: Array[Villager] = []
+var trainees: Array = []
+var crowns: Array = [] ## roofs and tree tops that thin out while the Datu is behind them
+var clock := 0.0
+var goal := "" ## the place being walked to
+var goal_person: Villager
+var goal_mark := Vector2.ZERO
+var goal_age := 9.0
+var near_place := ""
+var near_person: Villager
+var talking: Villager
+var spoken := {}
+var news := ""
+var pressing := false
+var ui := Control.new()
+var pad := Control.new()
+var heading: Label
+var signs := {}
+var prompt: Panel
+var prompt_name: Label
+var prompt_words: Label
+var prompt_face: TextureRect
+var prompt_cloth: TextureRect
+var prompt_buttons: Array = []
+var bubbles := Control.new()
+
+
+func _ready() -> void:
+	layer = 5
+	add_child(world)
+	ground.centered = false
+	var river := ShaderMaterial.new()
+	river.shader = load("res://scripts/water.gdshader")
+	ground.material = river
+	world.add_child(ground)
+	world.add_child(marks)
+	marks.draw.connect(_draw_marks)
+	actors.y_sort_enabled = true
+	world.add_child(actors)
+	world.add_child(air)
+	air.draw.connect(_draw_air)
+	world.scale = Vector2.ONE * ZOOM
+	_build_ui()
+	hide()
+
+
+# --- Coming and going -------------------------------------------------------
+
+func enter(which: int) -> void:
+	if layout.is_empty():
+		_lay_out()
+	faction = which
+	for c in actors.get_children():
+		actors.remove_child(c)
+		c.queue_free()
+	folk = []
+	trainees = []
+	crowns = []
+	near_person = null
+	talking = null
+	goal_person = null
+	goal = ""
+	near_place = ""
+	spoken = {}
+	_furnish()
+	_people()
+	heading.text = "%s village" % main.FACTIONS[which]
+	show()
+	step(0.0)
+
+
+func _lay_out() -> void:
+	layout = JSON.parse_string(FileAccess.get_file_as_string("res://art/village_map/village.json"))
+	ground.texture = load("res://art/village_map/ground.png")
+	walk = (load("res://art/village_map/walk.png") as Texture2D).get_image()
+	_survey()
+	for place in ORDER:
+		var wide := 128.0 if place in ["farm", "arena"] else 164.0
+		signs[place] = lodge._press(ui, Rect2(0, 0, wide, 44), layout.places[place].name, go_to.bind(place))
+		signs[place].add_theme_font_size_override("font_size", 18)
+		ui.move_child(signs[place], 0) # the panel goes over the signs
+
+
+## Where a path may lead, in tiles.
+func _survey() -> void:
+	grid = AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, int(WORLD.x) / TILE, int(WORLD.y) / TILE)
+	grid.cell_size = Vector2(TILE, TILE)
+	grid.offset = Vector2(TILE, TILE) / 2
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for y in grid.region.size.y:
+		for x in grid.region.size.x:
+			var open := true
+			for k in 64:
+				if walk.get_pixel(x * 8 + k % 8, y * 8 + k / 8).r < 0.5:
+					open = false
+					break
+			grid.set_point_solid(Vector2i(x, y), not open)
+
+
+func _furnish() -> void:
+	var sheet: Texture2D = load("res://art/village_map/pieces.png")
+	for p in layout.pieces:
+		var at := Vector2(p.at[0], p.at[1])
+		var from := Rect2(p.from[0], p.from[1], p.from[2], p.from[3])
+		var cut: float = clampf(p.fade - at.y, 0, from.size.y) if p.fade else 0.0
+		for part in 2: # what thins out, and what stays
+			var box := Rect2(from.position, Vector2(from.size.x, cut)) if part == 0 else Rect2(from.position + Vector2(0, cut), from.size - Vector2(0, cut))
+			if box.size.y < 1:
+				continue
+			var s := Sprite2D.new()
+			s.texture = sheet
+			s.region_enabled = true
+			s.region_rect = box
+			s.centered = false
+			s.position = Vector2(at.x, p.depth)
+			s.offset = Vector2(0, at.y - p.depth + (cut if part == 1 else 0.0))
+			actors.add_child(s)
+			if part == 0:
+				crowns.append([s, Rect2(at, box.size), p.depth])
+				if p.tree:
+					var m := ShaderMaterial.new()
+					m.shader = load("res://scripts/sway.gdshader")
+					m.set_shader_parameter("low", s.offset.y + box.size.y)
+					m.set_shader_parameter("tall", box.size.y)
+					m.set_shader_parameter("beat", at.x * 0.02)
+					s.material = m
+
+
+func _people() -> void:
+	var ids: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 19)
+	datu = _someone(ids.pop_back(), Vector2(layout.spawn[0], layout.spawn[1]))
+	ids.shuffle()
+	var posts: Array = layout.pieces.filter(func(p): return p.target)
+	for post in posts: # they practise with the arena's own moves
+		var who: String = ""
+		for id in ids:
+			if REACH.has(Tribe.kind(id)) and not trainees.any(func(t): return t.type == Tribe.kind(id)):
+				who = id
+				break
+		ids.erase(who)
+		var f := Fighter.new()
+		f.setup(who, 1.0)
+		f.scale = Vector2.ONE * 0.365
+		f.position = Vector2(post.at[0] + post.from[2] * 0.5 - REACH[f.type], post.depth + 2) # beside the target, at arm's length
+		f.plant()
+		actors.add_child(f)
+		trainees.append({"f": f, "type": f.type, "moves": _drills(f.type), "move": "", "ms": 0.0, "rest": randf_range(0.4, 2.0), "from": {}, "blend": 1.0, "hit": false})
+	for id in ids.slice(0, STROLLERS):
+		_someone(id, _free_spot())
+	var v := _someone("garden-tender", _vec(layout.farmer.work), true)
+	v.state = "work"
+	v.working = true
+	v.wait = randf_range(9, 16)
+
+
+func _someone(id: String, at: Vector2, worker := false) -> Villager:
+	var v := Villager.new()
+	v.setup(id, load(("res://art/village_map/%s.png" if worker else "res://art/village/%s.png") % id), worker)
+	v.position = at
+	v.pace = randf_range(58, 78)
+	actors.add_child(v)
+	if id.begins_with("datu"):
+		v.pace = SPEED
+	else:
+		folk.append(v)
+	return v
+
+
+func _vec(p: Array) -> Vector2:
+	return Vector2(p[0], p[1])
+
+
+## Every way this class has of showing its attacks, high flourishes included.
+func _drills(type: String) -> Array:
+	var all := []
+	for base in Lodge.MOVES[type]:
+		for move in [base] + Poses.VARIANTS.get(base, []):
+			if Poses.has(type, move) and not move in all:
+				all.append(move)
+	return all
+
+
+# --- Getting about ----------------------------------------------------------
+
+func open_at(p: Vector2) -> bool:
+	if p.x < 2 or p.y < 2 or p.x >= WORLD.x - 2 or p.y >= WORLD.y - 2:
+		return false
+	return walk.get_pixelv(Vector2i(p / 2)).r > 0.5
+
+
+func _tile(p: Vector2) -> Vector2i:
+	return Vector2i(p / TILE).clamp(Vector2i.ZERO, grid.region.size - Vector2i.ONE)
+
+
+## The nearest tile somebody can stand on.
+func _near_tile(p: Vector2) -> Vector2i:
+	var middle := _tile(p)
+	var best := middle
+	var gap := INF
+	for reach in range(0, 14):
+		for y in range(-reach, reach + 1):
+			for x in range(-reach, reach + 1):
+				if maxi(absi(x), absi(y)) != reach:
+					continue
+				var t := middle + Vector2i(x, y)
+				if grid.is_in_boundsv(t) and not grid.is_point_solid(t):
+					var d := grid.get_point_position(t).distance_to(p)
+					if d < gap:
+						gap = d
+						best = t
+		if gap < INF:
+			break
+	return best
+
+
+func _clear(a: Vector2, b: Vector2) -> bool:
+	var n := ceili(a.distance_to(b) / 4.0)
+	var across := (b - a).normalized().orthogonal() * 5
+	for k in n + 1:
+		var p := a.lerp(b, float(k) / maxi(n, 1))
+		if not (open_at(p) and open_at(p + across) and open_at(p - across)):
+			return false
+	return true
+
+
+## A path without the grid's corners.
+func route(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var last := _near_tile(b)
+	var points := grid.get_point_path(_near_tile(a), last, true)
+	if points.is_empty():
+		return points
+	if open_at(b) and _tile(b) == last:
+		points.append(b)
+	var out: PackedVector2Array = []
+	var at := a
+	var k := 0
+	while k < points.size():
+		var far := k
+		for j in range(points.size() - 1, k, -1):
+			if _clear(at, points[j]):
+				far = j
+				break
+		out.append(points[far])
+		at = points[far]
+		k = far + 1
+	return out
+
+
+## Out in the open, away from doorways and from where others stand or are going.
+func _free_spot(beside: Vector2 = Vector2.INF) -> Vector2:
+	var best := Vector2(layout.spawn[0], layout.spawn[1])
+	var most := -INF
+	for n in 24:
+		var p := Vector2(randf_range(100, WORLD.x - 30), randf_range(110, 496))
+		if beside != Vector2.INF:
+			p = beside + Vector2.from_angle(randf() * TAU) * randf_range(90, 380)
+		if not open_at(p) or GARDEN.has_point(p) or grid.is_point_solid(_tile(p)) or _hidden(p):
+			continue
+		var room := 200.0
+		for v in folk:
+			room = minf(room, (v.path[-1] if v.path else v.position).distance_to(p))
+		for t in trainees:
+			room = minf(room, t.f.position.distance_to(p) - 30)
+		for k in layout.places:
+			room = minf(room, _vec(layout.places[k].at).distance_to(p) - 30)
+		if grid.get_id_path(_near_tile(datu.position), _tile(p)).is_empty():
+			continue
+		if room > most:
+			most = room
+			best = p
+	return best
+
+
+## Behind a house or a tree, where nobody could see them.
+func _hidden(p: Vector2) -> bool:
+	for part in layout.pieces:
+		var box := Rect2(part.at[0], part.at[1], part.from[2], part.from[3])
+		if box.size.y > 70 and box.size.x < 900 and part.depth > p.y and box.intersects(Rect2(p + Vector2(-22, -62), Vector2(44, 60))):
+			return true
+	return false
+
+
+## Moves by its velocity, sliding along whatever is in the way. Returns the ground covered.
+func _move(v: Villager, delta: float) -> Vector2:
+	var way := v.velocity * delta
+	var from := v.position
+	for turn in [0.0, 0.7, -0.7, 1.2, -1.2]:
+		var to: Vector2 = from + way.rotated(turn) * cos(turn)
+		if way != Vector2.ZERO and open_at(to):
+			v.position = to
+			break
+	return v.position - from
+
+
+func _follow(v: Villager, delta: float, pace: float) -> Vector2:
+	while v.path and v.position.distance_to(v.path[0]) < (7.0 if v.path.size() > 1 else 3.0):
+		v.path.remove_at(0)
+	if v.path.is_empty():
+		return Vector2.ZERO
+	var to := v.path[0] - v.position
+	var left := to.length() if v.path.size() == 1 else INF
+	return to.normalized() * minf(pace, maxf(24, left * 6))
+
+
+# --- Every frame ------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if visible and not lodge.visible:
+		step(minf(delta, 0.05))
+
+
+func step(delta: float) -> void:
+	clock += delta
+	goal_age += delta
+	_walk_datu(delta)
+	for v in folk:
+		_live(v, delta)
+	for t in trainees:
+		_practise(t, delta)
+	_thin_out(delta)
+	_look_around()
+	marks.queue_redraw()
+	air.queue_redraw()
+	bubbles.queue_redraw()
+	for place in signs:
+		var post: Button = signs[place]
+		post.position = (world.position + _vec(layout.places[place].sign) * ZOOM - post.size / 2).round()
+		post.visible = not (prompt.visible and prompt.get_rect().intersects(post.get_rect()))
+
+
+func _walk_datu(delta: float) -> void:
+	var keys := Vector2.ZERO
+	if delta > 0 and is_inside_tree() and visible:
+		for k in [[KEY_LEFT, KEY_A, Vector2.LEFT], [KEY_RIGHT, KEY_D, Vector2.RIGHT], [KEY_UP, KEY_W, Vector2.UP], [KEY_DOWN, KEY_S, Vector2.DOWN]]:
+			if Input.is_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
+				keys += k[2]
+	var want := Vector2.ZERO
+	if keys != Vector2.ZERO:
+		datu.path = []
+		goal = ""
+		goal_person = null
+		goal_age = 9.0
+		want = keys.normalized() * SPEED
+	else:
+		if goal_person and goal_person.position.distance_to(datu.position) < 52:
+			datu.path = []
+			_talk(goal_person)
+			goal_person = null
+		elif goal_person and datu.path.is_empty():
+			datu.path = route(datu.position, goal_person.position)
+		want = _follow(datu, delta, SPEED)
+	datu.velocity = datu.velocity.move_toward(want, delta * (1150 if want != Vector2.ZERO else 1500))
+	var moved := _move(datu, delta)
+	if datu.path and moved.length() < 0.2 * SPEED * delta:
+		datu.stuck += delta
+		if datu.stuck > 0.6:
+			datu.path = [] as PackedVector2Array
+			datu.stuck = 0.0
+			goal_person = null
+	else:
+		datu.stuck = 0.0
+	datu.animate(delta, moved)
+	if datu.velocity.length() < 5 and goal and near_place == goal:
+		goal = ""
+
+
+## Strolling, stopping for a chat, and work for the garden tender.
+func _live(v: Villager, delta: float) -> void:
+	v.wait -= delta
+	var want := Vector2.ZERO
+	if v == talking:
+		v.look(datu.position)
+		v.working = false
+	elif v.state == "walk":
+		want = _follow(v, delta, v.pace)
+		if v.path.is_empty():
+			if v.worker:
+				var home := v.friend == null and v.wait < -900
+				v.state = "stand" if home else "work"
+				v.working = not home
+			else:
+				v.state = "stand"
+				if v.friend and v.friend.state == "stand" and v.friend.position.distance_to(v.position) < 90:
+					v.state = "chat"
+					v.friend.state = "chat"
+					v.friend.friend = v
+					v.friend.wait = 99
+				else:
+					v.friend = null
+				v.view = 0
+			v.wait = randf_range(6, 13)
+	elif v.state == "chat":
+		if v.friend == null or v.friend.state != "chat" or v.friend.friend != v:
+			v.state = "stand"
+			v.friend = null
+			v.wait = randf_range(1, 4)
+		else:
+			v.look(v.friend.position)
+			if v.wait <= 0:
+				for one: Villager in [v.friend, v]:
+					one.state = "stand"
+					one.friend = null
+					one.wait = randf_range(1.0, 5.0)
+	elif v.wait <= 0:
+		_set_off(v)
+	# People leave each other room: they walk around whoever is ahead, wait for
+	# whoever goes the same way, and never stop on top of someone.
+	if v != talking:
+		for other: Villager in folk + [datu]:
+			var gap := other.position - v.position
+			if other == v or gap.length() > 46 or other == v.friend and v.state == "chat":
+				continue
+			if want != Vector2.ZERO and want.dot(gap) > 0:
+				if other.velocity.dot(want) > 0 and other != v.friend:
+					want *= 0.3
+				elif gap.length() < 40 and other != v.friend:
+					want = want.rotated(-0.9 if want.cross(gap) >= 0 else 0.9)
+			elif want == Vector2.ZERO and gap.length() < 34 and other != datu and v.state == "stand" and other.state != "walk" and (other.worker or v.get_index() > other.get_index()):
+				v.wait = 0
+	v.velocity = v.velocity.move_toward(want, delta * 420)
+	var moved := _move(v, delta)
+	if v.state == "walk" and want != Vector2.ZERO and moved.length() < 0.15 * v.pace * delta:
+		v.stuck += delta
+		if v.stuck > 0.8:
+			v.stuck = 0
+			v.path = []
+	else:
+		v.stuck = 0
+	v.animate(delta, moved)
+
+
+func _set_off(v: Villager) -> void:
+	v.friend = null
+	var to := Vector2.ZERO
+	if v.worker: # between the work and a short rest
+		var post: Dictionary = layout.farmer
+		to = _vec(post.home) if v.working else _vec(post.work)
+		v.wait = -999.0 if v.working else 0.0
+		v.working = false
+	else:
+		to = _free_spot(v.position)
+		if randf() < 0.45:
+			for other in folk:
+				if other != v and not other.worker and other.state == "stand" and other != talking and other.position.distance_to(v.position) < 480:
+					var side := signf(v.position.x - other.position.x)
+					var spot := other.position + Vector2(46 * (side if side else 1.0), 2)
+					if open_at(spot) and not grid.is_point_solid(_tile(spot)) and not _hidden(spot) and folk.all(func(f): return f == v or f == other or (f.path[-1] if f.path else f.position).distance_to(spot) > 44):
+						to = spot
+						v.friend = other
+						other.wait = maxf(other.wait, 12)
+						break
+	v.path = route(v.position, to)
+	v.state = "walk"
+
+
+## A practice blow, a breath, another blow: the arena's own poses against the dummy.
+func _practise(t: Dictionary, delta: float) -> void:
+	var f: Fighter = t.f
+	var target: Dictionary
+	if t.move:
+		t.ms += delta * 1000
+		if t.ms >= 0 and not t.hit:
+			t.hit = true
+		if t.ms > Poses.end_of(f.type, t.move):
+			t.move = ""
+			t.from = f.pose.duplicate()
+			t.blend = 0.0
+			t.rest = randf_range(0.5, 1.8)
+	else:
+		t.rest -= delta
+		if t.rest <= 0:
+			t.move = t.moves.pick_random()
+			t.ms = Poses.start_of(f.type, t.move)
+			t.hit = false
+			t.from = f.pose.duplicate()
+			t.blend = 0.0
+	if t.move:
+		target = Poses.sample(f.type, t.move, t.ms)
+	else:
+		target = Poses.guard(f.type)
+		target.hip.y += sin(f.clock * 3.1) * 0.8
+		target.lean += sin(f.clock * 3.1 + 0.6) * 1.1
+		target.hand += Vector2(sin(f.clock * 2.3) * 1.1, sin(f.clock * 3.1 + 0.9) * 1.2)
+	t.blend = minf(1, t.blend + delta / 0.12)
+	f.pose = Poses.blend(t.from, target, smoothstep(0, 1, t.blend)) if t.blend < 1 and t.from else target
+	f.face = "grit" if t.move and absf(t.ms) < 90 else ("blink" if fmod(f.clock, 3.4) < 0.12 else "calm")
+	f.animate(delta, f.position)
+
+
+func _thin_out(delta: float) -> void:
+	var body := Rect2(datu.position + Vector2(-20, -62), Vector2(40, 60))
+	for c in crowns:
+		var behind: bool = datu.position.y < c[2] and c[1].intersects(body)
+		c[0].modulate.a = move_toward(c[0].modulate.a, 0.5 if behind else 1.0, delta * 3.0)
+
+
+# --- Talking and doorways ---------------------------------------------------
+
+func _look_around() -> void:
+	var place := ""
+	var gap := NEAR
+	for k in layout.places:
+		var d := _vec(layout.places[k].at).distance_to(datu.position)
+		if d < gap:
+			gap = d
+			place = k
+	var person: Villager
+	var close := 50.0
+	for v in folk:
+		var d := v.position.distance_to(datu.position)
+		if d < close:
+			close = d
+			person = v
+	if talking and talking.position.distance_to(datu.position) > 92:
+		_stop_talking()
+	if place != near_place or person != near_person:
+		near_place = place
+		near_person = person
+	_show_prompt()
+
+
+func _talk(v: Villager) -> void:
+	_stop_talking()
+	talking = v
+	v.path = []
+	v.velocity = Vector2.ZERO
+	datu.look(v.position)
+	var lines: Array = GARDENER if v.worker else LINES[Tribe.kind(v.id)]
+	var turn: int = spoken.get(v.id, 0)
+	spoken[v.id] = turn + 1
+	v.said = news if news and turn % 3 == 1 else lines[(turn - (1 if news and turn % 3 == 2 else 0)) % lines.size()]
+	v.said_for = 999.0
+
+
+func _stop_talking() -> void:
+	if talking:
+		talking.said_for = 0.0
+		talking.state = "stand"
+		talking.friend = null
+		talking.wait = randf_range(1, 3)
+		if talking.worker:
+			talking.working = true
+			talking.wait = 6
+			talking.path = route(talking.position, _vec(layout.farmer.work))
+			talking.state = "walk"
+			talking.friend = talking # going back to work, not home
+	talking = null
+
+
+## What can be done here: at most one person or one doorway at a time.
+func _show_prompt() -> void:
+	var kind := ""
+	if talking:
+		kind = "talk"
+	elif near_person and (near_place == "" or goal_person == near_person):
+		kind = "person"
+	elif near_place:
+		kind = "place"
+	elif near_person:
+		kind = "person"
+	prompt.visible = kind != "" and datu.velocity.length() < SPEED * 0.8
+	if not prompt.visible:
+		return
+	# Below the Datu, or above when the Datu is low on the screen.
+	var low := world.position.y + datu.position.y * ZOOM
+	prompt.position.y = 94.0 if low > (570 if prompt.position.y < 300 else 590) else 602.0
+	var who := talking if talking else near_person
+	if kind == "place":
+		var p: Dictionary = layout.places[near_place]
+		_fill(p.name, {"healer": "Nobody is hurt today. The healer is drying herbs.", "requests": news if news else "Elders and neighbours trade stories here.",
+			"train": "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
+			null, {"arena": [["Fight in the arena", func(): to_arena.emit("")]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id, "tree")]]}.get(near_place, []))
+	elif who.worker:
+		_fill("Garden Tender", who.said if talking else "Busy with the day's work.", who,
+			[["Say more" if talking else "Talk", func(): _talk(who)]])
+	else:
+		_fill(main.NAMES[who.id], who.said if talking else "%s, level %d" % [main.TITLES[Tribe.kind(who.id)], Tribe.of(who.id).level], who,
+			[["Say more" if talking else "Talk", func(): _talk(who)], ["Talents", func(): to_hall.emit(who.id, "tree")], ["Send to fight", func(): to_arena.emit(who.id)]])
+
+
+func _fill(title: String, words: String, who: Villager, choices: Array) -> void:
+	var face := who != null and not who.worker
+	prompt_face.visible = face
+	prompt_cloth.visible = face
+	if face:
+		prompt_face.texture = Lodge.portrait(who.id)
+		prompt_cloth.texture = Lodge.cloth(faction)
+	var left := 114.0 if face else 32.0
+	var room := 150.0 * choices.size() if choices.size() > 1 else (210.0 if choices else 0.0)
+	prompt_name.position.x = left
+	prompt_words.position.x = left
+	prompt_words.size = Vector2(prompt.size.x - left - room - 40, 50)
+	prompt_name.size.x = prompt_words.size.x
+	prompt_name.text = title
+	prompt_words.text = words
+	for k in prompt_buttons.size():
+		var b: Button = prompt_buttons[k]
+		b.visible = k < choices.size()
+		if b.visible:
+			var wide := 142.0 if choices.size() > 1 else 200.0
+			b.text = choices[k][0]
+			b.size = Vector2(wide, 48)
+			b.position = Vector2(prompt.size.x - 28 - (choices.size() - k) * (wide + 8) + 8, 32)
+			b.set_meta("does", choices[k][1])
+
+
+func act(k := 0) -> void:
+	if prompt.visible and prompt_buttons[k].visible:
+		(prompt_buttons[k].get_meta("does") as Callable).call()
+
+
+func go_to(place: String) -> void:
+	_stop_talking()
+	goal_person = null
+	goal = place
+	datu.path = route(datu.position, _vec(layout.places[place].at))
+	goal_mark = _vec(layout.places[place].at)
+	goal_age = 0.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and not lodge.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+		act()
+
+
+func _on_pad(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pressing = event.pressed
+		if pressing:
+			_tap(event.position, true)
+	elif event is InputEventMouseMotion and pressing:
+		_tap(event.position, false)
+
+
+func _tap(at: Vector2, first: bool) -> void:
+	var p := (at - world.position) / ZOOM
+	if first:
+		_stop_talking()
+		goal = ""
+		goal_person = null
+		for v in folk:
+			if Rect2(v.position + Vector2(-26, -72), Vector2(52, 84)).has_point(p):
+				goal_person = v
+				p = v.position
+				break
+	if goal_person and not first:
+		return
+	datu.path = route(datu.position, p)
+	goal_mark = datu.path[-1] if datu.path else p
+	goal_age = 0.0
+
+
+# --- Drawing ----------------------------------------------------------------
+
+## A ring on the ground where the Datu is heading.
+func _draw_marks() -> void:
+	if goal_age < 0.9 and not goal_person:
+		var fade := 1.0 - goal_age / 0.9
+		marks.draw_set_transform(goal_mark, 0, Vector2(1, 0.45))
+		marks.draw_arc(Vector2.ZERO, 9 + goal_age * 10, 0, TAU, 28, Color(1, 0.9, 0.62, fade * 0.9), 3)
+
+
+## Butterflies over the grass, leaves on the wind, now and then birds overhead.
+func _draw_air() -> void:
+	for k in 5:
+		var home := [Vector2(150, 300), Vector2(430, 130), Vector2(520, 380), Vector2(950, 380), Vector2(300, 500)][k] as Vector2
+		var t := clock * 0.42 + k * 2.1
+		var at := home + Vector2(sin(t) * 46 + sin(t * 2.7) * 14, cos(t * 1.3) * 26 + sin(t * 3.9) * 7)
+		var color: Color = [Color("fff1c4"), Color("ffc75a"), Color("e98b5b")][k % 3]
+		at = at.round()
+		# Wings wide, half shut and shut, drawn dot by dot.
+		var wings: Array = [["XX...XX", "XXX.XXX", ".XX.XX.", ".X...X."], [".X...X.", ".XX.XX.", "..X.X..", "..X.X.."], ["..X.X..", "..X.X..", "..X.X..", "......."]][int((1.0 - absf(sin(clock * 6 + k))) * 2.99)]
+		for y in 4:
+			for x in 7:
+				if wings[y][x] == "X":
+					air.draw_rect(Rect2(at + Vector2(x - 3.5, y - 2) * 2, Vector2.ONE * 2.05), color if y < 2 else color.darkened(0.22))
+		air.draw_rect(Rect2(at + Vector2(-1, -3), Vector2(2, 7)), Color("3a2015"))
+	for k in 7:
+		var life := fposmod(clock * 0.07 + k * 0.618, 1.0)
+		var start := Vector2(fposmod(k * 521.0 + floorf(clock * 0.07 + k * 0.618) * 313, 1100) - 100, fposmod(k * 277.0, 300))
+		var at := (start + Vector2(life * 210 + sin(life * 19 + k) * 16, life * 330)).round()
+		var leaf := [Color("8c9440"), Color("c7963f"), Color("a4662f")][k % 3] as Color
+		leaf.a = minf(1, minf(life, 1 - life) * 8)
+		var turned := sin(life * 30 + k) > 0
+		air.draw_rect(Rect2(at, Vector2(6, 2) if turned else Vector2(4, 4)), leaf)
+	var flight := fposmod(clock, 26.0) / 9.0
+	if flight < 1:
+		for k in 5:
+			var at := (Vector2(-100, 400) + Vector2(1300, -360) * flight + Vector2(-absf(k - 2) * 34, (k - 2) * 26)).round()
+			var up := sin(clock * 9 + k) * 6
+			air.draw_line(at, at + Vector2(-13, -up), Color("3b2a22"), 4)
+			air.draw_line(at, at + Vector2(11, -up - 2), Color("3b2a22"), 4)
+			air.draw_rect(Rect2(at + Vector2(-2, -2), Vector2(7, 4)), Color("3b2a22"))
+			air.draw_circle(at + Vector2(0, 170), 5, Color(0.16, 0.05, 0.08, 0.16))
+
+
+## Three small dots over people deep in conversation.
+func _draw_bubbles() -> void:
+	for v in folk:
+		if v.state != "chat" or v == talking or fmod(clock + v.pace, 5.0) > 2.4:
+			continue
+		var at := (world.position + (v.position + Vector2(v.side * 8 if v.view == 2 else 0.0, -80)) * ZOOM).round()
+		bubbles.draw_rect(Rect2(at + Vector2(-22, -20), Vector2(44, 24)), Color("24130d"))
+		bubbles.draw_rect(Rect2(at + Vector2(-19, -17), Vector2(38, 18)), Color("fbeed0"))
+		bubbles.draw_rect(Rect2(at + Vector2(-4, 4), Vector2(8, 5)), Color("24130d"))
+		for k in 1 + int(fmod(clock * 3.0 + v.pace, 3.0)):
+			bubbles.draw_rect(Rect2(at + Vector2(-13 + k * 10, -10), Vector2(6, 6)), Color("7d4a2a"))
+
+
+# --- Signs and buttons ------------------------------------------------------
+
+func _build_ui() -> void:
+	ui.size = Vector2(1280, 720)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pad.size = Vector2(1280, 720)
+	pad.gui_input.connect(_on_pad)
+	add_child(pad)
+	bubbles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubbles.draw.connect(_draw_bubbles)
+	add_child(bubbles)
+	add_child(ui)
+	var sign := lodge._board(ui, Rect2(12, 10, 330, 66), "frame")
+	heading = lodge._text(sign, Rect2(18, 11, 294, 44), "", 24, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lodge._press(ui, Rect2(1010, 14, 150, 48), "Mandirigmas", func(): to_hall.emit(datu.id, "tree"))
+	lodge._press(ui, Rect2(1166, 14, 100, 48), "Arena", func(): to_arena.emit(""))
+	prompt = lodge._board(ui, Rect2(190, 602, 900, 112))
+	prompt_cloth = TextureRect.new()
+	prompt_face = TextureRect.new()
+	for t in [prompt_cloth, prompt_face]:
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.texture_filter = Lodge.SOFT
+		t.position = Vector2(26, 21)
+		t.size = Vector2(70, 70)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		prompt.add_child(t)
+	prompt_name = lodge._text(prompt, Rect2(26, 20, 400, 28), "", 22, Lodge.GOLD, Lodge.BOLD)
+	prompt_words = lodge._text(prompt, Rect2(26, 46, 400, 46), "", 17)
+	for k in 3:
+		prompt_buttons.append(lodge._press(prompt, Rect2(0, 0, 142, 48), "", act.bind(k)))
+	prompt.hide()

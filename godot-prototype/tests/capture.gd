@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders a fight frame by frame at a fixed rate, for reviewing motion.
-## godot --path . --script tests/capture.gd -- outdir seed fps from_ms to_ms [left_id right_id] [old]
+## godot --path . --script tests/capture.gd -- outdir seed fps from_ms to_ms [left_id right_id]
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -11,8 +11,6 @@ func _init() -> void:
 	if a.size() > 6:
 		main.picked = [a[5], a[6]]
 	main.new_fight(int(a[1]))
-	if a[-1] == "old":
-		main.toggle_art()
 	var dt := 1.0 / float(a[2])
 	var n := 0
 	while main.time < float(a[4]):

@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: a small village to walk in
+
+- The prototype now opens in one small village that fits on a single screen: Healing House, Gathering Place, Training Yard, garden and Arena Gate, rebuilt closer together from the live game's Olive Rattan pictures (tools/export_village.cjs).
+- You walk as the Datu of whoever fights on the left, with the keys or by tapping the ground, a person or a building's sign. Mandirigmas of that faction stroll, stop to chat and talk to you; two practise on targets with their arena moves; the garden tender works the rows. Water, tree, butterflies and leaves move.
+- From the village: fight in the arena, send a mandirigma you meet, or open the Mandirigmas hall. The arena has a Village button. The Healing House, Gathering Place and garden only have words for now.
+- Everyone's walk was smoothed from the live village sheets (tools/make_walkers.py): steady heads, steps with both feet, in-between poses, and a standing pose.
+- The Showing: new/old button is gone; the old pictures stay in the folder but are left out of the web page.
+- The live game is unchanged.
+- Validation: tests/village.gd with all three factions (every place and person reached, nobody stuck, overlapping or inside walls, nothing overlaps on screen); hud.gd, lodge.gd and tribe.gd pass; 8,100 live-rule bouts match; full fights at 60 fps with no problems; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: softer javelins, and more of them
 
 - A thrown javelin now does about 10 damage (17 to 19 before), still more than an arrow's 7 to 8. Javelin Fighters carry five instead of three and throw faster, so they live by throwing. All the spare ones show on the back.

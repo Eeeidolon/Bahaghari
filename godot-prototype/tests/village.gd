@@ -1,0 +1,106 @@
+extends SceneTree
+## Lives in the village with one faction: walks the Datu to every place by its button, talks to people,
+## and watches that nobody gets stuck, stands on another or walks through a wall.
+## godot --path . --script tests/village.gd -- 0|1|2 [folder for pictures]
+
+func _init() -> void:
+	Tribe.saving = false
+	var a := OS.get_cmdline_user_args()
+	var main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set_process(false)
+	main.picked[0] = "datu-%s" % a[0]
+	main._open_village()
+	var v: Village = main.village
+	v.set_process(false)
+	seed(7)
+	var bad := {}
+	var shot := func(name_: String) -> void:
+		if a.size() > 1:
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/village%s_%s.png" % [a[1], a[0], name_])
+	for i in 40:
+		v.step(1.0 / 60)
+	await shot.call("start")
+	var tidy := func() -> void: # nothing on the screen covers anything else
+		var parts: Array = v.ui.get_children().filter(func(c): return c.visible)
+		for i in parts.size():
+			for j in range(i + 1, parts.size()):
+				if parts[i].get_global_rect().intersects(parts[j].get_global_rect()):
+					bad["on the screen %s overlaps %s" % [parts[i].get_global_rect(), parts[j].get_global_rect()]] = true
+	tidy.call()
+	for place in Village.ORDER:
+		v.go_to(place)
+		var t := 0
+		while v.datu.path and t < 1800:
+			v.step(1.0 / 60)
+			t += 1
+			if not v.open_at(v.datu.position):
+				bad["the Datu is inside something"] = true
+		for i in 45:
+			v.step(1.0 / 60)
+		tidy.call()
+		if v.near_place != place:
+			bad["never reached %s, stopped at %s" % [place, v.datu.position]] = true
+		print(place, " in ", snappedf(t / 60.0, 0.1), " s")
+		await shot.call(place)
+	# Everyone has a word to say.
+	for one in v.folk:
+		v.goal_person = one
+		var t := 0
+		while v.talking != one and t < 1800:
+			if v.goal_person == null:
+				v.goal_person = one
+			v.step(1.0 / 60)
+			t += 1
+		if v.talking != one:
+			bad["could not reach %s at %s from %s" % [one.id, one.position, v.datu.position]] = true
+		elif not v.prompt.visible:
+			for i in 30:
+				v.step(1.0 / 60)
+			if not v.prompt.visible:
+				bad["no words from %s" % one.id] = true
+		if v.prompt_words.get_line_count() > 2:
+			bad["too many words from %s: %s" % [one.id, v.prompt_words.text]] = true
+		for i in 3:
+			if v.prompt_buttons[i].visible and v.prompt_buttons[i].position.x < v.prompt_words.position.x + v.prompt_words.size.x:
+				bad["a button over the words"] = true
+		tidy.call()
+		if one == v.folk[2]:
+			await shot.call("talk")
+	v._stop_talking()
+	# Four minutes of village life.
+	v.datu.position = Vector2(v.layout.spawn[0], v.layout.spawn[1])
+	var close := {}
+	var still := {}
+	var chats := 0
+	var walked := {}
+	for i in 4 * 60 * 60:
+		v.step(1.0 / 60)
+		if i % 30 == 0:
+			for k in v.folk.size():
+				var one: Villager = v.folk[k]
+				chats += int(one.state == "chat")
+				walked[one.id] = walked.get(one.id, 0) + int(one.velocity.length() > 20)
+				if not v.open_at(one.position):
+					bad["%s is inside something" % one.id] = true
+				if one.state == "walk" and one.velocity.length() < 8:
+					still[one.id] = still.get(one.id, 0) + 1
+					if still[one.id] > 6:
+						bad["%s is stuck at %s" % [one.id, one.position]] = true
+				else:
+					still[one.id] = 0
+				for j in range(k + 1, v.folk.size()):
+					var pair := one.id + v.folk[j].id
+					close[pair] = close.get(pair, 0) + 1 if one.position.distance_to(v.folk[j].position) < 24 else 0
+					if close[pair] > 6:
+						bad["%s stands on %s at %s" % [one.id, v.folk[j].id, one.position]] = true
+		if i in [3600, 9000]:
+			await shot.call("life%d" % i)
+	for one in v.folk:
+		if walked[one.id] == 0:
+			bad["%s never went anywhere" % one.id] = true
+	print("village ", a[0], ": people ", v.folk.size() + v.trainees.size() + 1, ", chatting moments ", chats, ", problems ", bad.size(), "\n", "\n".join(bad.keys().slice(0, 14)))
+	quit()

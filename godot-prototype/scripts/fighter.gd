@@ -21,9 +21,6 @@ var puppet := Puppet.new()
 var picture := Sprite2D.new()
 var face := "calm"
 var body: Dictionary
-var original: Texture2D
-var show_original := false
-var original_pose := 0
 var pose: Dictionary
 var flash := 0.0
 var trail: Array = [] ## pairs of arena points: tip and mid-weapon
@@ -35,8 +32,6 @@ var settle := 0.0
 var clock := 0.0
 var cloth := 0.0
 var cloth_speed := 0.0
-var _old_pose := 0
-var _old_mix := 1.0
 
 
 ## `who` is a roster id such as "rust-sand-shield-b". Can be called again to change fighter.
@@ -55,7 +50,6 @@ func setup(who: String, side: float) -> void:
 	puppet.atlas = load("res://art/%s_parts.png" % id)
 	if not picture.texture:
 		_build_picture()
-	original = load("res://art/%s_original.png" % id)
 	pose = Poses.guard(type)
 	held = "" if type == "brawler" else "weapon"
 	carried = {"archer": 6, "javelin": 4}.get(type, 0)
@@ -143,15 +137,7 @@ func animate(delta: float, next_position: Vector2) -> void:
 	cloth_speed += ((pull - cloth) * 90.0 - cloth_speed * 11.0) * minf(delta, 0.03)
 	cloth += cloth_speed * minf(delta, 0.03)
 	flash = maxf(0, flash - delta * 6.0)
-	_old_mix = minf(1, _old_mix + delta / 0.05)
 	refresh()
-
-
-func show_original_pose(index: int, snap: bool) -> void:
-	if index != original_pose:
-		_old_pose = original_pose
-		original_pose = index
-		_old_mix = 1.0 if snap else 0.0 # contacts cut straight over, as in the live game
 
 
 ## Shoulder, hand and weapon geometry for a pose. Also used to place the fighters
@@ -184,7 +170,6 @@ func arm_points(p: Dictionary) -> Dictionary:
 
 ## Hands the current pose to the puppet and repaints.
 func refresh() -> void:
-	picture.visible = not show_original
 	puppet.pose = pose
 	puppet.held = held
 	puppet.carried = carried
@@ -220,16 +205,3 @@ func _draw() -> void:
 	var lying: float = pose.flat
 	draw_set_transform(Vector2(lerpf(0, -8, lying) * ART * facing, lying * 6), 0, Vector2(1, 0.3))
 	draw_circle(Vector2.ZERO, lerpf(22 + pose.pin * 4, 50, lying) * ART * (1.0 - minf(pose.air, 30) * 0.014), Color(0.16, 0.05, 0.08, 0.32))
-	if show_original:
-		_draw_original()
-
-
-func _draw_original() -> void:
-	for layer in [[_old_pose, 1.0 - _old_mix], [original_pose, _old_mix if _old_mix > 0.5 else 1.0]]:
-		if layer[1] <= 0:
-			continue
-		var f: Array = data.original_frames[id][layer[0]]
-		draw_set_transform_matrix(Transform2D().scaled(Vector2(ART * facing, ART)) * Transform2D(0, Vector2(-f[4], -f[3] + 2)))
-		var tint := Color.WHITE.lerp(Color(1.6, 1.3, 1.2), flash)
-		tint.a = layer[1]
-		draw_texture_rect_region(original, Rect2(0, 0, f[2], f[3]), Rect2(f[0], f[1], f[2], f[3]), tint)
