@@ -1,5 +1,18 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: missing parts, necks, outlines, swords, capes and spare javelins
+
+- Front fists close over the shaft or handle on spears, axes, javelins and two-handed blades. Before, the shaft was painted over the hand.
+- Every fighter has a neck that joins the head to the shoulders, so heads no longer float.
+- Outlines are thicker (2 px instead of 1.6) on every part.
+- Winning poses, salutes, wind-ups and blocks keep both arms and hands in sight where the move allows it.
+- Shield Fighters use the sword as a sword: a longer handle with a crossguard, held point-up at rest and low when hit. They block with the shield thrust forward and the sword drawn back to strike. Skirmishers' knives get the same handles.
+- Capes and shawls hold their angle until the cloth really moves. Before, their edges flickered on almost every frame. A stray striped piece under the olive Javelin Fighter's shawl is gone.
+- Spare javelins sit against the back and go in behind the shoulder. Before, they stood clear of the body, most of all with one left.
+- Add tests/limbs, which checks the head, fists and outline of all 57 fighters in every move, and tests/capes.gd, which counts how often a cape is redrawn at a new angle.
+- Rules, damage and results are unchanged. Sound was not listened to.
+- Validation: all 57 fighters measured in every move; 171 full fights at 60 fps with no problems, planted-foot slides or hidden attacks; tests/grip.gd finds no gap; capes change angle at most 4 times in 240 idle frames, down from about 232; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: Shield Fighters' hands
 
 - The sword hand stays in sight. It swings back past the hips in the bash, ram, rise, parry and Hold the Line, and waits by the rim in the blocks. Before, it vanished and part of the blade showed under the skirt or behind the shield with no hand on it.

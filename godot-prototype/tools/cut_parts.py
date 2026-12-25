@@ -12,6 +12,7 @@ from roster import R as MORE, ARROWS
 
 ROSTER, OUT, SCALE, PAD = "art/sprites/unified/roster/", "godot-prototype/art/", 6, 14
 INK = (6, 4, 6)
+OUTLINE = 2.0 # pixels, as on the sheets
 lum = lambda a: a[..., :3].astype(float) @ (.3, .55, .15)
 rgb = lambda h: tuple(int(h[i:i+2], 16) for i in (1, 3, 5))
 
@@ -272,15 +273,15 @@ def knife(nicks, d, style):
     root, end = (np.array(v, float) for v in d["blade"])
     im = cut(nicks, d["weapon"], (), 1)
     along = (end - root) / np.linalg.norm(end - root); across = np.array([-along[1], along[0]])
-    long = 25 if style == "blade" else 11 # room for one fist or two
+    long = 25 if style == "blade" else 19 # room for one fist or two, with guard and pommel in sight
     yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
     rel = np.stack([xx + .5 - PAD - root[0], yy + .5 - PAD - root[1]], -1)
     t, u = rel @ along, rel @ across
     grip = (t <= 0) & (t >= -long) & (abs(u) <= 2.4)
     im[grip] = (*rgb("#6e3d22"), 255)
     im[grip & (u < -1.2)] = (*rgb("#94592f"), 255); im[grip & ((u > 1.3) | (np.floor(t) % 4 == 0))] = (*rgb("#472413"), 255)
-    im[(abs(t + .5) <= 1.3) & (abs(u) <= 4.4)] = (*rgb("#d9a558"), 255); im[(abs(t + long) <= 1) & (abs(u) <= 3.3)] = (*rgb("#d9a558"), 255)
-    hand = root - along * (7.5 if style == "blade" else 5.5)
+    im[(abs(t + .5) <= 1.5) & (abs(u) <= 5.4)] = (*rgb("#d9a558"), 255); im[(abs(t + long) <= 1.6) & (abs(u) <= 3.4)] = (*rgb("#d9a558"), 255)
+    hand = root - along * (7.5 if style == "blade" else 9.5)
     return (im, tuple(hand), tuple(end)), np.linalg.norm(end - hand)
 
 def other(name, d):
@@ -382,7 +383,10 @@ def other(name, d):
                     spot = np.array(start) + np.array(along) / np.hypot(*along) * at
                     band = np.zeros_like(im); t, u = rod(band, spot, along, 4, 3.4, ("#7a4a2c", "#5d3520", "#3a1f13"))
                     straps[band[..., 3] > 0] = band[band[..., 3] > 0]
-            p[key] = straps, W, up(W, 20)
+            # Close against the back: the shafts go in behind the shoulder, and the body covers them.
+            (x, y), (dx, dy) = shafts[0]
+            shift = d["S"][0] - (4 if key == "spare2" else 0) - (x + dx * (d["S"][1] + 4 - y) / dy)
+            p[key] = straps, (W[0] - shift, W[1]), (W[0] - shift, W[1] - 20)
     if style == "archer":
         full, bare = d["quiver"]
         p["quiver"] = cut(nicks, full, inset(hull(full), .97), 1), W, up(W, 20)
@@ -417,12 +421,28 @@ SWAPS = {26: {6: 5, 8: 7, 10: 9}, 43: {12: 0}, 44: {8: 7}, 45: {8: 7}} # clean s
 
 PICKER = [i for k, f in enumerate(("olive-rattan", "indigo-clay", "rust-sand")) for i in [f"{f}-{c}-{v}" for c in ("blade", "spear", "shield", "skirmisher", "heavy", "brawler", "staff", "archer", "javelin") for v in "ab"] + [f"datu-{k}"]]
 
+def neck(who, parts):
+    """Skin between the jaw and the collar, which the head and chest cut away."""
+    if who in MORE:
+        x, y, w, h = MORE[who]["eye"]
+        near = parts["head_calm"][0][y + h + PAD:y + h + 4 + PAD, x + PAD:x + w + PAD].reshape(-1, 4)
+    else: near = parts["near_upper"][0].reshape(-1, 4)
+    near = near[near[:, 3] > 0]; near = near[np.argsort(lum(near))][len(near) // 2:, :3]
+    skin = np.median(near, 0)
+    im = np.zeros((20 + 2 * PAD, 12 + 2 * PAD, 4), np.uint8)
+    for y in range(1, 17): # narrows to a point like an open collar
+        half = 5 if y < 11 else 5 - (y - 10) * .8
+        for x in range(12):
+            if abs(x + .5 - 6) <= half: im[y + PAD, x + PAD] = (*(skin * (.92 if x < 5 else .8 if x < 8 else .68)).astype(int), 255)
+    return im, (6, 14), (6, 6)
+
 def one(who):
     parts, body = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
     lender = MORE.get(who, {}).get("upper_from") # a whole bare arm, where the sheet only shows a covered one
     if lender: parts["near_upper"] = other(lender, MORE[lender])[0]["near_upper"]
     lender = MORE.get(who, {}).get("fore_from") # a forearm and fist, where the sheet shows no hand
     if lender: parts["near_fore"] = other(lender, MORE[lender])[0]["near_fore"]
+    parts["neck"] = neck(who, parts)
     swap = SWAPS.get(SHEETS[who]["number"], {})
     frames = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
     Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, max(f[1] + f[3] for f in frames))).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
@@ -434,7 +454,8 @@ def one(who):
         up = lambda v: v.repeat(SCALE, 0).repeat(SCALE, 1)
         fill = up(im.copy())
         edge = np.zeros_like(fill); edge[..., :3] = INK
-        edge[..., 3] = np.where(nd.distance_transform_edt(~up(solid)) <= 1.6 * SCALE, 255, 0)
+        edge[..., 3] = np.where(nd.distance_transform_edt(~up(solid)) <= OUTLINE * SCALE, 255, 0)
+        if name == "neck": edge[(10 + PAD - t) * SCALE:, :, 3] = 0 # runs into the chest without a line
         at = lambda p: [(p[0] + PAD - l) * SCALE, (p[1] + PAD - t) * SCALE]
         meta[name] = {"size": [fill.shape[1], fill.shape[0]], "a": at(a), "b": at(b)}
         layers += [(name, "fill", fill), (name, "ink", edge)]

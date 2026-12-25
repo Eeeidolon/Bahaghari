@@ -42,6 +42,8 @@ func _ready() -> void:
 			if shot[1].begins_with("side"):
 				f.held = "sidearm"
 				f.carried = 0
+			elif OS.get_environment("SPARES"):
+				f.carried = int(OS.get_environment("SPARES"))
 			elif shot[1] in ["cast", "hopCast", "skill"] and shot[2] > 0 and shot[2] < 400:
 				f.held = ""
 		f.plant()

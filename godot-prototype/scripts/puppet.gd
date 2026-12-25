@@ -4,6 +4,8 @@ extends Node2D
 ## One unit is one pixel. Fighter decides the pose; this only paints it.
 
 const TEXEL := 1.0 / 6.0 ## parts are stored at 6x
+const FIST := 27.0 ## from the middle of the fist to the wrist, at 6x
+const NECK := 4.0 ## how far the neck reaches into the chest and the head
 const FAR := Color(0.8, 0.74, 0.78)
 const THIGH := 19.0
 const SHIN := 17.0
@@ -26,6 +28,7 @@ var ankles := [Vector2.ZERO, Vector2.ZERO]
 var lifts := [0.0, 0.0]
 var walk := 0.0
 var cloth := 0.0
+var cape_turn := 100.0 ## angle a cape was last drawn at
 var squash := 1.0 ## flattens a shield that lies on the ground
 var clock := 0.0
 var flash := 0.0
@@ -116,6 +119,24 @@ func _part(part: String, layer: String, a: Vector2, b: Vector2, tint: Color, str
 	draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size), tint)
 
 
+## The fist at the end of a forearm, drawn again so it closes over what it holds.
+func _fist(part: String, elbow: Vector2, hand: Vector2, tint: Color) -> void:
+	var m: Dictionary = parts[part]
+	var ta := Vector2(m.a[0], m.a[1])
+	var tb := Vector2(m.b[0], m.b[1])
+	var bone := tb - ta
+	var cut := Rect2(Vector2.ZERO, Vector2(m.size[0], m.size[1]))
+	if absf(bone.x) > absf(bone.y): # drawn level or hanging down on the sheet
+		cut = cut.grow_side(SIDE_LEFT, -(tb.x - FIST))
+	else:
+		cut = cut.grow_side(SIDE_TOP, -(tb.y - FIST))
+	draw_set_transform_matrix(Transform2D((hand - elbow).angle(), hand) * Transform2D().scaled(Vector2(TEXEL, TEXEL)) \
+		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -tb))
+	for layer in ["ink", "fill"]:
+		draw_texture_rect_region(atlas, cut, Rect2(Vector2(m[layer][0], m[layer][1]) + cut.position, cut.size),
+			tint if layer == "fill" else Color.WHITE)
+
+
 ## Ink first, then colour, so overlapping parts of a limb share one outline.
 func _group(list: Array, tint: Color) -> void:
 	for g in list:
@@ -185,10 +206,13 @@ func _draw() -> void:
 		_cape("back", hip, turn, lit)
 	for i in 2:
 		_group(legs[i], far if i == 0 else lit)
-	if held and type != "archer" and not in_front and p.drop < 0.5 and not both:
+	# Fighters with both hands free pull the front hand back across the chest, not behind it.
+	var chest_at := (hand - hip).rotated(-turn)
+	var across: bool = (type in ["skirmisher", "brawler"] or (type == "javelin" and held != "weapon")) and p.drop < 0.5 and p.flat < 0.5 and absf(chest_at.x) < 15 and chest_at.y > -32
+	if held and type != "archer" and not in_front and p.drop < 0.5 and not both and not across:
 		_group([weapon], lit)
 	var far_arm := [["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]]
-	_group(far_arm if p.flat < 0.5 else [far_arm[0]], far)
+	_group(far_arm if p.flat < 0.5 and not across else [far_arm[0]], far)
 
 	var chest_top: Vector2 = hip + Vector2.UP.rotated(turn) * 20
 	var pack := ""
@@ -204,6 +228,10 @@ func _draw() -> void:
 	_skirt("fill", hip, turn, knees, lit)
 	if p.flat >= 0.5: # lying down, the forearm rests across the body
 		_group([far_arm[1]], far)
+	if across:
+		if held:
+			_group([weapon], lit)
+		_group([far_arm[1]], far)
 	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var near_hand: Vector2 = near + p.off
 	var pulled := (near + (near_hand - near).limit_length(reach)).round()
@@ -216,6 +244,8 @@ func _draw() -> void:
 			_group([far_arm[1]], far)
 	if both and p.drop < 0.5: # held in front of the body
 		_group([weapon], lit)
+		if p.flat < 0.5:
+			_fist("far_fore", elbow, hand, far)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
@@ -226,7 +256,8 @@ func _draw() -> void:
 			_ribbon("tails", at, lerpf(tilt * 0.3, tilt, p.flat) - PI / 2, 0.35)
 		else:
 			_ribbon("tails", at, tilt, 0.6)
-	_group([["head_" + face, neck, neck + look * 20, false]], lit)
+	# One outline round head and neck, so the jaw runs into the shoulders.
+	_group([["neck", neck + Vector2(0, NECK).rotated(turn), neck + look * NECK, true], ["head_" + face, neck, neck + look * 20, false]], lit)
 	if type == "archer": # string and arrow come to the cheek, under the pulling hand
 		if p.draw >= 0.05 and p.drop < 0.5:
 			_string(weapon_at, along, pulled, flex)
@@ -237,6 +268,8 @@ func _draw() -> void:
 
 	if held and in_front and p.drop < 0.5:
 		_group([weapon], lit)
+		if over < 0.5 and p.flat < 0.5:
+			_fist("far_fore", elbow, hand, far)
 	if held and p.drop >= 0.5:
 		squash = 0.5 if type == "archer" else 1.0
 		_group([weapon], lit)
@@ -286,6 +319,11 @@ func _cape(part: String, hip: Vector2, turn: float, tint: Color) -> void:
 	var at := hip
 	if body.has("hang"):
 		sway += (deg_to_rad(body.hang) - turn * 0.6) * up
+	# Hold the angle until the cloth has really moved, or its pixels crawl.
+	if absf(sway - cape_turn) > deg_to_rad(2.4):
+		cape_turn = snappedf(sway, deg_to_rad(3.0))
+	sway = cape_turn
+	if body.has("hang"):
 		var shoulder := Vector2(body.near[0], body.near[1])
 		at = (hip + shoulder.rotated(turn) - shoulder.rotated(sway)).round()
 	squash = lerpf(1.0, 0.5, pose.flat) # a long cape spreads out on the ground
