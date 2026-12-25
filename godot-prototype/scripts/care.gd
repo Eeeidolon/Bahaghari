@@ -52,6 +52,11 @@ static func _pace(id: String, bed: bool) -> int:
 	return 1 + (1 + int(hurt[id].type == "minor") + int(Season.on and Season.rains()) if bed else 0) + int(Season.on and Season.ours() == 1) # the healer's strength is minor wounds; in the campaign Indigo Clay heals fastest
 
 
+## Some heal a day sooner than others, some a day later.
+static func lasts(id: String, days_: int) -> int:
+	return maxi(1, days_ + int(People.effect(id, "heal", 0)))
+
+
 ## Days until this one is well, if nothing changes.
 static func days(id: String) -> int:
 	return ceili(float(hurt[id].days) / _pace(id, in_bed(id)))
@@ -120,11 +125,11 @@ static func after_fight(pair: Array, winner: int, how: String, luck: Callable) -
 	if not beaten.begins_with("datu"):
 		var serious: bool = how in ["killed", "fatal"] or how == "spared" and luck.call() < 0.55
 		if serious or not unfit(beaten):
-			hurt[beaten] = {"type": "serious" if serious else "minor", "days": 3 if serious else 2, "turn": 0}
+			hurt[beaten] = {"type": "serious" if serious else "minor", "days": lasts(beaten, 3 if serious else 2), "turn": 0}
 			fresh.append(beaten)
 	var best: String = pair[winner]
 	if not best.begins_with("datu") and not hurt.has(best) and luck.call() < 0.22:
-		hurt[best] = {"type": "minor", "days": 2, "turn": 0}
+		hurt[best] = {"type": "minor", "days": lasts(best, 2), "turn": 0}
 		fresh.append(best)
 	end_day(fresh)
 	return fresh
@@ -155,16 +160,18 @@ static func restore() -> void:
 		return
 	day = maxi(1, int(_number(was.get("day"), 1)))
 	gold = maxi(0, int(_number(was.get("gold"), 40)))
-	if was.get("lead") is String and was.lead in Fighter.data.order:
+	if was.get("lead") is String and People.exists(was.lead):
 		lead = was.lead
+		People.meet(lead)
 	if was.get("beds") is Array and was.beds.size() == 3:
 		for k in 3:
 			beds[k] = clampi(int(_number(was.beds[k], 1)), 1, MOST_BEDS)
 	if was.get("hurt") is Dictionary:
 		for id in was.hurt:
 			var one = was.hurt[id]
-			if id in Fighter.data.order and not id.begins_with("datu") and one is Dictionary and one.get("type") in ["minor", "serious"]:
-				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 6), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
+			if People.exists(id) and not id.begins_with("datu") and one is Dictionary and one.get("type") in ["minor", "serious"]:
+				People.meet(id)
+				hurt[id] = {"type": one.type, "days": clampi(int(_number(one.get("days"), 1)), 1, 7), "turn": maxi(0, int(_number(one.get("turn"), 0)))}
 
 
 static func _number(value, otherwise: float) -> float:

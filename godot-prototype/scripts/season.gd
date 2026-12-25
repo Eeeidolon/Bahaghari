@@ -31,9 +31,10 @@ const GUESTS := 2 ## food for travelers
 const LOST := 2 ## food the flooded rows take
 const FIELD := 14 ## baskets of rice waiting at the harvest
 const GIFT := 3 ## baskets that make a village like you better
-const SMITH := 40 ## gold
-const FORGED := 2 ## points in one attribute
-const WORK := {"weapon": 4, "guard": 5} ## the attribute the smith's work adds to
+const SLOTS := ["weapon", "guard"] ## the guard is armor, and the shield of a Shield Fighter
+const SMITH := [40, 80] ## gold for a Fine and for a Master piece; an Heirloom is never for sale
+const IRON := 45 ## gold a trader asks for good iron, without which there is no Master piece
+const BOONS := ["Morning Star", "River Tooth", "Quiet Thunder", "First Rain", "Old Promise", "Long Road", "Seven Suns", "Night Heron", "Grandmother's Patience", "Salt Wind", "Last Lantern", "Red Dawn", "Deep Root", "Kite's Shadow", "Low Tide", "Sleeping Hill"]
 const HANDFUL := 2 ## for a hungry thief
 const BRIBE := 60
 const FAME := 5 ## honor for winning the last fight of the year
@@ -77,15 +78,23 @@ static func play(campaign: bool) -> void:
 	Care.restore()
 
 
-## Six to meet, each of another class.
-static func six(faction: int) -> Array:
+## Six to meet, each of another class, and nobody anyone has met before. At most two are big.
+static func six(faction: int, besides: Array = []) -> Array:
 	var kinds: Array = BoutSim.CLASSES.keys()
 	kinds.shuffle()
-	return kinds.slice(0, 6).map(func(k): return _one(faction, k))
+	var all := []
+	for k in kinds.slice(0, 6):
+		var id := ""
+		for turn in 12:
+			id = People.someone(faction, k, randf, besides + all)
+			if k == "heavy" or not _big(id) or (all + ([] if "heavy" in all.map(Tribe.kind) or not "heavy" in kinds.slice(0, 6) else [""])).filter(func(one): return one == "" or _big(one)).size() < 2:
+				break
+		all.append(id)
+	return all
 
 
-static func _one(faction: int, kind: String) -> String:
-	return "%s-%s-%s" % [["olive-rattan", "indigo-clay", "rust-sand"][faction], kind, ["a", "b"].pick_random()]
+static func _big(id: String) -> bool:
+	return People.is_new(id) and People.look(id).build == "big"
 
 
 ## A new campaign. Everyone starts again at level 1.
@@ -101,7 +110,7 @@ static func begin(faction: int, team: Array) -> void:
 	for id in team:
 		s.bouts[id] = 0
 	for f in others(): # the same three come back all year
-		s.rivals[f] = six(f).slice(0, 3)
+		s.rivals[f] = six(f, _taken()).slice(0, 3)
 	_offer(0)
 	_offer(0 if randf() < 0.5 else 1)
 	_tell("Planting time. The other two villages have already sent messengers.")
@@ -123,7 +132,7 @@ static func _turning() -> Dictionary:
 
 ## Remembered all year, and the year itself.
 static func _lasting() -> Dictionary:
-	return {"year": 1, "mark": "", "boasted": [], "helped": [], "deeds": {"help": 0, "boast": 0, "kind": 0, "hard": 0, "rice": 0}, "bouts": {}, "wins": {}, "fallen": []}
+	return {"year": 1, "mark": "", "boasted": [], "helped": [], "deeds": {"help": 0, "boast": 0, "kind": 0, "hard": 0, "rice": 0}, "bouts": {}, "wins": {}, "fallen": [], "iron": 0, "chest": [], "earned": false, "heired": 0}
 
 
 static func _turn(season: int) -> void:
@@ -171,6 +180,11 @@ static func begin_year() -> void:
 	s.boasted = []
 	s.helped = []
 	s.deeds = _lasting().deeds
+	for f in others(): # one of the three makes room for somebody younger
+		var k := randi_range(1, 2)
+		var old: String = s.rivals[f][k]
+		s.rivals[f][k] = _fresh(f, s.rivals[f])
+		_tell("%s of %s has gone home to raise a family. %s takes their place." % [names[old], factions[f], names[s.rivals[f][k]]])
 	_offer(0)
 	_offer(1)
 	_tell({"loved": "A new year. Children you have never met know your name.", "feared": "A new year. People step aside when you pass, and some of them practise at night.",
@@ -352,8 +366,25 @@ static func ready_foe(id: String, level: int) -> void:
 		if open.is_empty():
 			break
 		Tribe.learn(id, open[dice.randi() % open.size()])
+	if not id.begins_with("datu"):
+		_arm_foe(id, dice.randf())
 	Tribe.saving = was
 	Tribe.save()
+
+
+## The others have smiths and stories too. They get a tier a little after their points allow
+## it, the guard after the weapon, and only few ever own an heirloom.
+static func _arm_foe(id: String, luck: float) -> void:
+	var f := Tribe.of(id)
+	var gear: Dictionary = f.get("gear", {}).duplicate()
+	for k in 2:
+		var may := Tribe.GATES.filter(func(g): return Tribe.spent(id) >= (g + 4 + 2 * k if g else 0)).size() - 1
+		if may == 3 and (k == 1 or luck > 0.3 or s.year < 2):
+			may = 2
+		gear[SLOTS[k]] = maxi(may, int(gear.get(SLOTS[k], 0)))
+		if gear[SLOTS[k]] == 3 and not f.get("heir", {}).has(SLOTS[k]):
+			f.heir = f.get("heir", {}).merged({SLOTS[k]: BOONS[hash(id) % BOONS.size()]})
+	f.gear = gear
 
 
 ## Honor for winning, and for losing.
@@ -373,7 +404,7 @@ static func risk(id: String, o: Dictionary) -> float:
 	if id.begins_with("datu"):
 		return 0.0
 	var calm := pow(WISER, bouts(id))
-	return lerpf(DEADLY[1], DEADLY[0], calm) if o.has("death") else maxf(LEAST, RISK * calm)
+	return minf(0.95, People.effect(id, "risk", 1.0) * (lerpf(DEADLY[1], DEADLY[0], calm) if o.has("death") else maxf(LEAST, RISK * calm)))
 
 
 ## Everyone who is alive and here, there or on the road.
@@ -381,16 +412,11 @@ static func _taken() -> Array:
 	return s.team + s.rivals[0] + s.rivals[1] + s.rivals[2] + [s.guest.get("id", "")]
 
 
-## Somebody new from a village, of a class that is missing if there is one. The fallen do not
-## come back, unless in the end nobody else is left: then it is a child who carries the name.
+## Somebody new from a village, of a class that is missing if there is one.
 static func _fresh(faction: int, beside: Array) -> String:
-	var gone: Array = s.fallen.map(func(d): return d.id)
-	var ids: Array = Fighter.data.order.filter(func(id): return not id.begins_with("datu") and Lodge.faction_of(id) == faction and not id in _taken())
-	var able := ids.filter(func(id): return not id in gone)
-	if able.is_empty():
-		able = ids
-	var other := able.filter(func(id): return not beside.any(func(one): return Tribe.kind(one) == Tribe.kind(id)))
-	var id: String = (other if other else able).pick_random()
+	var kinds: Array = BoutSim.CLASSES.keys()
+	var other := kinds.filter(func(k): return not beside.any(func(one): return Tribe.kind(one) == k))
+	var id := People.someone(faction, (other if other else kinds).pick_random(), randf, _taken() + s.fallen.map(func(d): return d.id))
 	Tribe.folk.erase(id)
 	s.bouts.erase(id)
 	s.wins.erase(id)
@@ -408,6 +434,10 @@ static func _bury() -> void:
 	for list in [s.boasted, s.helped]:
 		list.erase(id)
 	if id in s.team:
+		for what in Tribe.of(id).get("heir", {}): # it stays here, and so does their name
+			var boon: String = Tribe.of(id).heir[what]
+			s.chest.append({"what": what, "name": boon if boon.contains("'s ") and boon not in BOONS else "%s's %s" % [names[id], boon], "kind": Tribe.kind(id)})
+			_tell("%s's %s hangs in the hall now, until someone is ready to carry it." % [names[id], boon])
 		s.team.erase(id)
 		if s.team.size() < TEAM:
 			var levels: Array = s.team.map(func(one): return Tribe.of(one).level)
@@ -498,6 +528,10 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 	elif f.feast or grade == 2:
 		honor = 1 # it was brave
 	s.honor[s.faction] = maxi(0, s.honor[s.faction] + honor)
+	if won and f.feast and not f.has("opener") and s.heired < s.year: # at most one a year
+		s.earned = true
+	if won and f.has("death"):
+		s.iron += 1
 	var gold: int = (PAY[grade] if won else 6) * (2 if harvest() else 1) + mini(10, s.honor[s.faction] / 2) + (10 if f.feast else 0) + (PURSE if won and f.has("death") else 0)
 	if s.faction == 2:
 		gold = ceili(gold * 1.25) # Rust Sand's crowd pays best
@@ -507,6 +541,8 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 	elif honor < 0:
 		said.append("%d honor lost with the stake." % -honor)
 	said.append("%d gold." % gold)
+	if won and f.has("death"):
+		said.append("Their village sends good iron.")
 	var fresh := []
 	var bad: bool = how in ["killed", "fatal"] or luck.call() < 0.4
 	var dead := how in ["killed", "fatal"] and bool(f.get("dies", [false, false])[int(won)])
@@ -539,12 +575,12 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 static func _hurt(id: String, kind: String, days: int) -> Array:
 	if Care.hurt.has(id) and Care.hurt[id].type == "serious":
 		return []
-	Care.hurt[id] = {"type": kind, "days": days, "turn": 0}
+	Care.hurt[id] = {"type": kind, "days": Care.lasts(id, days), "turn": 0}
 	return [id]
 
 
 static func xp(id: String, won: bool) -> int:
-	return 0 if s.after.get("dead", "") == id else Tribe.gain(id, 25 if won else 18) if id == datu() or id in s.team else 0 # not a Datu you only stood beside
+	return 0 if s.after.get("dead", "") == id else Tribe.gain(id, 25 if won else roundi(18 * People.effect(id, "lost", 1.0))) if id == datu() or id in s.team else 0 # not a Datu you only stood beside
 
 
 ## A hand for the loser, or a word to the crowd ("help", "boast"), or nothing after a loss.
@@ -647,19 +683,76 @@ static func give(f: int) -> void:
 	save()
 
 
-## The traveling smith makes one thing better for each, for good.
-static func can_forge(id: String) -> bool:
-	return harvest() and not s.over and Care.gold >= SMITH and Tribe.of(id).get("forged", -1) < 0
+## What someone owns, whether or not their points let them carry it.
+static func owned(id: String, what: String) -> int:
+	return int(Tribe.of(id).get("gear", {}).get(what, 0))
 
 
+## Why the next tier is out of reach, or nothing when the smith can begin.
+static func unready(id: String, what: String) -> String:
+	var next := owned(id, what) + 1
+	if next > 3:
+		return "Nothing finer exists"
+	if Tribe.spent(id) < Tribe.GATES[next]:
+		return "At %d points spent" % Tribe.GATES[next]
+	if next == 3:
+		return "" if heirloom_for(id, what) >= 0 else "Never sold, only earned"
+	if Care.gold < SMITH[next - 1]:
+		return "%d gold" % SMITH[next - 1] + (" and good iron" if next == 2 else "")
+	return "Needs good iron" if next == 2 and s.iron < 1 else ""
+
+
+static func can_forge(id: String, what: String) -> bool:
+	return not s.over and id in s.team and unready(id, what) == ""
+
+
+## An heirloom of the fallen that waits for this one; a weapon only goes to the same class.
+static func heirloom_for(id: String, what: String) -> int:
+	for k in s.chest.size():
+		if s.chest[k].what == what and s.chest[k].kind == Tribe.kind(id):
+			return k
+	return -1
+
+
+## One tier better, for good. An heirloom from the hall costs nothing.
 static func forge(id: String, what: String) -> void:
-	if not can_forge(id):
+	if not can_forge(id, what):
 		return
-	Care.gold -= SMITH
-	Tribe.of(id).forged = WORK[what]
+	var next := owned(id, what) + 1
+	if next == 3:
+		var k := heirloom_for(id, what)
+		_bestow(id, what, s.chest[k].name)
+		s.chest.remove_at(k)
+	else:
+		Care.gold -= SMITH[next - 1]
+		s.iron -= int(next == 2)
+		Tribe.of(id).gear = Tribe.of(id).get("gear", {}).merged({what: next}, true)
 	Tribe.save()
 	Care.save()
 	save()
+
+
+static func _bestow(id: String, what: String, boon: String) -> void:
+	Tribe.of(id).gear = Tribe.of(id).get("gear", {}).merged({what: 3}, true)
+	Tribe.of(id).heir = Tribe.of(id).get("heir", {}).merged({what: boon}, true)
+
+
+## Traders bring good iron, in every season. It takes no day.
+static func buy_iron() -> bool:
+	if s.over or Care.gold < IRON:
+		return false
+	Care.gold -= IRON
+	s.iron += 1
+	Care.save()
+	save()
+	return true
+
+
+## Who the elders have in mind: ready for an heirloom, with the most wins.
+static func worthy() -> String:
+	var able := fit().filter(func(id): return Tribe.opened(id) == 3 and SLOTS.any(func(w): return owned(id, w) < 3))
+	able.sort_custom(func(a, b): return int(s.wins.get(a, 0)) > int(s.wins.get(b, 0)))
+	return able[0] if able else ""
 
 
 ## Traders come by boat. Every basket costs more than the last, and it takes no day.
@@ -744,6 +837,10 @@ static func night(fresh: Array, words: String) -> void:
 			_events()
 		elif harvest():
 			_autumn()
+		if s.earned and s.story.is_empty() and s.trouble == "" and worthy():
+			s.story = {"kind": "heirloom", "id": worthy()}
+			s.earned = false
+			s.heired = s.year
 	elif harvest():
 		if s.field > 0:
 			_tell("%d baskets of rice stayed in the field, and the birds are grateful." % s.field)
@@ -888,7 +985,14 @@ static func hear(first: bool) -> void:
 	var kind: String = s.story.kind
 	s.story = {}
 	var gift := func(a: int): Tribe.of(id).gift = Tribe.of(id).get("gift", []) + [a]
-	if kind == "trader" and first:
+	if kind == "heirloom":
+		var what: String = SLOTS[0 if first else 1]
+		if owned(id, what) == 3:
+			what = SLOTS[1 if first else 0]
+		var boon: String = BOONS.filter(func(n): return not s.team.any(func(one): return n in Tribe.of(one).get("heir", {}).values()) and not s.chest.any(func(c): return c.name.ends_with(n))).pick_random()
+		_bestow(id, what, boon)
+		_tell("%s carries %s now, %s older than anyone in the village." % [names[id], boon, "a weapon" if what == "weapon" else "a shield and armor" if Tribe.kind(id) == "shield" else "armor"])
+	elif kind == "trader" and first:
 		Care.gold += BRIBE
 		s.honor[s.faction] = maxi(0, s.honor[s.faction] - 3)
 		s.deeds.hard += 1
@@ -951,6 +1055,9 @@ static func _visits() -> void:
 			if hurt.size() > 1:
 				Care.heal(hurt)
 				_tell("%s sent their healer for a day." % factions[f])
+			elif s.bond[f] >= 2 and randf() < 0.4:
+				s.iron += 1
+				_tell("%s sent good iron. The smith can make a Master piece from it." % factions[f])
 			else:
 				s.food += 1
 				_tell("A basket of food came from %s." % factions[f])
@@ -1093,7 +1200,8 @@ static func feast_fight(id: String) -> void:
 ## has is worth about one fight in twenty.
 static func outlook(id: String, o: Dictionary) -> int:
 	var theirs := Tribe.START + Tribe.PER_LEVEL * (maxi(Tribe.of(o.foe).level, level_for(o)) - 1)
-	var chance: int = 50 + 5 * (Tribe.spent(id) - theirs) + (5 if o.has("final") else [15, 5, -7][o.grade]) - (22 if Care.is_hurt(id) else 0) - (10 if s.hungry else 0) - 4 * hardened()
+	var better: int = Tribe.arms(id)[0] + Tribe.arms(id)[1] - Tribe.arms(o.foe)[0] - Tribe.arms(o.foe)[1]
+	var chance: int = 50 + 5 * (Tribe.spent(id) - theirs) + roundi(1.7 * better) + (5 if o.has("final") else [15, 5, -7][o.grade]) - (22 if Care.is_hurt(id) else 0) - (10 if s.hungry else 0) - 4 * hardened()
 	if mud():
 		chance += 9 * (footing(id) - footing(o.foe))
 	return 0 if chance >= 60 else 1 if chance >= 42 else 2
@@ -1138,8 +1246,11 @@ static func advice() -> Array:
 		good.append("Mud today. Shield, Heavy and Staff Fighters stand firm; Skirmishers, Brawlers and Archers slip or miss.")
 	if hurt.size() > Care.beds[s.faction] and Care.beds[s.faction] < Care.MOST_BEDS and Care.gold >= Care.price(s.faction):
 		good.append("%d are hurt and you have %d %s. Another costs %d gold in the Healing House." % [hurt.size(), Care.beds[s.faction], "bed" if Care.beds[s.faction] == 1 else "beds", Care.price(s.faction)])
-	if harvest() and Care.gold >= SMITH and s.team.any(can_forge):
-		good.append("The smith can improve someone's weapon or guard for %d gold." % SMITH)
+	for id in s.team:
+		var ready := SLOTS.filter(func(w): return can_forge(id, w))
+		if ready:
+			good.append("%s waits in the hall, and %s is ready to carry it." % [s.chest[heirloom_for(id, ready[0])].name, names[id]] if owned(id, ready[0]) == 2 else "The smith can make %s for %s: %d gold." % ["a Fine piece" if owned(id, ready[0]) == 0 else "a Master piece", names[id], SMITH[owned(id, ready[0])]])
+			break
 	var left := nights
 	if left <= 3 and not harvest():
 		var enough := 5 + eats() * left if rains() else FEAST
@@ -1191,11 +1302,12 @@ static func restore() -> void:
 		was.merge(_extra())
 	if was is Dictionary and _sound(was):
 		s = _whole(was)
+		People.meet(s)
 
 
 static func _sound(w: Dictionary) -> bool:
 	var numbers := func(list, size_): return list is Array and list.size() == size_ and list.all(func(n): return n is float or n is int)
-	var known := func(id, f): return id is String and id in Fighter.data.order and not id.begins_with("datu") and Lodge.faction_of(id) == f
+	var known := func(id, f): return id is String and People.exists(id) and not id.begins_with("datu") and Lodge.faction_of(id) == f
 	for key in ["faction", "day", "food", "refused", "season", "wet", "bought", "year", "field"]:
 		if not (w.get(key) is float or w.get(key) is int) or w[key] < 0:
 			return false
@@ -1219,16 +1331,18 @@ static func _sound(w: Dictionary) -> bool:
 		return false
 	if not w.gave is Array or not w.gave.all(func(n): return (n is float or n is int) and int(n) in range(3)) or not w.boasted is Array or not w.helped is Array or not (w.boasted + w.helped).all(func(id): return id is String and known.call(id, Lodge.faction_of(id))):
 		return false
-	var anyone := func(id) -> bool: return id is String and id in Fighter.data.order
+	var anyone := func(id) -> bool: return People.exists(id)
 	var whole := func(n) -> bool: return (n is float or n is int) and n >= 0
 	for key in ["bouts", "wins"]:
 		if not w.get(key) is Dictionary or not w[key].keys().all(anyone) or not w[key].values().all(whole):
 			return false
 	if not w.get("fallen") is Array or not w.fallen.all(func(d): return d is Dictionary and anyone.call(d.get("id")) and anyone.call(d.get("by")) and d.get("ours") is bool and ["level", "fights", "wins", "year", "season"].all(func(key): return whole.call(d.get(key))) and int(d.season) < 3):
 		return false
+	if not whole.call(w.iron) or not whole.call(w.heired) or not w.earned is bool or not w.chest is Array or not w.chest.all(func(c): return c is Dictionary and c.get("what") in SLOTS and c.get("name") is String and c.get("kind") in BoutSim.CLASSES):
+		return false
 	if w.fight is Dictionary and w.fight.has("dies") and not (w.fight.dies is Array and w.fight.dies.size() == 2 and w.fight.dies.all(func(b): return b is bool)):
 		return false
-	if w.after is Dictionary and w.after.has("dead") and not (w.after.dead is String and w.after.get("by") is String and (w.after.dead == w.after.get("foe") and w.after.by in Fighter.data.order if w.after.get("won") else w.after.dead in w.team and anyone.call(w.after.by))):
+	if w.after is Dictionary and w.after.has("dead") and not (w.after.dead is String and w.after.get("by") is String and (w.after.dead == w.after.get("foe") and People.exists(w.after.by) if w.after.get("won") else w.after.dead in w.team and anyone.call(w.after.by))):
 		return false
 	if w.final:
 		var e: Dictionary = w.final
@@ -1265,7 +1379,7 @@ static func _sound(w: Dictionary) -> bool:
 		return false
 	if not w.troubles is Array or not w.stories is Array or not (w.troubles + w.stories).all(func(n): return n is String) or not w.story is Dictionary or not w.teacher is String or w.teacher and not w.teacher in w.team:
 		return false
-	if w.story and not (w.story.get("kind") in ["sneak", "teacher", "trader", "home"] and w.story.get("id") in w.team):
+	if w.story and not (w.story.get("kind") in ["sneak", "teacher", "trader", "home", "heirloom"] and w.story.get("id") in w.team):
 		return false
 	if w.has("table"):
 		var t = w.table

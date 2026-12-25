@@ -235,7 +235,9 @@ func _saves() -> void:
 	Season.s.day = 9
 	Season.s.honor = [30, 20, 10]
 	Season.last_table(0)
-	Tribe.of(Season.s.team[0]).forged = 4
+	Tribe.of(Season.s.team[0]).gear = {"weapon": 3, "guard": 1}
+	Tribe.of(Season.s.team[0]).heir = {"weapon": "Low Tide"}
+	Season.s.chest = [{"what": "weapon", "name": "Alon's Red Dawn", "kind": "blade"}]
 	Season.last_fight(Season.s.team.slice(0, 2))
 	before = JSON.stringify(Season.s)
 	Season.save()
@@ -243,7 +245,7 @@ func _saves() -> void:
 	Tribe.put(Season.KEY, before)
 	Season.play(true)
 	Season.restore()
-	_check(JSON.stringify(Season.s) == before and Season.s.fight.foe == "datu-1" and Tribe.of(Season.s.team[0]).get("forged") == 4, "the last fight and the smith's work are kept")
+	_check(JSON.stringify(Season.s) == before and Season.s.fight.foe == "datu-1" and Tribe.of(Season.s.team[0]).gear == {"weapon": 3, "guard": 1} and Tribe.of(Season.s.team[0]).heir.weapon == "Low Tide", "the last fight and the smith's work are kept")
 	Season.fought(false, "spared", func(): return 0.99)
 	before = JSON.stringify(Season.s)
 	Season.restore()
@@ -280,8 +282,8 @@ func _damage() -> void:
 			Tribe.put(Season.KEY, JSON.stringify(broken))
 			Season.restore()
 			if Season.exists():
-				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories", "gave", "boasted", "helped", "fallen"]
-				fine = fine or key in ["bought", "wet"] and wrong is int and wrong >= 0 or key == "from" and wrong is int and whole.trouble == "" or key == "weather" and wrong is Array and wrong.is_empty() and whole.season != 1 or key == "year" and wrong is int and wrong == 99 and false
+				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories", "gave", "boasted", "helped", "fallen", "chest"]
+				fine = fine or key in ["bought", "wet", "iron", "heired"] and wrong is int and wrong >= 0 or key == "from" and wrong is int and whole.trouble == "" or key == "weather" and wrong is Array and wrong.is_empty() and whole.season != 1 or key == "year" and wrong is int and wrong == 99 and false
 				_check(fine, "damaged %s: %s" % [key, wrong])
 	Tribe.put(Season.KEY, JSON.stringify(whole))
 
@@ -393,8 +395,7 @@ func _harvest() -> void:
 	_check(Care.gold == gold + Season.BRIBE + 8 and s.food == 13, "selling")
 	Season.give(2)
 	_check(s.bond[2] == 0 and s.food == 10 and not Season.can_give(2) and Season.can_give(1), "rice mends a grudge, once a day")
-	Season.forge(s.team[0], "weapon")
-	_check(Tribe.of(s.team[0]).forged == 4 and not Season.can_forge(s.team[0]), "the smith, once")
+	_smith()
 	Season.rest()
 	_check(s.offers.any(func(o): return o.has("old") and o.foe == s.rivals[2][1]) or s.offers.size() >= Season.OPEN, "an old face is back")
 	# A stake: double, or gone.
@@ -450,7 +451,49 @@ func _harvest() -> void:
 	# And round again.
 	Tribe.of(s.team[0]).level = 8
 	Season.begin_year()
-	_check(s.year == 2 and s.season == 0 and s.day == 1 and s.honor == [0, 0, 0] and s.mark == "loved" and Season.most() == 6 and Tribe.of(s.team[0]).level == 8 and Tribe.of(s.team[0]).forged == 4 and Season.level_of(0) == 7, "a new year")
+	_check(s.year == 2 and s.season == 0 and s.day == 1 and s.honor == [0, 0, 0] and s.mark == "loved" and Season.most() == 6 and Tribe.of(s.team[0]).level == 8 and Season.owned(s.team[0], "weapon") >= 1 and Season.level_of(0) == 7, "a new year")
+
+
+## Points, gold, iron and luck: what each tier asks for, and what stays when someone falls.
+func _smith() -> void:
+	var s := Season.s
+	var id: String = s.team[0]
+	var had := Tribe.of(id).duplicate(true)
+	var gold := Care.gold
+	Tribe.of(id).learned = {}
+	Tribe.of(id).gear = {}
+	Care.gold = 500
+	_check(not Season.can_forge(id, "weapon"), "no Fine weapon for a beginner")
+	Tribe.of(id).level = 10
+	var spend := func(many: int):
+		while Tribe.spent(id) < many:
+			Tribe.learn(id, Tribe.nodes().filter(func(n): return Tribe.blocked(id, n) == "")[0])
+	spend.call(5)
+	Season.forge(id, "weapon")
+	_check(Season.owned(id, "weapon") == 1 and Care.gold == 460 and Tribe.arms(id) == [1, 0] and not Season.can_forge(id, "weapon"), "a Fine weapon")
+	spend.call(11)
+	s.iron = 0
+	_check(not Season.can_forge(id, "weapon"), "no Master piece without iron")
+	Season.buy_iron()
+	Season.forge(id, "weapon")
+	_check(Season.owned(id, "weapon") == 2 and s.iron == 0 and Care.gold == 460 - 45 - 80, "a Master weapon")
+	spend.call(17)
+	_check(not Season.can_forge(id, "weapon") and Season.worthy() == id, "an heirloom is not for sale")
+	s.story = {"kind": "heirloom", "id": id}
+	Season.hear(true)
+	_check(Season.owned(id, "weapon") == 3 and Tribe.arms(id) == [3, 0] and Tribe.of(id).heir.weapon in Season.BOONS, "an heirloom")
+	var sheet_: Array = People.gear(id).values()
+	_check(sheet_ == [3, 0, 0], "and it is seen")
+	var boon: String = Tribe.of(id).heir.weapon
+	var was := s.duplicate(true)
+	s.after = {"dead": id, "by": s.rivals[1][0], "won": false, "from": 1, "foe": s.rivals[1][0], "feast": false, "fresh": []}
+	Season._bury()
+	_check(s.chest == [{"what": "weapon", "name": "%s's %s" % [Season.names[id], boon], "kind": Tribe.kind(id)}], "it stays when its owner falls")
+	Season.s.clear()
+	Season.s.merge(was)
+	Tribe.folk[id] = had
+	Tribe.of(id).gear = {"weapon": 1}
+	Care.gold = gold
 
 
 static func sheet(id: String, force := 1.0) -> Dictionary:
@@ -458,7 +501,7 @@ static func sheet(id: String, force := 1.0) -> Dictionary:
 	if id.begins_with("datu"):
 		return {"name": id, "type": "blade", "isDatu": true, "faction": "olive-rattan", "personality": 1, "stance": "balanced", "leads": Season.backed(int(id != Season.s.fight.id), Tribe.attributes(id, "blade", true)), "skills": Tribe.skills(id)}.merged(more)
 	var t := Tribe.kind(id)
-	return {"name": id, "type": t, "personality": 1, "stance": "balanced", "attributes": Tribe.attributes(id, t, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id)}.merged(more)
+	return {"name": id, "type": t, "personality": 1, "stance": "balanced", "attributes": Tribe.attributes(id, t, false), "skills": Tribe.skills(id), "arms": Tribe.arms(id), "hurt": Care.is_hurt(id)}.merged(more)
 
 
 func _spend(id: String) -> void:
@@ -544,9 +587,11 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 			for f in Season.others():
 				if style == "careful" and Season.grudge(f):
 					Season.give(f)
-			if style != "careless":
-				for id in s.team + [Season.datu()]:
-					Season.forge(id, ["weapon", "guard"].pick_random())
+		if style != "careless" and Care.gold > 60:
+			for id in s.team:
+				Season.forge(id, ["weapon", "guard"].pick_random())
+			if s.team.any(func(id): return Season.unready(id, "weapon") == "Needs good iron") and Care.gold > 150:
+				Season.buy_iron()
 		if Season.feast_day() and Season.harvest():
 			Season.last_table(s.food if style in ["careful", "bold"] else 2)
 			if not s.final.opened:

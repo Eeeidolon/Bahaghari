@@ -30,7 +30,7 @@ func _init() -> void:
 	await _shot("new")
 	Tribe.of("rust-sand-brawler-a").level = 6
 	main.lodge.open("rust-sand-brawler-a")
-	for node in ["1.0.s", "1.0.0.0", "1.0.0.1", "1.1.s", "1.1.1.0", "1.1.1.1", "2.0.s", "1.2.s", "2.0.0.0"]:
+	for node in ["1.0.s", "1.0.0.0", "1.0.0.1", "2.0.s", "2.0.0.0", "1.1.s", "1.1.1.0", "1.1.1.1", "2.0.0.1", "2.0.1.0", "2.0.1.1", "1.2.s"]:
 		main.lodge.find_child(node.replace(".", "_"), true, false).pressed.emit()
 		_press("Learn for 1 point")
 		if not Tribe.of("rust-sand-brawler-a").learned.has(node):

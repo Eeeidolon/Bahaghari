@@ -22,6 +22,7 @@ var puppet := Puppet.new()
 var picture := Sprite2D.new()
 var face := "calm"
 var body: Dictionary
+var wears := "" ## the looks and gear this was set up with
 var pose: Dictionary
 var flash := 0.0
 var trail: Array = [] ## pairs of arena points: tip and mid-weapon
@@ -40,12 +41,18 @@ static func open() -> void:
 		data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
 
 
+## Changes when someone would have to be drawn differently.
+static func dressed(who: String) -> String:
+	return str(People.gear(who)) if People.redrawn(who) else "old"
+
+
 ## `who` is a roster id such as "rust-sand-shield-b", or someone from People. Can be
 ## called again to change fighter. `gear` says the tiers of what they carry.
 func setup(who: String, side: float, gear := {}) -> void:
 	open()
 	id = who
 	facing = side
+	wears = dressed(who)
 	if People.redrawn(who):
 		var made := Wardrobe.dress(People.look(who), gear if gear else People.gear(who))
 		body = made.body.duplicate()

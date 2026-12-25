@@ -43,6 +43,12 @@ static func born(id: String, type: String, leads: bool) -> Array:
 		free.erase(less)
 		base[more] += 1
 		base[less] -= 1
+	if People.is_new(id): # their nature
+		var bent: Array = People.trait_of(id)[3]
+		if bent[0] >= 0:
+			base[bent[0]] = mini(10, base[bent[0]] + 1)
+		if bent[1] >= 0:
+			base[bent[1]] = maxi(1, base[bent[1]] - 1)
 	return base
 
 
@@ -101,6 +107,22 @@ static func forget(id: String) -> void:
 	save()
 
 
+## The best tier the points spent allow to carry: 0 Plain to 3 Heirloom.
+static func opened(id: String) -> int:
+	return GATES.filter(func(g): return spent(id) >= g).size() - 1
+
+
+## The tier of the "weapon" or the "guard" someone fights with: what they own, as far as
+## their points allow.
+static func tier(id: String, what: String) -> int:
+	return mini(int(of(id).get("gear", {}).get(what, 0)), opened(id))
+
+
+## Every shield and armor has a tier too, and it changes a little how a fight goes.
+static func arms(id: String) -> Array:
+	return [tier(id, "weapon"), tier(id, "guard")] if Season.on and not id.begins_with("datu") else [0, 0]
+
+
 ## The skill at a place, or an empty list for a small step.
 static func skill_at(id: String, node: String) -> Array:
 	var p := node.split(".")
@@ -130,8 +152,6 @@ static func attributes(id: String, type: String, leads: bool) -> Array:
 			all[attribute_at(id, node)] += 1
 	for a in of(id).get("gift", []): # what a story in the campaign left behind
 		all[a] += 1
-	if of(id).get("forged", -1) >= 0: # the smith's work
-		all[of(id).forged] += Season.FORGED
 	return all
 
 
@@ -139,7 +159,7 @@ static func attributes(id: String, type: String, leads: bool) -> Array:
 static func worth(id: String, type: String, leads: bool, a: int, more := 0) -> String:
 	var own := attributes(id, type, leads)
 	own[a] += more
-	var f := {"type": type, "personality": 1, "isDatu": leads, "leads" if leads else "attributes": own}
+	var f := {"type": type, "personality": 1, "arms": arms(id), "isDatu": leads, "leads" if leads else "attributes": own}
 	var u := BoutSim.stats(f)
 	match a:
 		0:
@@ -168,7 +188,7 @@ static func gain(id: String, xp: int) -> int:
 	var before: int = f.level
 	if before >= TOP:
 		return 0
-	f.xp += xp
+	f.xp += roundi(xp * People.effect(id, "learn", 1.0))
 	while f.level < TOP and f.xp >= xp_needed(f.level):
 		f.xp -= xp_needed(f.level)
 		f.level += 1
@@ -183,12 +203,13 @@ static func save() -> void:
 		return
 	var plain := {}
 	for id in folk:
-		if folk[id].level > 1 or folk[id].xp or folk[id].learned or folk[id].get("gift") or folk[id].get("forged", -1) >= 0:
+		if folk[id].level > 1 or folk[id].xp or folk[id].learned or folk[id].get("gift") or folk[id].get("gear"):
 			plain[id] = {"level": folk[id].level, "xp": folk[id].xp, "learned": folk[id].learned.keys()}
 			if folk[id].get("gift"):
 				plain[id].gift = folk[id].gift
-			if folk[id].get("forged", -1) >= 0:
-				plain[id].forged = folk[id].forged
+			for more in ["gear", "heir"]:
+				if folk[id].get(more):
+					plain[id][more] = folk[id][more]
 	put(KEY + book, JSON.stringify(plain))
 
 
@@ -239,11 +260,22 @@ static func restore() -> void:
 		var was = plain[id]
 		if not was is Dictionary or not was.get("learned") is Array:
 			continue
+		People.meet(id)
 		folk[id] = {"level": clampi(int(was.get("level", 1)), 1, TOP), "xp": maxi(0, int(was.get("xp", 0))), "learned": {}}
 		if was.get("gift") is Array:
 			folk[id].gift = was.gift.filter(func(a): return (a is float or a is int) and int(a) in range(6)).slice(0, 12).map(func(a): return int(a))
-		if (was.get("forged") is float or was.get("forged") is int) and int(was.forged) in Season.WORK.values():
-			folk[id].forged = int(was.forged)
+		if was.get("gear") is Dictionary:
+			folk[id].gear = {}
+			for what in Season.SLOTS:
+				if was.gear.get(what) is float or was.gear.get(what) is int:
+					folk[id].gear[what] = clampi(int(was.gear[what]), 0, 3)
+			if was.get("heir") is Dictionary: # the names of what is an heirloom
+				folk[id].heir = {}
+				for what in Season.SLOTS:
+					if was.heir.get(what) is String and folk[id].gear.get(what) == 3:
+						folk[id].heir[what] = was.heir[what]
+		if was.get("forged") is float or was.get("forged") is int: # from before there were tiers
+			folk[id].gear = {"weapon" if int(was.forged) == 4 else "guard": 1}
 		for turn in was.learned.size():
 			for node in was.learned:
 				if node in all:

@@ -3,65 +3,7 @@ extends Node2D
 
 const LEAD_IN := 2700.0 ## walk-on time before the first strike
 const UNIT := 4.0 ## arena pixels per rules unit
-const NAMES := { ## placeholders
-	"olive-rattan-blade-a": "Lakan",
-	"olive-rattan-blade-b": "Bayani",
-	"olive-rattan-spear-a": "Alon",
-	"olive-rattan-spear-b": "Dalisay",
-	"olive-rattan-shield-a": "Mayumi",
-	"olive-rattan-shield-b": "Dayo",
-	"olive-rattan-skirmisher-a": "Hiraya",
-	"olive-rattan-skirmisher-b": "Diwa",
-	"indigo-clay-blade-a": "Bituin",
-	"indigo-clay-blade-b": "Ligaya",
-	"indigo-clay-spear-a": "Silak",
-	"indigo-clay-spear-b": "Dakila",
-	"indigo-clay-shield-a": "Isagani",
-	"indigo-clay-shield-b": "Tala",
-	"indigo-clay-skirmisher-a": "Ulan",
-	"indigo-clay-skirmisher-b": "Sinta",
-	"rust-sand-blade-a": "Amihan",
-	"rust-sand-blade-b": "Lakambini",
-	"rust-sand-spear-a": "Liway",
-	"rust-sand-spear-b": "Kidlat",
-	"rust-sand-shield-a": "Luningning",
-	"rust-sand-shield-b": "Magiting",
-	"rust-sand-skirmisher-a": "Alab",
-	"rust-sand-skirmisher-b": "Habagat",
-	"olive-rattan-heavy-a": "Matapang",
-	"olive-rattan-heavy-b": "Malaya",
-	"olive-rattan-brawler-a": "Tibay",
-	"olive-rattan-brawler-b": "Lakas",
-	"olive-rattan-staff-a": "Gabay",
-	"olive-rattan-staff-b": "Dilag",
-	"olive-rattan-archer-a": "Mutya",
-	"olive-rattan-archer-b": "Tanod",
-	"olive-rattan-javelin-a": "Sibol",
-	"olive-rattan-javelin-b": "Bagwis",
-	"indigo-clay-heavy-a": "Tagumpay",
-	"indigo-clay-heavy-b": "Hamog",
-	"indigo-clay-brawler-a": "Agimat",
-	"indigo-clay-brawler-b": "Kalasag",
-	"indigo-clay-staff-a": "Himala",
-	"indigo-clay-staff-b": "Pantas",
-	"indigo-clay-archer-a": "Mayari",
-	"indigo-clay-archer-b": "Hangin",
-	"indigo-clay-javelin-a": "Dalit",
-	"indigo-clay-javelin-b": "Sidlak",
-	"rust-sand-heavy-a": "Bulkan",
-	"rust-sand-heavy-b": "Araw",
-	"rust-sand-brawler-a": "Alipato",
-	"rust-sand-brawler-b": "Siklab",
-	"rust-sand-staff-a": "Ginto",
-	"rust-sand-staff-b": "Bathaluman",
-	"rust-sand-archer-a": "Sibat",
-	"rust-sand-archer-b": "Hagibis",
-	"rust-sand-javelin-a": "Lagablab",
-	"rust-sand-javelin-b": "Buhawi",
-	"datu-0": "Datu Agos",
-	"datu-1": "Datu Sinag",
-	"datu-2": "Datu Talim",
-}
+static var NAMES: Dictionary = People.names ## id -> name; People adds whoever is new
 const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter", "shield": "Shield Fighter", "skirmisher": "Skirmisher",
 	"heavy": "Heavy Fighter", "brawler": "Brawler", "staff": "Staff Fighter", "archer": "Archer", "javelin": "Javelin Fighter"}
 const RANGED := ["archer", "javelin"]
@@ -164,6 +106,7 @@ func _ready() -> void:
 	camera.limit_bottom = 1024
 	add_child(camera)
 	Care.on = start_in_village
+	People.restore()
 	Season.names = NAMES
 	Season.factions = FACTIONS
 	Season.restore()
@@ -188,7 +131,7 @@ func new_fight(value: int, again := false) -> void:
 	if not again:
 		sheet_hurt = [Care.is_hurt(picked[0]), Care.is_hurt(picked[1])]
 	for i in 2:
-		if fighters[i].id != picked[i]:
+		if fighters[i].id != picked[i] or fighters[i].wears != Fighter.dressed(picked[i]):
 			fighters[i].setup(picked[i], fighters[i].facing)
 		_fit(titles[i], "%s, %s" % [_name(i), ("Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]) + (", hurt" if sheet_hurt[i] else "")], 24)
 		faces[i].texture = Lodge.portrait(picked[i])
@@ -257,7 +200,7 @@ func _sheet(i: int) -> Dictionary:
 		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
 			"leads": Season.backed(i, Tribe.attributes(id, "blade", true)), "skills": Tribe.skills(id), "force": Season.force(Season.s.fight.grade) if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if Season.on and Season.s.hungry else 1.0}
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
-		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id),
+		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "arms": Tribe.arms(id), "hurt": Care.is_hurt(id),
 		"force": Season.force(Season.s.fight.grade) if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if i == 0 and Season.on and Season.s.hungry else 1.0,
 		"mud": Season.on and Season.mud()}.merged({"dies": Season.s.fight.get("dies", [false, false])[i]} if Season.on and Season.s.fight else {})
 
@@ -1130,7 +1073,7 @@ func _show_buttons() -> void:
 
 
 func random_pair() -> void:
-	var all: Array = NAMES.keys().filter(func(id): return not Care.unfit(id))
+	var all: Array = Fighter.data.order.filter(func(id): return not Care.unfit(id))
 	all.shuffle()
 	picked = [all[0], all[1]]
 	if Care.on: # your own faction stays yours
@@ -1139,7 +1082,7 @@ func random_pair() -> void:
 	new_fight(int(randi() % 100000))
 
 
-## One page for each faction, its Datu last.
+## One page for each faction, its Datu last, and one for the random people you kept.
 func _build_picker(layer: CanvasLayer) -> void:
 	picker = Panel.new()
 	picker.size = Vector2(1280, 720)
@@ -1147,59 +1090,113 @@ func _build_picker(layer: CanvasLayer) -> void:
 	layer.add_child(picker)
 	var heading := _label(picker, Rect2(140, 14, 1000, 44), 30, HORIZONTAL_ALIGNMENT_CENTER)
 	heading.name = "Heading"
-	var sheet: Texture2D = load("res://art/portraits.png")
-	var order: Array = Fighter.data.order
-	for faction in 3:
+	for k in 4:
 		var page := Control.new()
 		picker.add_child(page)
 		pages.append(page)
-		var tab := _button(picker, "tab%d" % faction, FACTIONS[faction], _show_page.bind(faction))
-		tab.position = Vector2(343 + faction * 202, 64)
+		var tab := _button(picker, "tab%d" % k, FACTIONS[k] if k < 3 else "Favorites", _show_page.bind(k))
+		tab.position = Vector2(242 + k * 202, 64)
 		tab.custom_minimum_size = Vector2(190, 48)
+	var order: Array = Fighter.data.order
 	for k in order.size():
-		var id: String = order[k]
-		var cell := Button.new()
-		cell.position = Vector2(14 + (k % 19 % 10) * 126, 132 + (k % 19 / 10) * 256)
-		cell.size = Vector2(120, 246)
-		var faction := k / 19
-		cell.add_theme_stylebox_override("normal", _box([Color("5d6b33"), Color("4a4768"), Color("7d3f2a")][faction]))
-		cell.add_theme_stylebox_override("hover", _box([Color("76883f"), Color("5f5b85"), Color("a05136")][faction], Color("f3cf86")))
-		cell.add_theme_stylebox_override("pressed", _box(Color("24130d"), Color("f3cf86")))
-		cell.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color("fff0c8")))
-		cell.pressed.connect(_choose.bind(id))
-		pages[faction].add_child(cell)
-		var face := Sprite2D.new()
-		face.texture = sheet
-		face.region_enabled = true
-		face.region_rect = Rect2(k % 19 % 10 * 112, (faction * 2 + k % 19 / 10) * 112, 112, 112)
-		face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		face.position = Vector2(60, 84)
-		face.scale = Vector2.ONE * 1.04
-		cell.add_child(face)
-		_label(cell, Rect2(0, 166, 120, 26), 16, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
-		var style: String = Fighter.data.bodies[id].style
-		var under := _label(cell, Rect2(0, 194, 120, 24), 13, HORIZONTAL_ALIGNMENT_CENTER)
-		under.text = "Leader" if id in DATU_FACTION else TITLES[style]
-		cells[id] = [cell, under, under.text]
-	_button(picker, "close", "Back to the fight", func(): picker.hide()).position = Vector2(540, 656)
-	buttons.close.custom_minimum_size = Vector2(200, 48)
+		_cell(pages[k / 19], k % 19, order[k])
+	var row := [["stranger", "Random mandirigma", _choose_stranger], ["keep", "Keep", _keep], ["looks", "", _change_looks], ["close", "Back to the fight", func(): picker.hide()]]
+	for k in 4:
+		var b := _button(picker, row[k][0], row[k][1], row[k][2])
+		b.position = Vector2(118 + k * 264, 656)
+		b.custom_minimum_size = Vector2(252, 48)
 	picker.hide()
 
 
+func _cell(page: Control, k: int, id: String) -> void:
+	var cell := Button.new()
+	cell.position = Vector2(14 + (k % 10) * 126, 132 + (k / 10) * 256)
+	cell.size = Vector2(120, 246)
+	var faction := Lodge.faction_of(id)
+	cell.add_theme_stylebox_override("normal", _box([Color("5d6b33"), Color("4a4768"), Color("7d3f2a")][faction]))
+	cell.add_theme_stylebox_override("hover", _box([Color("76883f"), Color("5f5b85"), Color("a05136")][faction], Color("f3cf86")))
+	cell.add_theme_stylebox_override("pressed", _box(Color("24130d"), Color("f3cf86")))
+	cell.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color("fff0c8")))
+	cell.pressed.connect(_choose.bind(id))
+	page.add_child(cell)
+	var face := Sprite2D.new()
+	face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	face.position = Vector2(60, 84)
+	cell.add_child(face)
+	_label(cell, Rect2(0, 166, 120, 26), 16, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
+	var under := _label(cell, Rect2(0, 194, 120, 24), 13, HORIZONTAL_ALIGNMENT_CENTER)
+	under.text = "Leader" if id in DATU_FACTION else TITLES[Tribe.kind(id)]
+	cells[id] = [cell, under, under.text, face]
+
+
+## The new portrait, or the old picture when the old looks are on.
+func _show_face(id: String) -> void:
+	var face: Sprite2D = cells[id][3]
+	face.region_enabled = not People.redrawn(id)
+	if face.region_enabled:
+		var k: int = Fighter.data.order.find(id)
+		face.texture = load("res://art/portraits.png")
+		face.region_rect = Rect2(k % 19 % 10 * 112, (k / 19 * 2 + k % 19 / 10) * 112, 112, 112)
+		face.scale = Vector2.ONE * 1.04
+	else:
+		face.texture = Lodge.portrait(id)
+		face.scale = Vector2.ONE * 1.25
+
+
+## Somebody nobody has seen before, from the village on the open page.
+func _choose_stranger() -> void:
+	var faction := pages.find_custom(func(p): return p.visible)
+	_choose(People.someone(faction if faction < 3 else randi() % 3, People.CLASSES.pick_random(), randf, picked + People.favorites))
+
+
+func _keep() -> void:
+	var id: String = picked[choosing]
+	People.keep(id, not id in People.favorites)
+	_open_picker(choosing)
+	_show_page(3)
+
+
+## Everyone as they are drawn now, or as they were first.
+func _change_looks() -> void:
+	People.fresh = not People.fresh
+	People.save()
+	for i in 2:
+		fighters[i].setup(picked[i], fighters[i].facing)
+		faces[i].texture = Lodge.portrait(picked[i])
+	new_fight(seed_value, true)
+	_open_picker(choosing)
+
+
 func _show_page(faction: int) -> void:
-	for k in 3:
+	for k in 4:
 		pages[k].visible = k == faction
 		buttons["tab%d" % k].modulate = Color.WHITE if k == faction else Color(1, 1, 1, 0.55)
 
 
 func _open_picker(i: int) -> void:
 	choosing = i
+	for c in pages[3].get_children():
+		pages[3].remove_child(c)
+		c.queue_free()
+	for id in cells.keys():
+		if People.is_new(id):
+			cells.erase(id)
+	for k in People.favorites.size():
+		_cell(pages[3], k, People.favorites[k])
+	if People.favorites.is_empty():
+		_label(pages[3], Rect2(140, 320, 1000, 60), 22, HORIZONTAL_ALIGNMENT_CENTER).text = "Nobody yet. Meet a random mandirigma, and keep the ones you like, up to ten."
+	var now: String = picked[i]
+	buttons.keep.disabled = not People.is_new(now)
+	buttons.keep.text = "Keep %s" % NAMES[now] if not now in People.favorites else "Let %s go" % NAMES[now]
+	buttons.looks.text = "Looks: new" if People.fresh else "Looks: old"
 	for id in cells: # the seriously hurt cannot be chosen
 		cells[id][0].disabled = Care.unfit(id)
 		cells[id][0].modulate = Color(0.6, 0.55, 0.55) if Care.unfit(id) else Color.WHITE
 		cells[id][1].text = "Healing" if Care.unfit(id) else cells[id][2] + (", hurt" if Care.is_hurt(id) else "")
 	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
-	_show_page(Fighter.data.order.find(picked[i]) / 19)
+	for id in cells:
+		_show_face(id)
+	_show_page(Lodge.faction_of(now))
 	picker.show()
 
 

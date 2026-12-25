@@ -35,7 +35,7 @@ class Marked extends Puppet:
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
-	Fighter.add_new_people()
+	Fighter.open()
 	var view := SubViewport.new()
 	view.size = Vector2i(CELL.x * ACROSS, CELL.y * ACROSS)
 	view.transparent_bg = true
@@ -100,16 +100,24 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+var dressed := {}
+
+
 func _show(puppet: Puppet, shot: Array) -> Array:
-	var body: Dictionary = Fighter.data.bodies[shot[0]].duplicate()
-	for point in ["near", "far", "neck"]:
-		body[point] = Vector2(body[point][0], body[point][1])
+	if not dressed.has(shot[0]):
+		var f := Fighter.new()
+		var tier := int(hash(shot[0]) % 4)
+		f.setup(shot[0], 1.0, {"weapon": tier, "shield": tier, "armor": tier})
+		dressed[shot[0]] = [f.body.duplicate(), f.puppet.parts, f.puppet.sheets, f.puppet.grain]
+		f.free()
+	var body: Dictionary = dressed[shot[0]][0]
 	var style: String = body.style
 	var p: Dictionary = Poses.guard(style) if shot[1] == "guard" else (Poses.victory(style) if shot[1] == "victory" else Poses.sample(style, shot[1], shot[2]))
 	puppet.type = style
 	puppet.body = body
-	puppet.parts = Fighter.data.parts[shot[0]]
-	puppet.atlas = load("res://art/%s_parts.png" % shot[0])
+	puppet.parts = dressed[shot[0]][1]
+	puppet.sheets = dressed[shot[0]][2]
+	puppet.grain = dressed[shot[0]][3]
 	puppet.held = "" if style == "brawler" or (style == "javelin" and shot[1] in ["cast", "hopCast", "skill"] and shot[2] > 0 and shot[2] < 400) else ("sidearm" if shot[1].begins_with("side") else "weapon")
 	puppet.carried = 2
 	puppet.pose = p

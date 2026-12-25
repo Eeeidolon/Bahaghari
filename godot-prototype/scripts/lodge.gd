@@ -61,7 +61,9 @@ static func icon(what: String) -> AtlasTexture:
 	return t
 
 
-static func portrait(id: String) -> AtlasTexture:
+static func portrait(id: String) -> Texture2D:
+	if People.redrawn(id):
+		return Wardrobe.bust(People.look(id), People.gear(id))
 	var t := AtlasTexture.new()
 	var k: int = Fighter.data.order.find(id)
 	t.atlas = art("faces")
@@ -77,7 +79,7 @@ static func cloth(of_faction: int) -> AtlasTexture:
 
 
 static func faction_of(id: String) -> int:
-	return Fighter.data.order.find(id) / 19
+	return People.village(id)
 
 
 ## A board whose middle repeats to fill any size. Buttons stretch, being smooth.
@@ -96,7 +98,7 @@ func _picture(on: Node, texture: Texture2D, at: Vector2, times: float, tint := C
 	var p := TextureRect.new()
 	p.texture = texture
 	# Portraits keep their crisp pixels where they are shown large, everything else is smooth.
-	var face: bool = texture is AtlasTexture and texture.atlas == art("faces")
+	var face: bool = texture is ImageTexture or texture is AtlasTexture and texture.atlas == art("faces")
 	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if face and times >= 1 else SOFT
 	p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p.position = at
@@ -213,6 +215,9 @@ func _fill_list() -> void:
 		c.queue_free()
 	var ids: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 19)
 	ids.push_front(ids.pop_back()) # the Datu first
+	ids += People.favorites.filter(func(id): return faction_of(id) == faction)
+	if People.is_new(who) and faction_of(who) == faction and not who in ids:
+		ids.append(who)
 	if Season.on:
 		ids = [Season.datu()] + Season.s.team
 	for id in ids:
@@ -468,10 +473,35 @@ func _fighter_page() -> void:
 	var type: String = "blade" if leads else Tribe.kind(who)
 	var me := Tribe.of(who)
 	_board(body, Rect2(300, 70, 330, 638))
-	_cloth(body, Rect2(330, 100, 270, 270), f)
-	_picture(body, portrait(who), Vector2(333, 103), 3)
-	_text(body, Rect2(330, 378, 270, 40), names[who], 32, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(body, Rect2(330, 416, 270, 26), _title(), 17, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
+	if People.is_new(who): # who they are, beside a smaller picture
+		var one := People.of(who)
+		var nature := People.trait_of(who)
+		_cloth(body, Rect2(330, 100, 136, 136), f)
+		_picture(body, portrait(who), Vector2(332, 102), 1.5)
+		_text(body, Rect2(474, 98, 130, 56), one.name, 24 if one.name == one.first else 20, GOLD, BOLD)
+		_text(body, Rect2(474, 152, 130, 44), _title(), 15, STRAW)
+		_text(body, Rect2(474, 198, 130, 40), nature[0], 17, IVORY, BOLD)
+		_text(body, Rect2(330, 242, 270, 42), "%s, but %s." % [nature[1], nature[2]], 15, GOLD)
+		_text(body, Rect2(330, 282, 270, 118), one.story, 15)
+	else:
+		_cloth(body, Rect2(330, 100, 270, 270), f)
+		_picture(body, portrait(who), Vector2(333, 103), 3)
+		_text(body, Rect2(330, 378, 270, 40), names[who], 32, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(body, Rect2(330, 416, 270, 26), _title(), 17, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
+	if Season.on and not leads: # what they carry
+		for k in 2:
+			var what: String = Season.SLOTS[k]
+			var tier := Tribe.tier(who, what)
+			var boon: String = Tribe.of(who).get("heir", {}).get(what, "") if tier == 3 else ""
+			_text(body, Rect2(330, 560 + k * 26, 270, 26), "%s: %s" % [["Weapon", "Shield" if type == "shield" else "Armor"][k], boon if boon else Wardrobe.TIERS[tier]], 18, [IVORY, IVORY, GOLD, GOLD][tier], BOLD)
+		var next := Tribe.opened(who) + 1
+		_text(body, Rect2(330, 614, 270, 44), "%s from %d points spent; the smith needs gold for it." % [Wardrobe.TIERS[next], Tribe.GATES[next]] if next < 3 else "Heirlooms are earned, never sold.", 15, STRAW)
+	elif People.is_new(who):
+		var kept := who in People.favorites
+		_press(body, Rect2(336, 408, 260, 38), "Let them go" if kept else "Keep for Quick Fight", func():
+			People.keep(who, not kept)
+			_fill_list()
+			_draw_page())
 	_text(body, Rect2(330, 456, 130, 28), "Level %d" % me.level, 21, IVORY, BOLD)
 	var goal := Tribe.xp_needed(me.level)
 	var top: bool = me.level >= Tribe.TOP
@@ -520,7 +550,7 @@ func _fighter_page() -> void:
 
 	_board(body, Rect2(950, 398, 318, 310))
 	_text(body, Rect2(982, 422, 240, 32), "Attacks", 24, GOLD, BOLD)
-	var u := BoutSim.stats({"type": type, "personality": 1, "isDatu": leads, "leads" if leads else "attributes": now})
+	var u := BoutSim.stats({"type": type, "personality": 1, "arms": Tribe.arms(who), "isDatu": leads, "leads" if leads else "attributes": now})
 	var force: float = u.attack
 	if leads:
 		_attack(0, "Leader's strike", "thrust" if Fighter.data.bodies[who].style == "spear" else "cut", force * 0.43)

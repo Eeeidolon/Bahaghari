@@ -171,6 +171,11 @@ func _days() -> void:
 				var had: int = Season.s.food
 				_all("Food, %d gold" % Season.rice() if Season.s.guest else "Buy 1 food, %d gold" % Season.rice())[0].pressed.emit()
 				_check(Season.s.food == had + 1, "buying food")
+		var forge: Button = b.body.get_node_or_null("smith")
+		if forge and randf() < 0.4:
+			forge.pressed.emit()
+			await _look("smith early")
+			_tap("Back")
 		if Season.harvest() and randf() < 0.6:
 			(b.body.get_node("aside0") as Button).pressed.emit()
 			await _look("rice")

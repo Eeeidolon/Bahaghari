@@ -219,15 +219,22 @@ static func stats(f: Dictionary) -> Dictionary:
 const MUD := {"skirmisher": -0.07, "brawler": -0.07, "archer": -0.09, "shield": 0.05, "heavy": 0.05, "staff": 0.05}
 
 
+## What each tier of a weapon or of a guard adds. All of it together, the finest against the
+## plainest, wins about 60 of 100 fights that would otherwise be even.
+const EDGE := 0.014 ## of the force
+const PLATE := 0.014 ## of the health
+
+
 ## What the six attributes come to. Speed and reach belong to the class and its weapon.
 static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: Array, kind: String) -> Dictionary:
 	var p: Array = own if own else PROFILES[kind]
 	var shoots: bool = RANGED.has(kind)
 	var ground: float = MUD.get(kind, 0.0) if f.get("mud", false) else 0.0 # who keeps their footing
 	var well: float = (Care.HURT_FORCE if f.get("hurt", false) else 1.0) * f.get("force", 1.0)
+	var arms: Array = f.get("arms", [0, 0]) # tiers of the weapon and the guard
 	return {
-		"max_hp": js_round((32 + p[5] * 2.4) * well),
-		"attack": well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
+		"max_hp": js_round((32 + p[5] * 2.4) * well * (1 + PLATE * arms[1])),
+		"attack": (1 + EDGE * arms[0]) * well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
 		"accuracy": (p[0] - 5) * 0.025 + (ground if shoots else 0.0),
 		"combo_force": 1 + (p[2] - 5) * 0.05,
 		"dodge": maxf(0.03, (0.03 + p[1] * 0.026 + stance.defense + (ground if ground < 0 and not shoots else 0.0)) * well),

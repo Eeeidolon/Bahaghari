@@ -28,18 +28,79 @@ const TRAITS := {
 	"reckless": ["Reckless", "+1 Strength", "more likely to die", [4, -1], {"risk": 1.2}],
 	"patient": ["Patient", "+1 Inner will", "-1 Agility", [3, 1], {}],
 }
-const HOMES := [["a hut by the fish pond", "the rice terraces", "a boat on the lake", "the rattan woods", "the bird hills", "the old coconut grove"],
+const HOMES := [["the fish ponds", "the rice terraces", "the lake", "the rattan woods", "the bird hills", "the old coconut grove"],
 	["the clay pits", "the dye houses", "the river cliffs", "the kiln road", "the rain hills", "the lower forges"],
-	["the dunes", "the salt flats", "the red cliffs", "a caravan camp", "the dry riverbed", "the stone wells"]]
+	["the dunes", "the salt flats", "the red cliffs", "the caravan road", "the dry riverbed", "the stone wells"]]
 const BEFORE := ["mended nets", "carried water for the whole village", "herded carabaos", "carved bowls", "cut cane", "danced at feasts", "kept the night watch", "raised three younger siblings", "cooked for travelers", "climbed for coconuts", "beat the drums at every feast", "sold salt from door to door"]
 const WHY := ["to repay an old kindness", "after losing a bet", "because nobody believed they could", "to see the arena once", "to send food home", "after a dream about the sun", "to follow an older friend", "because the harvest failed", "to earn a name of their own", "to make a grandmother proud"]
+
+## The people who were drawn first, and still live in Quick Fight.
+const KNOWN := {
+	"olive-rattan-blade-a": "Lakan",
+	"olive-rattan-blade-b": "Bayani",
+	"olive-rattan-spear-a": "Alon",
+	"olive-rattan-spear-b": "Dalisay",
+	"olive-rattan-shield-a": "Mayumi",
+	"olive-rattan-shield-b": "Dayo",
+	"olive-rattan-skirmisher-a": "Hiraya",
+	"olive-rattan-skirmisher-b": "Diwa",
+	"indigo-clay-blade-a": "Bituin",
+	"indigo-clay-blade-b": "Ligaya",
+	"indigo-clay-spear-a": "Silak",
+	"indigo-clay-spear-b": "Dakila",
+	"indigo-clay-shield-a": "Isagani",
+	"indigo-clay-shield-b": "Tala",
+	"indigo-clay-skirmisher-a": "Ulan",
+	"indigo-clay-skirmisher-b": "Sinta",
+	"rust-sand-blade-a": "Amihan",
+	"rust-sand-blade-b": "Lakambini",
+	"rust-sand-spear-a": "Liway",
+	"rust-sand-spear-b": "Kidlat",
+	"rust-sand-shield-a": "Luningning",
+	"rust-sand-shield-b": "Magiting",
+	"rust-sand-skirmisher-a": "Alab",
+	"rust-sand-skirmisher-b": "Habagat",
+	"olive-rattan-heavy-a": "Matapang",
+	"olive-rattan-heavy-b": "Malaya",
+	"olive-rattan-brawler-a": "Tibay",
+	"olive-rattan-brawler-b": "Lakas",
+	"olive-rattan-staff-a": "Gabay",
+	"olive-rattan-staff-b": "Dilag",
+	"olive-rattan-archer-a": "Mutya",
+	"olive-rattan-archer-b": "Tanod",
+	"olive-rattan-javelin-a": "Sibol",
+	"olive-rattan-javelin-b": "Bagwis",
+	"indigo-clay-heavy-a": "Tagumpay",
+	"indigo-clay-heavy-b": "Hamog",
+	"indigo-clay-brawler-a": "Agimat",
+	"indigo-clay-brawler-b": "Kalasag",
+	"indigo-clay-staff-a": "Himala",
+	"indigo-clay-staff-b": "Pantas",
+	"indigo-clay-archer-a": "Mayari",
+	"indigo-clay-archer-b": "Hangin",
+	"indigo-clay-javelin-a": "Dalit",
+	"indigo-clay-javelin-b": "Sidlak",
+	"rust-sand-heavy-a": "Bulkan",
+	"rust-sand-heavy-b": "Araw",
+	"rust-sand-brawler-a": "Alipato",
+	"rust-sand-brawler-b": "Siklab",
+	"rust-sand-staff-a": "Ginto",
+	"rust-sand-staff-b": "Bathaluman",
+	"rust-sand-archer-a": "Sibat",
+	"rust-sand-archer-b": "Hagibis",
+	"rust-sand-javelin-a": "Lagablab",
+	"rust-sand-javelin-b": "Buhawi",
+	"datu-0": "Datu Agos",
+	"datu-1": "Datu Sinag",
+	"datu-2": "Datu Talim",
+}
 
 static var fresh := true ## the known people in the new pieces; off brings the old sprites back
 static var stay_old := [] ## known people whose new look is not good enough
 static var known := {} ## id -> everything about them
 static var favorites := [] ## kept for Quick Fight
-static var names := {} ## id -> name, shared with everyone who shows names
-static var worn := {} ## id -> tiers of the gear, set by whoever owns it
+static var names := KNOWN.duplicate() ## id -> name, shared with everyone who shows names
+static var worn := {} ## id -> tiers of the gear, only to try something on
 
 
 static func is_new(id: String) -> bool:
@@ -71,13 +132,17 @@ static func look(id: String) -> Dictionary:
 	return Wardrobe.book.known[id]
 
 
-## The known people carry something better than a plain blade; it changes nothing in Quick Fight.
+## What someone is seen carrying. In the campaign it is what they own. In Quick Fight it only
+## shows how far they are in their talent tree, and changes nothing.
 static func gear(id: String) -> Dictionary:
 	if worn.has(id):
 		return worn[id]
-	if is_new(id):
-		return Wardrobe.plain()
-	return {"weapon": 2, "shield": 2, "armor": 2} if id.begins_with("datu") else {"weapon": 1, "shield": 1, "armor": 0}
+	if id.begins_with("datu"):
+		return {"weapon": 2, "shield": 2, "armor": 2}
+	if Season.on:
+		return {"weapon": Tribe.tier(id, "weapon"), "shield": Tribe.tier(id, "guard"), "armor": Tribe.tier(id, "guard")}
+	var open := Tribe.opened(id)
+	return {"weapon": open, "shield": open, "armor": open} if is_new(id) else {"weapon": maxi(open, 1), "shield": maxi(open, 1), "armor": open}
 
 
 static func trait_of(id: String) -> Array:
@@ -102,7 +167,7 @@ static func someone(faction: int, style: String, dice: Callable, not_these: Arra
 
 
 static func names_of_known() -> Array:
-	return names.keys().filter(func(id): return not is_new(id)).map(func(id): return names[id])
+	return KNOWN.values()
 
 
 static func of(id: String) -> Dictionary:
@@ -150,7 +215,7 @@ static func of(id: String) -> Dictionary:
 		var other := (faction + 1 + r.randi() % 2) % 3
 		one.look["arms"] = other
 		one.story += " The %s weapon was a gift from %s." % [["Olive Rattan", "Indigo Clay", "Rust Sand"][other], pick.call(["a rival who became a friend", "an uncle who married there", "a trader who could not pay", "the first opponent they ever beat"])]
-	names[id] = one.name
+	names[id] = one.first # short, so that it fits everywhere; the whole name is on their own page
 	return one
 
 
@@ -178,3 +243,15 @@ static func restore() -> void:
 			fresh = was.fresh
 	for id in favorites:
 		of(id)
+
+
+## Knows everyone a saved game speaks of, however deep they are in it.
+static func meet(value: Variant) -> void:
+	if value is String:
+		if value.begins_with("new-") and exists(value):
+			of(value)
+	elif value is Array:
+		value.map(meet)
+	elif value is Dictionary:
+		value.keys().map(meet)
+		value.values().map(meet)

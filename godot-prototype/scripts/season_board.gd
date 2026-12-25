@@ -15,9 +15,9 @@ const GUIDES := [
 	[["One thing a day", "Answer a challenge, train, work the farm or rest. After eight days all three villages feast together."],
 	["Honor", "Easy, even and hard wins bring 1, 2 and 3 honor. Losing a hard fight bravely brings 1. The most honored village leads the year."],
 	["After a win", "Help the loser up for 1 honor and a friend, or boast for 10 gold and a grudge."],
-	["Messengers", "They wait three days. Your first no is free, later ones cost 1 honor. A fight to the death may always be refused."],
+	["Messengers", "They wait three days. Your first no is free, later ones cost 1 honor. A fight to the death may always be refused, and winning one brings good iron."],
 	["Danger", "Whoever loses may die: half of the beginners, few of the experienced. The seriously hurt cannot fight until a bed has healed them."],
-	["Talents", "Every level gives talent points. Spend them before a fight: they are what makes someone stronger."]],
+	["Talents", "Every level gives talent points. Spend them before a fight. After 5, 11 and 17 the smith's Fine and Master work and an Heirloom can be carried."]],
 	[["Weather", "The top of every morning shows today and tomorrow. No fights, fishing or farming in a storm."],
 	["Mud", "In heavy rain Shield, Heavy and Staff Fighters stand firm. Skirmishers and Brawlers slip, and Archers miss more."],
 	["Food", "The village eats 1 food every night, or 2 with five mandirigmas. Hungry people fight weaker and beds stop helping."],
@@ -46,6 +46,7 @@ const STORIES := {
 	"sneak": ["%s was out all night", "%s sneaked off to fight in another village's ring, and won. The purse is on the table. Now they wait for what you say.", "Praise their courage", "+1 Fierceness for them and 10 gold, but 1 honor lost", "Ask for a promise", "+1 Inner will for them"],
 	"teacher": ["%s wants to teach", "\"I have had enough of the ring, Datu. The young ones hold their weapons like spoons. Let me show them.\"", "Let them teach", "They stop fighting. Training gives 26 instead of 16, and everyone learns a little each day", "I still need you", "They keep fighting, with +1 Endurance"],
 	"trader": ["A trader asks for %s", "\"One little fight behind the market. Your fighter slips, my friends win their bets, and nobody is hurt. Sixty gold.\" The trader smiles with every tooth.", "Take the gold", "+60 gold, but 3 honor lost: somebody always talks", "Say no, loudly", "+1 honor, and +1 Inner will for them"],
+	"heirloom": ["The elders send for %s", "A long chest stands open in the hall. \"This was carried before any of us was born,\" the oldest says. \"You have earned one thing from it, and it will carry your name after you.\"", "The weapon", "An Heirloom weapon, the finest there is", "The armor", "Heirloom armor, and the shield for a Shield Fighter"],
 	"home": ["%s got a message from home", "Their old village is bringing in its own harvest with too few hands, and asks them to come for an evening.", "Send them with rice", "2 baskets of rice, and their old village thinks much better of you", "Keep them here", "+1 Fierceness for them, but their old village takes it badly"]}
 const MIDDLE := HORIZONTAL_ALIGNMENT_CENTER
 
@@ -174,7 +175,7 @@ func _best(o: Dictionary) -> Array:
 func _question(t: Array, id: String, able: bool, does: Callable) -> void:
 	var l := _page(t[0])
 	var x := LEFT + 260
-	if id in Fighter.data.order:
+	if People.exists(id):
 		_face(l, id, Vector2(LEFT + 20, 130), 210)
 	else: # people without a portrait stand there themselves
 		l._cloth(body, Rect2(LEFT + 20, 130, 210, 210), village.faction)
@@ -261,6 +262,8 @@ func found() -> void:
 
 func meet() -> void:
 	var l := _page("Six want to fight for you", "Choose three. Everyone starts at level 1, and others may join you later.")
+	var last: String = three[-1] if three else met[0]
+	_line(l, Rect2(LEFT, 568, WIDE, 30), "%s. %s" % [People.of(last).name, People.of(last).story], 15, Lodge.STRAW, false, MIDDLE)
 	for k in 6:
 		var id: String = met[k]
 		var x := LEFT + 2 + k * 164
@@ -272,14 +275,16 @@ func meet() -> void:
 				three.append(id)
 			meet(), "button" if in_ else "button_off")
 		card.name = "meet%d" % k
-		_face(l, id, Vector2(x + 15, 162), 126)
-		_line(l, Rect2(x + 4, 294, 148, 32), l.names[id], 22, Lodge.GOLD, true, MIDDLE)
-		_line(l, Rect2(x + 4, 324, 148, 26), _class(id), 16, Lodge.STRAW, false, MIDDLE)
+		_face(l, id, Vector2(x + 25, 160), 106)
+		_line(l, Rect2(x + 4, 270, 148, 32), l.names[id], 22, Lodge.GOLD, true, MIDDLE)
+		_line(l, Rect2(x + 4, 298, 148, 26), _class(id), 16, Lodge.STRAW, false, MIDDLE)
+		var nature := People.trait_of(id)
+		_line(l, Rect2(x + 4, 322, 148, 24), nature[0], 16, Lodge.IVORY, true, MIDDLE)
 		var own := Tribe.born(id, Tribe.kind(id), false)
 		for row in 6:
 			var a: int = Tribe.SHOWN[row]
-			_line(l, Rect2(x + 14, 356 + row * 24, 100, 24), Tribe.ATTRIBUTES[a][1], 16)
-			_line(l, Rect2(x + 104, 356 + row * 24, 40, 24), str(own[a]), 16, Lodge.GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
+			_line(l, Rect2(x + 14, 354 + row * 24, 100, 24), Tribe.ATTRIBUTES[a][1], 16)
+			_line(l, Rect2(x + 104, 354 + row * 24, 40, 24), str(own[a]), 16, Lodge.GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_line(l, Rect2(x + 4, 518, 148, 32), "Chosen" if in_ else "Tap to choose", 17 if in_ else 15, Lodge.GOLD if in_ else Lodge.STRAW, in_, MIDDLE)
 	l._press(body, Rect2(LEFT, 604, 180, 50), "Back", found)
 	l._press(body, Rect2(LEFT + 200, 604, 220, 50), "Meet six others", func():
@@ -377,21 +382,27 @@ func today() -> void:
 			var b := l._press(body, Rect2(LEFT + 510 + k * 239, 506, 231, 78), "", [rice, smith][k])
 			b.name = "aside%d" % k
 			l._text(b, Rect2(16, 12, 206, 30), ["Rice", "The smith"][k], 20, Lodge.GOLD, Lodge.BOLD)
-			l._text(b, Rect2(16, 40, 206, 24), ["Sell or send some", "A better weapon or guard"][k], 15)
+			l._text(b, Rect2(16, 40, 206, 24), ["Sell or send some", "Better weapons and armor"][k], 15)
 	for k in things.size():
 		var b := l._press(body, Rect2(LEFT + 510, 142 + k * tall, 470, tall - 8), "", things[k][2])
 		b.name = "thing%d" % k
 		b.disabled = things[k][3]
 		l._text(b, Rect2(24, tall / 2 - 38, 420, 34), things[k][0], 23, Lodge.STRAW if b.disabled else Lodge.GOLD, Lodge.BOLD)
 		l._text(b, Rect2(24, tall / 2 - 6, 420, 28), things[k][1], 17, Lodge.STRAW if b.disabled else Lodge.IVORY)
-	l._press(body, Rect2(LEFT + 510, 604, 150, 50), "How it works", guide)
+	var ask := l._press(body, Rect2(LEFT + 510, 604, 116, 50), "How it works", guide)
+	ask.add_theme_font_size_override("font_size", 17)
+	var row := 632.0
+	if not Season.harvest():
+		var forge := l._press(body, Rect2(LEFT + 632, 604, 106, 50), "The smith", smith)
+		forge.name = "smith"
+		forge.add_theme_font_size_override("font_size", 17)
+		row = 744.0
 	if s.guest:
 		l._press(body, Rect2(LEFT, 604, 300, 50), "%s wants to join you" % l.names[s.guest.id], visitor, "button_on")
 	if s.fallen.any(func(d): return d.ours):
-		l._press(body, Rect2(LEFT + 668, 604, 140, 50), "Memory", memory)
-		l._press(body, Rect2(LEFT + 816, 604, 164, 50), "Walk around", hide)
-	else:
-		l._press(body, Rect2(LEFT + WIDE - 310, 604, 310, 50), "Walk around the village", hide)
+		l._press(body, Rect2(LEFT + row, 604, 100, 50), "Memory", memory).add_theme_font_size_override("font_size", 17)
+		row += 106
+	l._press(body, Rect2(LEFT + row, 604, WIDE - row, 50), "Walk around the village" if WIDE - row > 300 else "Walk around", hide).add_theme_font_size_override("font_size", 19 if WIDE - row > 160 else 17)
 	if Season.rains():
 		var buy := l._press(body, Rect2(LEFT + (312 if s.guest else 0), 604, 186 if s.guest else 300, 50), ("Food, %d gold" if s.guest else "Buy 1 food, %d gold") % Season.rice(), func():
 			Season.buy()
@@ -439,33 +450,48 @@ func _mood(f: int) -> String:
 	return ["Holds a deep grudge", "Holds a grudge", "Holds a small grudge", "Neither friend nor rival", "A friend", "A good friend", "The best of friends"][Season.s.bond[f] + 3]
 
 
-## One lasting improvement for each of your people.
+## Better weapons and guards for your people, one tier at a time.
 func smith() -> void:
-	var l := _page("The traveling smith", "\"One thing each, Datu, and it lasts.\" %d gold, and no day passes." % Season.SMITH)
+	var s := Season.s
+	var l := _page("The smith", "Fine work costs %d gold, Master work %d and good iron. Each tier wins about 2 fights more in 100." % Season.SMITH)
 	_purse(l)
-	var ids: Array = Season.s.team + [Season.datu()]
-	for n in ids.size():
-		var id: String = ids[n]
-		var at := Vector2(LEFT + n % 2 * 494, 142 + n / 2 * 90)
-		l._board(body, Rect2(at, Vector2(486, 86)), "frame")
-		_face(l, id, at + Vector2(14, 12), 62)
-		_line(l, Rect2(at + Vector2(86, 13), Vector2(150, 28)), l.names[id], 19, Lodge.GOLD, true)
-		_line(l, Rect2(at + Vector2(86, 40), Vector2(150, 24)), _class(id), 15)
-		var had: int = Tribe.of(id).get("forged", -1)
-		if had >= 0:
-			_line(l, Rect2(at + Vector2(240, 28), Vector2(230, 28)), "%s, +%d %s" % ["Better weapon" if had == Season.WORK.weapon else "Better guard", Season.FORGED, Tribe.ATTRIBUTES[had][1]], 16, COLORS[0], true, MIDDLE)
-			continue
+	var step := minf(112, 440.0 / ceili(s.team.size() / 2.0))
+	for n in s.team.size():
+		var id: String = s.team[n]
+		var at := Vector2(LEFT + n % 2 * 494, 142 + n / 2 * step)
+		l._board(body, Rect2(at, Vector2(486, step - 4)), "frame")
+		_face(l, id, at + Vector2(14, (step - 72) / 2), 66)
+		_line(l, Rect2(at + Vector2(90, step / 2 - 38), Vector2(140, 28)), l.names[id], 19, Lodge.GOLD, true)
+		_line(l, Rect2(at + Vector2(90, step / 2 - 12), Vector2(140, 22)), _class(id), 14)
+		_line(l, Rect2(at + Vector2(90, step / 2 + 8), Vector2(140, 22)), "%d points spent" % Tribe.spent(id), 14, Lodge.STRAW)
 		for k in 2:
-			var what: String = ["weapon", "guard"][k]
-			var b := l._press(body, Rect2(at + Vector2(238 + k * 118, 14), Vector2(112, 58)), "", func():
+			var what: String = Season.SLOTS[k]
+			var tier := Season.owned(id, what)
+			var why := Season.unready(id, what)
+			var b := l._press(body, Rect2(at + Vector2(228 + k * 126, step / 2 - 42), Vector2(122, 80)), "", func():
 				Season.forge(id, what)
 				village._tell_day()
 				smith())
 			b.name = "forge%d_%d" % [n, k]
-			b.disabled = not Season.can_forge(id)
-			l._text(b, Rect2(4, 7, 104, 24), ["Weapon", "Guard"][k], 16, Lodge.STRAW if b.disabled else Lodge.GOLD, Lodge.BOLD, MIDDLE)
-			l._text(b, Rect2(4, 29, 104, 20), "+%d %s" % [Season.FORGED, Tribe.ATTRIBUTES[Season.WORK[what]][1]], 13, Lodge.IVORY, Lodge.PLAIN, MIDDLE)
+			b.disabled = why != ""
+			l._text(b, Rect2(4, 8, 114, 24), "%s %s" % [Wardrobe.TIERS[tier], _slot(id, what)], 15, Lodge.IVORY, Lodge.BOLD, MIDDLE)
+			l._text(b, Rect2(4, 30, 114, 22), "Make it " + Wardrobe.TIERS[tier + 1] if tier < 2 else "Take the heirloom" if why == "" else Tribe.of(id).get("heir", {}).get(what, "Heirloom next"), 14 if tier < 2 else 12, Lodge.STRAW if b.disabled else Lodge.GOLD, Lodge.BOLD, MIDDLE)
+			l._text(b, Rect2(4, 51, 114, 20), why if why else "Free" if tier == 2 else "%d gold%s" % [Season.SMITH[tier], ", iron" if tier == 1 else ""], 12, Lodge.IVORY, Lodge.PLAIN, MIDDLE)
+	var iron := l._press(body, Rect2(LEFT, 604, 270, 50), "Good iron, %d gold" % Season.IRON, func():
+		Season.buy_iron()
+		village._tell_day()
+		smith())
+	iron.name = "iron"
+	iron.disabled = Care.gold < Season.IRON
+	var words := "You have %d good iron. Friends send it too." % s.iron
+	if s.chest:
+		words += " In the hall: %s." % ", ".join(s.chest.map(func(c): return "%s (%s)" % [c.name, l.titles[c.kind]]))
+	_line(l, Rect2(LEFT + 286, 602, 470, 56), words, 16, Lodge.STRAW)
 	l._press(body, Rect2(LEFT + WIDE - 210, 604, 210, 50), "Back", today)
+
+
+func _slot(id: String, what: String) -> String:
+	return "weapon" if what == "weapon" else "shield" if Tribe.kind(id) == "shield" else "armor"
 
 
 func _rest() -> void:
@@ -648,6 +674,10 @@ func visitor() -> void:
 	if Season.rains() and s.team.size() == 4:
 		cost.append("With five mandirigmas the village eats 2 food a night.")
 	_line(l, Rect2(LEFT + 320, 366, 620, 26), " ".join(cost), 17, URGENT)
+	if People.is_new(id):
+		var nature := People.trait_of(id)
+		_line(l, Rect2(LEFT + 20, 480, WIDE - 40, 28), "%s: %s, but %s." % [nature[0], nature[1], nature[2]], 19, Lodge.GOLD, true)
+		_line(l, Rect2(LEFT + 20, 512, WIDE - 40, 60), People.of(id).story, 18)
 	l._press(body, Rect2(LEFT + 320, 400, 260, 58), "Welcome them", func():
 		Season.welcome(true)
 		_next_page(), "button_on")
@@ -955,7 +985,9 @@ func _fate(id: String) -> String:
 		return name_ + " is still mending, and tells the story better each day."
 	if Lodge.faction_of(id) != s.faction:
 		return name_ + " came from %s and calls this village home." % Season.factions[Lodge.faction_of(id)]
-	if Tribe.of(id).get("forged", -1) >= 0:
+	if Tribe.of(id).get("heir"):
+		return name_ + " carries %s, and lets the children hold it once a year." % Tribe.of(id).heir.values()[0]
+	if Tribe.of(id).get("gear", {}).values().any(func(t): return t > 0):
 		return name_ + " sleeps next to the smith's work, polished every night."
 	if Tribe.of(id).level >= 7:
 		return name_ + " is known by name in all three villages."
