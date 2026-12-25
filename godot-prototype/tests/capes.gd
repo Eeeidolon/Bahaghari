@@ -21,7 +21,7 @@ func _init() -> void:
 	for n in 90:
 		ids.append("new-%d-%s-%d" % [n % 3, Poses.GUARD.keys()[n / 3 % 9], n])
 	for id in ids:
-		var made := Wardrobe.dress(People.look(id), People.gear(id))
+		var made := Wardrobe.dress(id)
 		if not made.parts.has("mantle"):
 			continue
 		var puppet := Watched.new()

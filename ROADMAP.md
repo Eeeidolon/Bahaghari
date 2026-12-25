@@ -61,7 +61,8 @@ Attributes are a later combat-depth layer, not a replacement for fixing engageme
 - Everything stays open for new factions. Each faction is a pack of its own (color card, clothes, patterns, hair, weapons, shields, armor, names) read by one shared maker; bodies, joints, movements and class rules are shared.
 - Equipment has the same four tiers as the skill tree: Plain, Fine, Master and Heirloom, opening after 0, 5, 11 and 17 points. Weapons, shields and armor look better with each tier through shape and material, not only color. Points allow a tier; the item itself still has to be made, traded for or earned.
 - Mandirigmas can die: the more fights behind them, the less likely. No scars.
-- **Built, waiting for the player's review:** packs for all three villages, equipment in four tiers, three sets of movements for each class (Mountain, River, Hawk), all 54 mandirigmas and three Datus from new pieces with a switch to the old ones, random mandirigmas in the campaign, and earned equipment. Still open: whether the second year is too hard, and whether Tagtanim has the right length.
+- **Decided after the player's review:** mandirigmas painted by code do not match the art style and are gone. The 54 known mandirigmas and three Datus stay as cut from their own sprites, and a random mandirigma is mixed only from the cut sprites of their own village. This replaces the color cards and packs above; a new faction brings its own sprites.
+- **Built:** random mandirigmas from cut pieces, three sets of movements for each class (Mountain, River, Hawk), earned equipment in four tiers. The tiers count in a fight but do not show yet: better weapons and armor are to be built on the existing ones, one village first for review. Still open: whether the second year is too hard, and whether Tagtanim has the right length.
 
 ### Attack types, distinct move animations, and equipment upgrades
 

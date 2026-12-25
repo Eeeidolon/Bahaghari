@@ -62,8 +62,8 @@ static func icon(what: String) -> AtlasTexture:
 
 
 static func portrait(id: String) -> Texture2D:
-	if People.redrawn(id):
-		return Wardrobe.bust(People.look(id), People.gear(id))
+	if People.is_new(id):
+		return Wardrobe.bust(People.look(id))
 	var t := AtlasTexture.new()
 	var k: int = Fighter.data.order.find(id)
 	t.atlas = art("faces")

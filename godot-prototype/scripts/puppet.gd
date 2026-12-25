@@ -21,8 +21,7 @@ var lifting := false ## the second one is off the ground
 var carried := 9 ## arrows in the quiver or javelins on the back
 var parts: Dictionary
 var body: Dictionary
-var sheets: Dictionary ## a picture for the colours and one for the outlines
-var grain := {"fill": 1.0, "ink": 1.0} ## how many of the 6x units one of their pixels covers
+var sheet: Texture2D ## the parts, unless a part says it is on another picture ("sheet")
 var pose: Dictionary
 var face := "calm"
 var ankles := [Vector2.ZERO, Vector2.ZERO]
@@ -109,15 +108,20 @@ static func snap_turn(direction: Vector2) -> Vector2:
 	return Vector2.from_angle(snappedf(direction.angle(), deg_to_rad(3.0)))
 
 
+func picture_of(m: Dictionary) -> Texture2D:
+	return m.get("sheet", sheet)
+
+
 func _part(part: String, layer: String, a: Vector2, b: Vector2, tint: Color, stretch: bool) -> void:
 	var m: Dictionary = parts[part]
 	var ta := Vector2(m.a[0], m.a[1])
 	var bone := Vector2(m.b[0], m.b[1]) - ta
 	var along := (b - a).length() / (bone.length() * TEXEL) if stretch else 1.0
-	draw_set_transform_matrix(Transform2D(0, Vector2(1, squash), 0, a) * Transform2D((b - a).angle(), Vector2.ZERO) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL)) \
+	var grow: float = m.get("grow", 1.0)
+	draw_set_transform_matrix(Transform2D(0, Vector2(1, squash), 0, a) * Transform2D((b - a).angle(), Vector2.ZERO) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL) * grow) \
 		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -ta))
 	var size := Vector2(m.size[0], m.size[1])
-	draw_texture_rect_region(sheets[layer], Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size / grain[layer]), tint)
+	draw_texture_rect_region(picture_of(m), Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size), tint)
 
 
 ## The fist at the end of a forearm, drawn again so it closes over what it holds.
@@ -134,7 +138,7 @@ func _fist(part: String, elbow: Vector2, hand: Vector2, tint: Color) -> void:
 	draw_set_transform_matrix(Transform2D((hand - elbow).angle(), hand) * Transform2D().scaled(Vector2(TEXEL, TEXEL)) \
 		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -tb))
 	for layer in ["ink", "fill"]:
-		draw_texture_rect_region(sheets[layer], cut, Rect2(Vector2(m[layer][0], m[layer][1]) + cut.position / grain[layer], cut.size / grain[layer]),
+		draw_texture_rect_region(picture_of(m), cut, Rect2(Vector2(m[layer][0], m[layer][1]) + cut.position, cut.size),
 			tint if layer == "fill" else Color.WHITE)
 
 
@@ -256,7 +260,7 @@ func _draw() -> void:
 	if parts.has("tails"): # knot of the head cloth
 		var on_head: bool = body.tail.on == "head"
 		var tilt := look.angle() + PI / 2 if on_head else turn
-		var at := Vector2(body.tail.at[0], body.tail.at[1]).rotated(tilt) + (neck if on_head else hip)
+		var at := Vector2(body.tail.at[0], body.tail.at[1]).rotated(tilt) * (parts.tails.get("grow", 1.0) as float) + (neck if on_head else hip)
 		if body.tail.hangs: # a long braid hangs down whatever the head does
 			_ribbon("tails", at, lerpf(tilt * 0.3, tilt, p.flat) - PI / 2, 0.35)
 		else:
@@ -385,9 +389,9 @@ func _bow(grip: Vector2, angle: float, flex: float, tint: Color) -> void:
 				var at := Vector2(x, size.y * r / ROWS)
 				var local := (at - a) * TEXEL
 				local = flexed(local, body.string[0 if local.y < 0 else 1][1], flex)
-				line.append([grip + local.rotated(angle), (origin + at / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
+				line.append([grip + local.rotated(angle), (origin + at) / Vector2(picture_of(m).get_size())])
 			if above.size():
-				_quad(above, line, tint if layer == "fill" else Color.WHITE, sheets[layer])
+				_quad(above, line, tint if layer == "fill" else Color.WHITE, picture_of(m))
 			above = line
 
 
@@ -409,10 +413,10 @@ func _ribbon(part: String, root: Vector2, turn: float, amount: float) -> void:
 			var angle := turn - deg_to_rad(cloth) * out * 1.4 * (1 - resting)
 			var column := []
 			for y in [0.0, size.y]:
-				var local := (Vector2(x, y) - a) * TEXEL
-				column.append([root + local.rotated(angle) + Vector2(0, wave), (origin + Vector2(x, y) / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
+				var local: Vector2 = (Vector2(x, y) - a) * TEXEL * m.get("grow", 1.0)
+				column.append([root + local.rotated(angle) + Vector2(0, wave), (origin + Vector2(x, y)) / Vector2(picture_of(m).get_size())])
 			if before.size():
-				_quad(before, column, Color.WHITE, sheets[layer])
+				_quad(before, column, Color.WHITE, picture_of(m))
 			before = column
 
 
@@ -454,10 +458,10 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 			var spot := hip + local.rotated(spin)
 			if pose.flat < 0.5: # cloth settles on the ground instead of sinking into it
 				spot.y = minf(spot.y, 1.0 if layer == "ink" else 0.0)
-			row.append([spot, (origin + at / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
+			row.append([spot, (origin + at) / Vector2(picture_of(m).get_size())])
 		if above.size():
 			for c in COLUMNS:
-				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint, sheets[layer])
+				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint, picture_of(m))
 		above = row
 
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Quick Fight's chooser: a random mandirigma, keeping one, the old looks and back.
+## Quick Fight's chooser: a random mandirigma and keeping one.
 ## godot --path . --script tests/picker.gd -- folder
 
 var main
@@ -43,14 +43,6 @@ func _init() -> void:
 	main._open_picker(1)
 	main._show_page(3)
 	await _shot("ten")
-	main.buttons.looks.pressed.emit()
-	main._show_page(0)
-	_check(not People.fresh and main.fighters[1].wears == "old", "the old looks")
-	await _shot("old")
-	main.picker.hide()
-	await _shot("old_fight")
-	main._change_looks()
-	_check(People.fresh and main.fighters[1].wears != "old", "and the new ones again")
 	main.picker.hide()
 	main.lodge.open(who, "fighter")
 	await _shot("page")

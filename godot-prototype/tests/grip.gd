@@ -11,7 +11,7 @@ func _init() -> void:
 		var people := []
 		for n in 40:
 			people.append("new-0-%s-%d" % [style, n])
-		var bodies := people.map(func(id): return Wardrobe.dress(People.look(id), People.gear(id)).body)
+		var bodies := people.map(func(id): return Wardrobe.dress(id).body)
 		bodies.sort_custom(func(a, b): return a.upper + a.fore < b.upper + b.fore)
 		for end in Poses.WAYS:
 			var way: String = style + end

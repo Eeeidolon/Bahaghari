@@ -131,7 +131,7 @@ func new_fight(value: int, again := false) -> void:
 	if not again:
 		sheet_hurt = [Care.is_hurt(picked[0]), Care.is_hurt(picked[1])]
 	for i in 2:
-		if fighters[i].id != picked[i] or fighters[i].wears != Fighter.dressed(picked[i]):
+		if fighters[i].id != picked[i]:
 			fighters[i].setup(picked[i], fighters[i].facing)
 		_fit(titles[i], "%s, %s" % [_name(i), ("Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]) + (", hurt" if sheet_hurt[i] else "")], 24)
 		faces[i].texture = Lodge.portrait(picked[i])
@@ -1115,10 +1115,10 @@ func _build_picker(layer: CanvasLayer) -> void:
 	var order: Array = Fighter.data.order
 	for k in order.size():
 		_cell(pages[k / 19], k % 19, order[k])
-	var row := [["stranger", "Random mandirigma", _choose_stranger], ["keep", "Keep", _keep], ["looks", "", _change_looks], ["close", "Back to the fight", func(): picker.hide()]]
-	for k in 4:
+	var row := [["stranger", "Random mandirigma", _choose_stranger], ["keep", "Keep", _keep], ["close", "Back to the fight", func(): picker.hide()]]
+	for k in row.size():
 		var b := _button(picker, row[k][0], row[k][1], row[k][2])
-		b.position = Vector2(118 + k * 264, 656)
+		b.position = Vector2(250 + k * 264, 656)
 		b.custom_minimum_size = Vector2(252, 48)
 	picker.hide()
 
@@ -1144,10 +1144,10 @@ func _cell(page: Control, k: int, id: String) -> void:
 	cells[id] = [cell, under, under.text, face]
 
 
-## The new portrait, or the old picture when the old looks are on.
+## The portrait of someone random, or the picture of someone known.
 func _show_face(id: String) -> void:
 	var face: Sprite2D = cells[id][3]
-	face.region_enabled = not People.redrawn(id)
+	face.region_enabled = not People.is_new(id)
 	if face.region_enabled:
 		var k: int = Fighter.data.order.find(id)
 		face.texture = load("res://art/portraits.png")
@@ -1171,17 +1171,6 @@ func _keep() -> void:
 	_show_page(3)
 
 
-## Everyone as they are drawn now, or as they were first.
-func _change_looks() -> void:
-	People.fresh = not People.fresh
-	People.save()
-	for i in 2:
-		fighters[i].setup(picked[i], fighters[i].facing)
-		faces[i].texture = Lodge.portrait(picked[i])
-	new_fight(seed_value, true)
-	_open_picker(choosing)
-
-
 func _show_page(faction: int) -> void:
 	for k in 4:
 		pages[k].visible = k == faction
@@ -1203,7 +1192,6 @@ func _open_picker(i: int) -> void:
 	var now: String = picked[i]
 	buttons.keep.disabled = not People.is_new(now)
 	buttons.keep.text = "Keep %s" % NAMES[now] if not now in People.favorites else "Let %s go" % NAMES[now]
-	buttons.looks.text = "Looks: new" if People.fresh else "Looks: old"
 	for id in cells: # the seriously hurt cannot be chosen
 		cells[id][0].disabled = Care.unfit(id)
 		cells[id][0].modulate = Color(0.6, 0.55, 0.55) if Care.unfit(id) else Color.WHITE

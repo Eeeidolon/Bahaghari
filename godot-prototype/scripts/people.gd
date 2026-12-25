@@ -2,7 +2,7 @@ class_name People
 extends RefCounted
 ## Everyone who was never drawn by hand: random mandirigmas. An id such as
 ## "new-1-blade-48213" (village, class, number) always gives the same person, so a save
-## needs nothing else. Also knows how the 57 known people look in the new pieces.
+## needs nothing else. How they look is mixed from the sprites of their village (Wardrobe).
 
 const KEY := "dangal-prototype-people"
 const CLASSES := ["blade", "spear", "shield", "skirmisher", "heavy", "brawler", "staff", "archer", "javelin"]
@@ -95,12 +95,9 @@ const KNOWN := {
 	"datu-2": "Datu Talim",
 }
 
-static var fresh := true ## the known people in the new pieces; off brings the old sprites back
-static var stay_old := [] ## known people whose new look is not good enough
 static var known := {} ## id -> everything about them
 static var favorites := [] ## kept for Quick Fight
 static var names := KNOWN.duplicate() ## id -> name, shared with everyone who shows names
-static var worn := {} ## id -> tiers of the gear, only to try something on
 
 
 static func is_new(id: String) -> bool:
@@ -117,32 +114,13 @@ static func exists(id: Variant) -> bool:
 	return p.size() == 4 and p[0] == "new" and p[1] in ["0", "1", "2"] and p[2] in CLASSES and p[3].is_valid_int() and int(p[3]) >= 0 and str(int(p[3])) == p[3]
 
 
-static func redrawn(id: String) -> bool:
-	return is_new(id) or fresh and not id in stay_old
-
-
 static func village(id: String) -> int:
 	return int(id.split("-")[1]) if is_new(id) else Fighter.data.order.find(id) / 19
 
 
+## Whose head, body, legs and weapon someone random has.
 static func look(id: String) -> Dictionary:
-	if is_new(id):
-		return of(id).look
-	Wardrobe.open()
-	return Wardrobe.book.known[id]
-
-
-## What someone is seen carrying. In the campaign it is what they own. In Quick Fight it only
-## shows how far they are in their talent tree, and changes nothing.
-static func gear(id: String) -> Dictionary:
-	if worn.has(id):
-		return worn[id]
-	if id.begins_with("datu"):
-		return {"weapon": 2, "shield": 2, "armor": 2}
-	if Season.on:
-		return {"weapon": Tribe.tier(id, "weapon"), "shield": Tribe.tier(id, "guard"), "armor": Tribe.tier(id, "guard")}
-	var open := Tribe.opened(id)
-	return {"weapon": open, "shield": open, "armor": open} if is_new(id) else {"weapon": maxi(open, 1), "shield": maxi(open, 1), "armor": open}
+	return of(id).look
 
 
 static func trait_of(id: String) -> Array:
@@ -173,7 +151,7 @@ static func names_of_known() -> Array:
 static func of(id: String) -> Dictionary:
 	if known.has(id):
 		return known[id]
-	Wardrobe.open()
+	Fighter.open()
 	var p := id.split("-")
 	var faction := int(p[1])
 	var style := p[2]
@@ -192,29 +170,29 @@ static func of(id: String) -> Dictionary:
 	odds[0] *= 1.0 + 0.6 * maxi(quick, 0)
 	var roll: float = r.randf() * (odds[0] + odds[1] + odds[2])
 	var build: String = "slim" if roll < odds[0] else "medium" if roll < odds[0] + odds[1] else "big"
-	var size := "heavy" if style == "heavy" else "big" if build == "big" else "even"
-	var where: String = Wardrobe.VILLAGES[faction]
-	var heads: Array = Wardrobe.book.heads.keys().filter(func(h): return h.begins_with("%s/%s/" % [where, size]))
-	var head: String = pick.call(heads)
-	var about: Dictionary = Wardrobe.book.heads[head]
-	if style == "archer" and about.hat == "salakot": # in the way of the string
-		head = pick.call(heads.filter(func(h): return Wardrobe.book.heads[h].hat == ""))
-		about = Wardrobe.book.heads[head]
-	var pack: Dictionary = Wardrobe.book.packs[where]
-	var tops: Array = pack.tops.filter(func(t): return t != ("strap" if about.woman else "band") and (t != "cross" or not about.woman) and (t != "woven" or style in Wardrobe.HEAVY))
-	var wraps: Array = ["trim", "trim", "cloth", "cream"] if faction == 0 else ["earth", "earth", "earth", "trim", "cream"]
-	var step: float = r.randf_range(-0.02, 0.04) if style == "heavy" else [-0.045, 0.0, 0.05][r.randi() % 3] + r.randf_range(-0.008, 0.008)
-	one["look"] = {"faction": faction, "style": style, "build": build, "head": head, "top": pick.call(tops), "skirt": "gown" if style == "staff" and r.randf() < 0.55 else pick.call(pack.skirts.filter(func(k): return k != "gown")), "shade": r.randi() % 2,
-		"cuff": pick.call(wraps), "anklet": pick.call(wraps), "armband": pick.call(["", "", "trim", "gold"]), "necklace": pick.call(["", "", "beads", "leaves"]),
-		"mantle": r.randf() < 0.13, "cape": r.randf() < 0.08, "tall": snappedf(Wardrobe.TALL[style] + step, 0.001)}
-	one["woman"] = about.woman
-	one["first"] = pick.call(HERS if about.woman else HIS)
+	var home: Array = Fighter.data.order.filter(func(who): return who.begins_with(Wardrobe.VILLAGES[faction]))
+	var kind := func(who: String) -> String: return who.split("-")[2]
+	var bodies: Array = home.filter(func(who): return (kind.call(who) == "heavy") == (style == "heavy"))
+	var fitting := bodies.filter(func(who): return (who in Wardrobe.BIG) == (build == "big"))
+	if fitting.is_empty(): # nobody big in this village but the Heavy Fighters
+		fitting = bodies
+	var body: String = pick.call(fitting)
+	build = "big" if body in Wardrobe.BIG else "medium" if build == "big" else build
+	var woman: bool = body in Wardrobe.WOMEN
+	var head: String = pick.call(home.filter(func(who): return who != body and (who in Wardrobe.WOMEN) == woman and not ((style == "archer" or body == "olive-rattan-heavy-a") and who in Wardrobe.HATS)))
+	var legs: String = pick.call(bodies.filter(func(who): return who != body or bodies.size() < 3))
+	var arms := "%s-%s-%s" % [Wardrobe.VILLAGES[faction], style, pick.call(["a", "b"])]
+	if style == "brawler" and Poses.way_of(id, style).ends_with("hawk"): # the large gloves would hide a face behind a high guard
+		arms = arms.left(-1) + "b"
+	# Fighting gloves only for a Brawler.
+	var fore: String = arms if style == "brawler" else body if kind.call(body) != "brawler" else pick.call(bodies.filter(func(who): return kind.call(who) != "brawler"))
+	var step: float = r.randf_range(-0.02, 0.03) if style == "heavy" else [-0.04, 0.0, 0.04][r.randi() % 3] + r.randf_range(-0.008, 0.008)
+	one["look"] = {"faction": faction, "style": style, "build": build, "head": head, "body": body, "legs": legs, "arms": arms, "fore": fore,
+		"grow": 1.1 if body in Wardrobe.BIG and not head in Wardrobe.BIG else 1.0, "tall": snappedf(Wardrobe.TALL[style] + step, 0.001)}
+	one["woman"] = woman
+	one["first"] = pick.call(HERS if woman else HIS)
 	one["name"] = one.first + (" " + pick.call(NICK) if r.randf() < 0.18 else "")
 	one["story"] = "Grew up near %s, %s, and came to fight %s." % [pick.call(HOMES[faction]), pick.call(BEFORE), pick.call(WHY)]
-	if style != "brawler" and r.randf() < 0.06: # what they carry was made elsewhere
-		var other := (faction + 1 + r.randi() % 2) % 3
-		one.look["arms"] = other
-		one.story += " The %s weapon was a gift from %s." % [["Olive Rattan", "Indigo Clay", "Rust Sand"][other], pick.call(["a rival who became a friend", "an uncle who married there", "a trader who could not pay", "the first opponent they ever beat"])]
 	names[id] = one.first # short, so that it fits everywhere; the whole name is on their own page
 	return one
 
@@ -230,7 +208,7 @@ static func keep(id: String, yes: bool) -> void:
 
 static func save() -> void:
 	if Tribe.saving:
-		Tribe.put(KEY, JSON.stringify({"favorites": favorites, "fresh": fresh}))
+		Tribe.put(KEY, JSON.stringify({"favorites": favorites}))
 
 
 static func restore() -> void:
@@ -239,8 +217,6 @@ static func restore() -> void:
 	if was is Dictionary:
 		if was.get("favorites") is Array:
 			favorites = was.favorites.filter(func(id): return exists(id) and is_new(id)).slice(-10)
-		if was.get("fresh") is bool:
-			fresh = was.fresh
 	for id in favorites:
 		of(id)
 

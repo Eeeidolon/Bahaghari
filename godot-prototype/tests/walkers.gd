@@ -38,7 +38,7 @@ func _run() -> void:
 			v.position = Vector2(40 + i % 4 * 475 + k * 72, 130 + i / 4 * 260)
 			view.add_child(v)
 		var face := Sprite2D.new()
-		face.texture = Wardrobe.bust(People.look(who[i]), People.gear(who[i]))
+		face.texture = Lodge.portrait(who[i])
 		face.position = Vector2(60 + i % 4 * 475, 200 + i / 4 * 260)
 		face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		view.add_child(face)

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Development aid: people in the new pieces, standing or in a move.
-## godot --path . --script tests/new_people.gd -- out.png ids|known:0|random:seed:count [tier] [move] [ms] [across]
+## godot --path . --script tests/new_people.gd -- out.png ids|known:0|random:seed:count [-] [move] [ms] [across]
 
 func _init() -> void:
 	_run.call_deferred()
@@ -34,8 +34,7 @@ func _run() -> void:
 	for i in who.size():
 		var f := Fighter.new()
 		view.add_child(f)
-		var tier := int(a[2]) if a.size() > 2 else -1
-		f.setup(who[i], 1.0, {} if tier < 0 else {"weapon": tier % 4, "shield": tier % 4, "armor": tier % 4} if tier < 4 else {"weapon": i % 4, "shield": i % 4, "armor": i % 4})
+		f.setup(who[i], 1.0)
 		f.position = Vector2(WIDE * (i % across) + 82, HIGH * (i / across) + 250)
 		if a.size() > 3 and a[3] != "-":
 			f.pose = Poses.sample(f.way, a[3], float(a[4]))

@@ -115,9 +115,8 @@ var dressed := {}
 func _show(puppet: Puppet, shot: Array) -> Array:
 	if not dressed.has(shot[0]):
 		var f := Fighter.new()
-		var tier := int(hash(shot[0]) % 4)
-		f.setup(shot[0], 1.0, {"weapon": tier, "shield": tier, "armor": tier})
-		dressed[shot[0]] = [f.body.duplicate(), f.puppet.parts, f.puppet.sheets, f.puppet.grain]
+		f.setup(shot[0], 1.0)
+		dressed[shot[0]] = [f.body.duplicate(), f.puppet.parts, f.puppet.sheet]
 		f.free()
 	var body: Dictionary = dressed[shot[0]][0]
 	var style: String = body.style
@@ -126,8 +125,7 @@ func _show(puppet: Puppet, shot: Array) -> Array:
 	puppet.type = style
 	puppet.body = body
 	puppet.parts = dressed[shot[0]][1]
-	puppet.sheets = dressed[shot[0]][2]
-	puppet.grain = dressed[shot[0]][3]
+	puppet.sheet = dressed[shot[0]][2]
 	puppet.held = "" if style == "brawler" or (style == "javelin" and shot[1] in ["cast", "hopCast", "skill"] and shot[2] > 0 and shot[2] < 400) else ("sidearm" if shot[1].begins_with("side") else "weapon")
 	puppet.carried = 2
 	puppet.pose = p

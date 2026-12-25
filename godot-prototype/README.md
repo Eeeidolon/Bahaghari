@@ -13,7 +13,7 @@ Open this folder in Godot 4.8 and press Play. **Change fighter** and
 | `scripts/bout_sim.gd` | 1v1 rules for the nine classes and the Datus, ported from `../game-model.js` |
 | `scripts/poses.gd` | Every pose and move: edit these tables to change the animation |
 | `scripts/ways.gd` | The River and Hawk sets of moves; `poses.gd` holds the Mountain set |
-| `scripts/wardrobe.gd` | Puts a mandirigma together from `art/pieces.png`, for every village and tier |
+| `scripts/wardrobe.gd` | Mixes a random mandirigma from the cut sprites of their village: in the arena, in the village and as a portrait |
 | `scripts/people.gd` | Names, traits, stories and looks of new mandirigmas |
 | `scripts/fighter.gd` | Planted-foot stepping, cloth motion, the fighter's picture in the arena |
 | `scripts/puppet.gd` | Skeleton and part drawing on a small pixel grid |
@@ -22,7 +22,7 @@ Open this folder in Godot 4.8 and press Play. **Change fighter** and
 | `scripts/main.gd` | Fight timing, footwork, camera, interface |
 | `tools/cut_parts.py` | Cuts the roster sprites into parts, repairs erased pixels, adds faces, packs `art/*_parts.png` (run from the repository root) |
 | `tools/village_colors.py` | Measures the color card of each village from its fighters |
-| `tools/make_layers.py` | On trial: puts new mandirigmas together from layers; `tests/new_people.gd` takes their picture |
+| `tools/make_village_heads.py` | Marks where the head is on every village figure, so that a random mandirigma can wear another one; `tests/new_people.gd` and `tests/walkers.gd` take pictures of random people |
 | `tools/roster.py` | Where to cut each fighter: outlines, joints and hand repairs |
 | `tools/pack_single_page.py` | Packs the web export into one HTML file |
 

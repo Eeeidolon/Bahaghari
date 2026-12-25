@@ -20,7 +20,7 @@ const GUARD := {
 	"shield.hawk": {"hip": Vector2(1, -46), "lean": 2.0, "head": 1.0, "hand": Vector2(17, -15), "aim": -76.0, "off": Vector2(19, 12), "feet": Vector2(13, -13)},
 	"skirmisher.hawk": {"hip": Vector2(1, -45), "lean": 5.0, "head": -2.0, "hand": Vector2(16, -5), "aim": -58.0, "off": Vector2(17, 9), "aim2": -34.0, "twist": 3.0, "feet": Vector2(13, -12)},
 	"heavy.hawk": {"hip": Vector2(0, -46), "lean": 1.0, "head": 1.0, "hand": Vector2(14, 3), "aim": -80.0, "slide": 46.0, "grip": 24.0, "feet": Vector2(14, -14)},
-	"brawler.hawk": {"hip": Vector2(1, -45), "lean": 4.0, "head": 1.0, "hand": Vector2(21, -7), "off": Vector2(14, -5), "twist": 3.0, "feet": Vector2(13, -13)},
+	"brawler.hawk": {"hip": Vector2(1, -45), "lean": 4.0, "head": 1.0, "hand": Vector2(21, -1), "off": Vector2(14, 1), "twist": 3.0, "feet": Vector2(13, -13)},
 	"staff.hawk": {"hip": Vector2(0, -46), "lean": 1.0, "head": 1.0, "hand": Vector2(16, 1), "aim": -76.0, "slide": 56.0, "grip": 27.0, "feet": Vector2(13, -13)},
 	"archer.hawk": {"hip": Vector2(0, -46), "lean": -1.0, "head": 1.0, "hand": Vector2(29, 3), "aim": -8.0, "off": Vector2(5, 22), "feet": Vector2(13, -13)},
 	"javelin.hawk": {"hip": Vector2(0, -46), "lean": 1.0, "head": 1.0, "hand": Vector2(14, 4), "aim": -56.0, "slide": 50.0, "grip": 23.0, "feet": Vector2(13, -14)},

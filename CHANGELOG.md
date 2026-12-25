@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: random mandirigmas in the original art
+
+- The 54 mandirigmas and three Datus are again the ones cut from the original sprites. Everything painted by code is removed, and so is the button that switched between the two.
+- A random mandirigma is mixed only from cut sprites of their own village: the head of one, the body, legs and weapon of others. The same mix is used in the arena, in the village and for the portrait. A big body gets a large head, Heavy Fighters stay clearly larger, only Brawlers wear fighting gloves, and archers wear no wide hats.
+- Three ways of moving, names, traits, stories, the smith and heirlooms stay. Equipment tiers still count in a fight but are not visible for now. A random mandirigma saved earlier may have another name and face.
+- Brawlers who move like the Hawk hold their guard a little lower, so that it no longer hides the face.
+- Validation: 93 full fights without a problem; 8,100 bouts equal to the live rules; hands stay on every weapon; body parts of 57 known and 54 random people; life in all three villages, season and fight screens, portraits, injuries, talents and simulated campaigns; the packed page in Chromium.
+
 ## 2026-12-25 — Godot prototype: three ways of moving
 
 - Each of the nine classes now has three full sets of movements: Mountain (the set until now, upright and steady), River (low and circling) and Hawk (tall and sudden). Each has its own guard, attacks, blocks, dodges, hits, fall and victory. A way changes only what is seen, never who wins.

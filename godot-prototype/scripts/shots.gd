@@ -43,4 +43,4 @@ func _shot(s: Dictionary, point: Vector2, angle: float) -> void:
 	var small := Vector2.ONE * Fighter.ART / 6.0
 	draw_set_transform_matrix(Transform2D(turn, small, 0, point) * Transform2D(0, -b))
 	for layer in ["ink", "fill"]:
-		draw_texture_rect_region(f.puppet.sheets[layer], Rect2(Vector2.ZERO, size), Rect2(Vector2(part[layer][0], part[layer][1]), size / f.puppet.grain[layer]))
+		draw_texture_rect_region(f.puppet.picture_of(part), Rect2(Vector2.ZERO, size), Rect2(Vector2(part[layer][0], part[layer][1]), size))

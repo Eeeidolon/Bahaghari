@@ -45,13 +45,17 @@ var cuts := PackedVector2Array()
 var links := PackedInt32Array()
 
 
-func setup(who: String, is_worker := false) -> void:
+static func open() -> void:
 	if figures.is_empty():
 		figures = JSON.parse_string(FileAccess.get_file_as_string("res://art/village/figures.json"))
+
+
+func setup(who: String, is_worker := false) -> void:
+	open()
 	id = who
 	worker = is_worker
-	if (People.is_new(who) or People.exists(who)) and People.redrawn(who):
-		var made := Wardrobe.walker(People.look(who), People.gear(who))
+	if People.is_new(who):
+		var made := Wardrobe.walker(People.look(who))
 		sheet = made[0]
 		plan = made[1]
 	else:

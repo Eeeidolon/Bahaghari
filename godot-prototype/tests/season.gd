@@ -107,6 +107,9 @@ func _deaths() -> void:
 	var good := func(): return 0.99
 	Season.begin(0, Season.six(0).slice(0, 3))
 	var s := Season.s
+	while People.effect(s.team[0], "risk", 1.0) != 1.0: # lucky and reckless people have their own odds
+		s.team[0] = People.someone(0, "blade", randf, s.team)
+	Care.lead = s.team[0]
 	var one: String = s.team[0]
 	var o := {"from": 1, "foe": s.rivals[1][0], "grade": 1, "left": 3}
 	var deadly := o.merged({"death": true})
@@ -482,8 +485,6 @@ func _smith() -> void:
 	s.story = {"kind": "heirloom", "id": id}
 	Season.hear(true)
 	_check(Season.owned(id, "weapon") == 3 and Tribe.arms(id) == [3, 0] and Tribe.of(id).heir.weapon in Season.BOONS, "an heirloom")
-	var sheet_: Array = People.gear(id).values()
-	_check(sheet_ == [3, 0, 0], "and it is seen")
 	var boon: String = Tribe.of(id).heir.weapon
 	var was := s.duplicate(true)
 	s.after = {"dead": id, "by": s.rivals[1][0], "won": false, "from": 1, "foe": s.rivals[1][0], "feast": false, "fresh": []}
