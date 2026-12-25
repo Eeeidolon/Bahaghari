@@ -1,8 +1,6 @@
 """Draws the look of the mandirigma screens: carved wood, woven mats, hanging weavings
-in each faction's colours, shields, beads and icons, all with smooth edges. The
-portraits stay in the fighters' own pixels.
-Run tools/bust.gd first, then from godot-prototype:
-    python3 tools/make_ui.py folder-with-busts
+in each faction's colours, shields, beads and icons, all with smooth edges.
+From godot-prototype: python3 tools/make_ui.py. Portraits: make_portraits.py.
 One art unit is two screen pixels. Wood is drawn at 2 pixels a unit, the rest at 4."""
 import json, sys
 import numpy as np
@@ -148,17 +146,6 @@ def icons(n):
     return sheet
 
 
-def faces(folder):
-    """Head and shoulders of everyone, in their own colours and pixels."""
-    W = 60; order = json.load(open("art/parts.json"))["order"]; sheet = Image.new("RGBA", (10 * W, 6 * W))
-    for k, who in enumerate(order):
-        im = np.array(Image.open(f"{folder}/{who}.png").convert("RGBA")); solid = im[..., 3] > 127; top = np.nonzero(solid.any(1))[0][0]
-        cols = np.nonzero(solid[top:top + 34].any(0))[0]; left = int(np.clip((cols[0] + cols[-1]) / 2 - W / 2, 64 - W * .66, 64 - W * .40))
-        im = np.pad(im, ((0, 40), (20, 20), (0, 0)))[max(0, top - 4):, left + 20:][:W, :W]
-        sheet.paste(Image.fromarray(im), (k % 10 * W, k // 10 * W))
-    sheet.save("art/ui/faces.png", optimize=True)
-
-
 if __name__ == "__main__":
     save("panel", panel(162, 12)); save("frame", panel(90, 8, 0)); save("glow", glow())
     save("button", button(WOOD[3], WOOD[1], WOOD[5])); save("button_on", button(rgb("c98a34"), rgb("8a5420"), rgb("f3cf86"))); save("button_off", button(WOOD[1], WOOD[0], WOOD[2]))
@@ -168,5 +155,5 @@ if __name__ == "__main__":
         save(f"banig{f}", banig(CLOTH[f]))
         for p in range(3): save(f"weave{f}{p}", weaving(CLOTH[f], p))
         for s in range(3): save(f"shield{f}{s}", shield(31, s, CLOTH[f])); save(f"bead{f}{s}", shield(19, s, CLOTH[f]))
-    save("icons", icons(18)); faces(sys.argv[1])
+    save("icons", icons(18))
     print(list(ICONS))

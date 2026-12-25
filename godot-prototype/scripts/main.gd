@@ -868,7 +868,7 @@ func _build_hud() -> void:
 		frame.add_child(cloth)
 		cloths.append(cloth)
 		var who := TextureRect.new()
-		who.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		who.texture_filter = Lodge.SOFT
 		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		who.position = Vector2(16, 16)
 		who.size = Vector2(72, 72)

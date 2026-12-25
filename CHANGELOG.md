@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: portraits from the front
+
+- Give each of the 57 mandirigmas a portrait of their own in the fighters' pixel art: seen from the front, with hair, beard, clothes, jewellery and weapon. They replace the enlarged side views from the fight sprites.
+- tools/make_portraits.py makes them from the village walking art. Every head has the same size and place in its frame.
+- Validation: tests/lodge.gd and tests/hud.gd pass for all 57 fighters; 171 full fights at 60 fps with no problems; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: smoother mandirigma screens
 
 - Redraw the talent tree and the fighter's page with smooth edges and soft shading: shields, beads, icons, weavings, wood and mats. Portraits keep the fighters' own pixels.

@@ -28,6 +28,7 @@ const STRAW := Color("e6c78f")
 const GOLD := Color("ffd873")
 const INK := Color("2a150c")
 const FINE := 4 ## the artwork is drawn this many times larger than its units
+const FACE := 88 ## pixels across one portrait
 const SOFT := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 const PLAIN := preload("res://fonts/AlegreyaSans-Medium.ttf")
 const BOLD := preload("res://fonts/AlegreyaSans-ExtraBold.ttf")
@@ -65,7 +66,7 @@ static func portrait(id: String) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	var k: int = Fighter.data.order.find(id)
 	t.atlas = art("faces")
-	t.region = Rect2(k % 10 * 60, k / 10 * 60, 60, 60)
+	t.region = Rect2(k % 10 * FACE, k / 10 * FACE, FACE, FACE)
 	return t
 
 
@@ -95,12 +96,12 @@ static func skin(what: String, edge: int, pad := 10) -> StyleBoxTexture:
 func _picture(on: Node, texture: Texture2D, at: Vector2, times: float, tint := Color.WHITE) -> TextureRect:
 	var p := TextureRect.new()
 	p.texture = texture
-	# Portraits keep their crisp pixels, everything else is smooth.
-	var pixels: bool = texture is AtlasTexture and texture.atlas == art("faces")
-	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixels else SOFT
+	# Portraits keep their crisp pixels where they are shown large, everything else is smooth.
+	var face: bool = texture is AtlasTexture and texture.atlas == art("faces")
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if face and times >= 1 else SOFT
 	p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p.position = at
-	p.size = texture.get_size() * times / (1 if pixels else FINE)
+	p.size = texture.get_size() * times / (1 if face else FINE)
 	p.modulate = tint
 	p.mouse_filter = MOUSE_FILTER_IGNORE
 	on.add_child(p)
@@ -223,7 +224,7 @@ func _fill_list() -> void:
 		b.pressed.connect(_choose.bind(id))
 		list.add_child(b)
 		_cloth(b, Rect2(6, 6, 66, 66), faction)
-		_picture(b, portrait(id), Vector2(9, 9), 1.0)
+		_picture(b, portrait(id), Vector2(9, 9), 60.0 / FACE)
 		_text(b, Rect2(80, 6, 128, 26), names[id], 20, GOLD if id == who else IVORY, BOLD)
 		_text(b, Rect2(80, 30, 128, 22), "Leader" if id.begins_with("datu") else titles[Tribe.kind(id)], 15, STRAW)
 		_text(b, Rect2(80, 50, 70, 22), "Level %d" % Tribe.of(id).level, 15, STRAW)
@@ -367,7 +368,7 @@ func _node(cloth: Control, node: String, f: int) -> void:
 func _details(f: int) -> void:
 	_board(body, Rect2(944, 70, 324, 638))
 	_cloth(body, Rect2(976, 100, 88, 88), f)
-	_picture(body, portrait(who), Vector2(976, 100), 88.0 / 60)
+	_picture(body, portrait(who), Vector2(976, 100), 1)
 	_text(body, Rect2(1076, 98, 168, 32), names[who], 26, GOLD, BOLD)
 	_text(body, Rect2(1076, 130, 168, 44), _title(), 16, STRAW)
 	var free := Tribe.points(who)
@@ -456,7 +457,7 @@ func _fighter_page() -> void:
 	var me := Tribe.of(who)
 	_board(body, Rect2(300, 70, 330, 638))
 	_cloth(body, Rect2(330, 100, 270, 270), f)
-	_picture(body, portrait(who), Vector2(345, 127), 4)
+	_picture(body, portrait(who), Vector2(333, 103), 3)
 	_text(body, Rect2(330, 378, 270, 40), names[who], 32, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(body, Rect2(330, 416, 270, 26), _title(), 17, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(body, Rect2(330, 456, 130, 28), "Level %d" % me.level, 21, IVORY, BOLD)
