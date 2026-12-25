@@ -68,7 +68,7 @@ func _seat() -> void:
 							bag[i] = bag[j]
 							bag[j] = kept
 					var spot := a.lerp(b, at / a.distance_to(b))
-					var out := Vector2(0, (0 if rail[0][1] == 129 else -6) - row * 15)
+					var out := Vector2(0, (0 if rail[0][1] == 129 else -6) - row * 8)
 					if steep:
 						out = Vector2((-1 if side < 480 else 1) * (11 + row * 20), 10 - row * 6)
 					people.append({"who": bag.pop_back(), "at": (spot + out + Vector2(dice.randf_range(-2, 2), dice.randf_range(-1, 2))).round(),
@@ -115,7 +115,7 @@ func act(p: Dictionary) -> Array:
 	var moved := thrill(p)
 	if moved > 0.3 + p.calm * 0.6: # up on their toes with both arms in the air
 		var beat := fposmod(t * 1.5, 1.0)
-		return [4 if beat < 0.5 else 5, roundf(6.0 * absf(sin(beat * PI)))]
+		return [4 if beat < 0.5 else 5, roundf((2.0 if p.get("row", 0) else 5.0) * absf(sin(beat * PI)))]
 	if moved > p.calm * 0.42: # clapping
 		return [2 if fposmod(t * 2.0, 1.0) < 0.5 else 3, 1.0 if fposmod(t, 1.0) < 0.5 else 0.0]
 	if p.calm < 0.2 and fposmod(t * 0.13, 1.0) < 0.25: # some clap along between the blows

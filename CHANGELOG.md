@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: villagers' bodies
+
+- Villagers have proper waists, belts and folded clothes below the chest. Before, a flat block of colour ran down behind the fence, so they looked stretched when they jumped.
+- They jump lower and the back row stands lower, so nobody's clothes end above the fence. The pavilion's rail runs between its posts instead of across them.
+- Validation: crowd reviewed at rest, clapping and cheering; 171 full fights at 60 fps with no problems; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: pixel-art arena with a living crowd
 
 - The arena is redrawn on the fighters' own pixel grid, with one pixel size, a short palette and dark outlines. The ring, river, huts, pavilion and palms keep their places.

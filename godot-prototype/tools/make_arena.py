@@ -21,7 +21,7 @@ POSTS = [(28, 238, 302), (55, 210, 267), (91, 92, 238), (139, 167, 212), (173, 1
     (601, 60, 167), (643, 130, 170), (655, 52, 172), (699, 141, 180), (708, 100, 180), (782, 159, 200), (795, 105, 205), (847, 178, 226),
     (890, 201, 255), (895, 97, 205), (926, 240, 293), (52, 134, 215)]
 RAILS = [[(18, 402), (11, 380), (8, 350), (12, 325), (19, 290), (28, 246)], [(28, 247), (52, 221)], [(57, 213), (89, 195)], [(94, 191), (137, 176)], [(142, 172), (171, 165)], [(188, 160), (251, 149)], [(267, 147), (324, 139)],
-    [(328, 138), (388, 134)], [(404, 129), (559, 129)], [(573, 133), (600, 135)], [(603, 135), (641, 138)], [(657, 139), (697, 145)], [(710, 149), (780, 163)],
+    [(329, 138), (349, 137)], [(357, 136), (387, 134)], [(407, 129), (441, 129)], [(451, 129), (515, 129)], [(525, 129), (556, 129)], [(573, 133), (600, 135)], [(603, 135), (641, 138)], [(657, 139), (697, 145)], [(710, 149), (780, 163)],
     [(798, 168), (845, 184)], [(850, 186), (888, 206)], [(893, 212), (924, 243)], [(927, 247), (937, 280), (943, 320), (948, 352), (947, 380), (942, 402)]]
 COVER = [ # roofs, hangings and the drape
     [(140, 78), (146, 73), (240, 62), (243, 68), (275, 92), (262, 98), (255, 106), (170, 110), (160, 114), (116, 107), (120, 98)],
@@ -151,7 +151,7 @@ def scenery():
 
 DATA = json.load(open("art/parts.json"))
 SIX, SMALL = 6, 0.62 # stored size of the parts; villagers stand further off than the fighters
-CW, CH, AT = 60, 82, (28, 62)
+CW, CH, AT = 60, 92, (28, 62)
 CLOTH = [("#e2c48c", "#b98f55", "#7a5630"), ("#5b5672", "#403b56", "#28243a"), ("#6f7337", "#4f5327", "#31351a"), ("#a04a30", "#75301f", "#481a13"),
     ("#c98c35", "#9a6222", "#603a14"), ("#6d4a37", "#4c3125", "#2e1c16"), ("#4b6a5c", "#344b41", "#1f2e28"), ("#8c3a4a", "#642734", "#3e1620")]
 ARMS = { # upper and lower arm of the near and the far side, degrees from straight down, forwards positive
@@ -192,6 +192,7 @@ def way(degrees): return np.array([np.sin(np.radians(degrees)), np.cos(np.radian
 def villager(who, cloth):
     body = DATA["bodies"][who]; parts = DATA["parts"][who]; hip = np.array(AT, float); rows = []
     chest, neck = part(who, "chest", cloth), part(who, "neck")
+    skirt = part(who, "skirt", cloth)
     upper, fore = part(who, "near_upper", cloth), part(who, "near_fore")
     for face, arms in FRAMES:
         im = np.zeros((CH, CW, 4)); near, far = ARMS[arms]
@@ -201,12 +202,8 @@ def villager(who, cloth):
             elbow = at + way(angles[0]) * body["upper"] * reach
             return [(upper, at, way(angles[0])), (fore, elbow, way(angles[1]))]
         for p in arm(body["far"], far): place(im, *p)
+        place(im, skirt, hip + lift, np.array([0, 1.0])) # seen above the fence when they jump
         place(im, chest, hip + lift, np.array([0, -1.0]))
-        low = int(AT[1] + lift[1]) - 3 # the shirt goes on down behind the fence, however high they jump
-        xs = np.nonzero(im[low, :, 3] > 0)[0]; a, b = xs.min(), xs.max()
-        for x in range(a, b + 1):
-            tone = INK if x in (a, b) else rgb(cloth[0 if x < a + 4 else (2 if x > b - 5 else 1)])
-            im[low + 1:, x] = (*tone, 255)
         joint = hip + np.array(body["neck"]) * SMALL + lift
         behind = arms in ("up", "high")
         if behind:
