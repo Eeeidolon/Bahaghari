@@ -50,9 +50,14 @@ func setup(who: String, is_worker := false) -> void:
 		figures = JSON.parse_string(FileAccess.get_file_as_string("res://art/village/figures.json"))
 	id = who
 	worker = is_worker
-	plan = figures[who]
+	if (People.is_new(who) or People.exists(who)) and People.redrawn(who):
+		var made := Wardrobe.walker(People.look(who), People.gear(who))
+		sheet = made[0]
+		plan = made[1]
+	else:
+		plan = figures[who]
+		sheet = load("res://art/village/%s.png" % who)
 	tall = plan.tall
-	sheet = load("res://art/village/%s.png" % who)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	queue_redraw()
 

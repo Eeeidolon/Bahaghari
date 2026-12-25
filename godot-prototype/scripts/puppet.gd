@@ -21,7 +21,8 @@ var lifting := false ## the second one is off the ground
 var carried := 9 ## arrows in the quiver or javelins on the back
 var parts: Dictionary
 var body: Dictionary
-var atlas: Texture2D
+var sheets: Dictionary ## a picture for the colours and one for the outlines
+var grain := {"fill": 1.0, "ink": 1.0} ## how many of the 6x units one of their pixels covers
 var pose: Dictionary
 var face := "calm"
 var ankles := [Vector2.ZERO, Vector2.ZERO]
@@ -116,7 +117,7 @@ func _part(part: String, layer: String, a: Vector2, b: Vector2, tint: Color, str
 	draw_set_transform_matrix(Transform2D(0, Vector2(1, squash), 0, a) * Transform2D((b - a).angle(), Vector2.ZERO) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL)) \
 		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -ta))
 	var size := Vector2(m.size[0], m.size[1])
-	draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size), tint)
+	draw_texture_rect_region(sheets[layer], Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size / grain[layer]), tint)
 
 
 ## The fist at the end of a forearm, drawn again so it closes over what it holds.
@@ -133,7 +134,7 @@ func _fist(part: String, elbow: Vector2, hand: Vector2, tint: Color) -> void:
 	draw_set_transform_matrix(Transform2D((hand - elbow).angle(), hand) * Transform2D().scaled(Vector2(TEXEL, TEXEL)) \
 		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -tb))
 	for layer in ["ink", "fill"]:
-		draw_texture_rect_region(atlas, cut, Rect2(Vector2(m[layer][0], m[layer][1]) + cut.position, cut.size),
+		draw_texture_rect_region(sheets[layer], cut, Rect2(Vector2(m[layer][0], m[layer][1]) + cut.position / grain[layer], cut.size / grain[layer]),
 			tint if layer == "fill" else Color.WHITE)
 
 
@@ -384,9 +385,9 @@ func _bow(grip: Vector2, angle: float, flex: float, tint: Color) -> void:
 				var at := Vector2(x, size.y * r / ROWS)
 				var local := (at - a) * TEXEL
 				local = flexed(local, body.string[0 if local.y < 0 else 1][1], flex)
-				line.append([grip + local.rotated(angle), (origin + at) / Vector2(atlas.get_size())])
+				line.append([grip + local.rotated(angle), (origin + at / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
 			if above.size():
-				_quad(above, line, tint if layer == "fill" else Color.WHITE)
+				_quad(above, line, tint if layer == "fill" else Color.WHITE, sheets[layer])
 			above = line
 
 
@@ -409,9 +410,9 @@ func _ribbon(part: String, root: Vector2, turn: float, amount: float) -> void:
 			var column := []
 			for y in [0.0, size.y]:
 				var local := (Vector2(x, y) - a) * TEXEL
-				column.append([root + local.rotated(angle) + Vector2(0, wave), (origin + Vector2(x, y)) / Vector2(atlas.get_size())])
+				column.append([root + local.rotated(angle) + Vector2(0, wave), (origin + Vector2(x, y) / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
 			if before.size():
-				_quad(before, column, Color.WHITE)
+				_quad(before, column, Color.WHITE, sheets[layer])
 			before = column
 
 
@@ -453,14 +454,14 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 			var spot := hip + local.rotated(spin)
 			if pose.flat < 0.5: # cloth settles on the ground instead of sinking into it
 				spot.y = minf(spot.y, 1.0 if layer == "ink" else 0.0)
-			row.append([spot, (origin + at) / Vector2(atlas.get_size())])
+			row.append([spot, (origin + at / grain[layer]) / Vector2((sheets[layer] as Texture2D).get_size())])
 		if above.size():
 			for c in COLUMNS:
-				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint)
+				_quad([above[c], row[c]], [above[c + 1], row[c + 1]], tint, sheets[layer])
 		above = row
 
 
-func _quad(left: Array, right: Array, tint: Color) -> void:
+func _quad(left: Array, right: Array, tint: Color, atlas: Texture2D) -> void:
 	draw_polygon(PackedVector2Array([left[0][0], right[0][0], right[1][0], left[1][0]]), PackedColorArray([tint, tint, tint, tint]),
 		PackedVector2Array([left[0][1], right[0][1], right[1][1], left[1][1]]), atlas)
 

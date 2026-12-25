@@ -1,9 +1,6 @@
 extends SceneTree
-## Development aid: pictures of people made by tools/make_layers.py.
-## godot --path . --script tests/new_people.gd -- out.png id,id,... [frames folder]
-
-const WIDE := 340
-const TALL := 470
+## Development aid: people in the new pieces, standing or in a move.
+## godot --path . --script tests/new_people.gd -- out.png ids|known:0|random:seed:count [tier] [move] [ms] [across]
 
 func _init() -> void:
 	_run.call_deferred()
@@ -11,57 +8,41 @@ func _init() -> void:
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
-	var who := a[1].split(",")
-	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
-	Fighter.add_new_people()
+	Fighter.open()
+	var who := []
+	if a[1].begins_with("known"):
+		who = Fighter.data.order.slice(int(a[1].split(":")[1]) * 19, int(a[1].split(":")[1]) * 19 + 19)
+	elif a[1].begins_with("random"):
+		var dice := RandomNumberGenerator.new()
+		dice.seed = int(a[1].split(":")[1])
+		for k in int(a[1].split(":")[2]):
+			who.append(People.someone(k % 3, People.CLASSES[k / 3 % 9], dice.randf, who))
+	else:
+		who = a[1].split(",")
+	var across := int(a[5]) if a.size() > 5 else 9
+	const WIDE := 210
+	const HIGH := 280
 	var view := SubViewport.new()
-	view.size = Vector2i(WIDE * 6, TALL * ceili(who.size() / 6.0))
+	view.size = Vector2i(WIDE * across, HIGH * ceili(who.size() / float(across)))
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
 	var ground := ColorRect.new()
 	ground.color = Color("c98a58")
 	ground.size = view.size
 	view.add_child(ground)
-	var line: Array[Fighter] = []
+	var began := Time.get_ticks_msec()
 	for i in who.size():
 		var f := Fighter.new()
 		view.add_child(f)
-		f.setup(who[i], 1.0)
-		f.position = Vector2(WIDE * (i % 6) + 140, TALL * (i / 6) + 420)
-		f.scale = Vector2.ONE * 1.5625 # 1.6 * 1.5625 = 2.5 screen pixels to a pixel
+		var tier := int(a[2]) if a.size() > 2 else -1
+		f.setup(who[i], 1.0, {} if tier < 0 else {"weapon": tier % 4, "shield": tier % 4, "armor": tier % 4} if tier < 4 else {"weapon": i % 4, "shield": i % 4, "armor": i % 4})
+		f.position = Vector2(WIDE * (i % across) + 82, HIGH * (i / across) + 250)
+		if a.size() > 3 and a[3] != "-":
+			f.pose = Poses.sample(f.type, a[3], float(a[4]))
 		f.plant()
 		f.refresh()
-		line.append(f)
-	if a.size() < 3:
-		for i in 8:
-			await process_frame
-		view.get_texture().get_image().save_png(a[0])
-		quit()
-		return
-	var shot := 0
-	var plans := []
-	for f in line: # stance, attack, block, attack, dodge, victory
-		var moves: Array = Poses.MOVES[f.type].keys().filter(func(m): return not m in ["pickup", "salute", "rally", "block", "lowBlock", "parry", "hold"] and not m.begins_with("side"))
-		plans.append([moves[0], "block", moves[2 % moves.size()], "dodge", "stagger"])
-	for turn in 6:
-		var last := 0.0
-		for k in 14:
-			for i in line.size():
-				var f := line[i]
-				if turn == 5:
-					f.pose = Poses.victory(f.type) if k > 1 else Poses.guard(f.type)
-					f.face = "cheer" if k > 1 else "calm"
-				else:
-					var move: String = plans[i][turn]
-					if not Poses.has(f.type, move):
-						move = "slip"
-					var from := Poses.start_of(f.type, move)
-					f.pose = Poses.sample(f.type, move, lerpf(from, Poses.end_of(f.type, move), k / 13.0))
-					f.face = "hurt" if move == "stagger" and k > 1 and k < 9 else "calm"
-				f.plant()
-				f.refresh()
-			for i in 3:
-				await process_frame
-			view.get_texture().get_image().save_png("%s/%03d.png" % [a[2], shot])
-			shot += 1
+	print(who.size(), " dressed in ", Time.get_ticks_msec() - began, " ms")
+	for i in 8:
+		await process_frame
+	view.get_texture().get_image().save_png(a[0])
 	quit()

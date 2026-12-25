@@ -1,0 +1,180 @@
+class_name People
+extends RefCounted
+## Everyone who was never drawn by hand: random mandirigmas. An id such as
+## "new-1-blade-48213" (village, class, number) always gives the same person, so a save
+## needs nothing else. Also knows how the 57 known people look in the new pieces.
+
+const KEY := "dangal-prototype-people"
+const CLASSES := ["blade", "spear", "shield", "skirmisher", "heavy", "brawler", "staff", "archer", "javelin"]
+const BUILDS := { ## chance of a slim, a medium and a big body
+	"heavy": [0, 0, 1], "shield": [2, 5, 3], "brawler": [0, 6, 4], "blade": [3, 7, 0], "javelin": [3, 7, 0],
+	"spear": [7, 3, 0], "staff": [7, 3, 0], "archer": [7, 3, 0], "skirmisher": [7, 3, 0]}
+const HERS := ["Amaya", "Analyn", "Banaag", "Bulan", "Dalaga", "Dayang", "Diwata", "Halina", "Hinahon", "Hiyas", "Ilaw", "Isla", "Kalinaw", "Kampupot", "Kislap", "Lawin", "Likha", "Liwanag", "Lualhati", "Luningas", "Magayon", "Maganda", "Mahalia", "Malinaw", "Marilag", "Marikit", "Marahuyo", "Mithi", "Musika", "Narra", "Ningning", "Paraluman", "Perlas", "Rikit", "Rosal", "Sampaga", "Sarimanok", "Silahis", "Tadhana", "Tanglaw", "Urduja", "Yakap", "Yumi", "Agnaya", "Alindog", "Alunsina", "Bai", "Dagta", "Daluyong", "Gunita", "Hagunoy", "Himig", "Ibon", "Kundiman", "Lakambal", "Ligaw", "Lila", "Mahinhin", "Malambing", "Maria", "Ola", "Panata", "Sayaw", "Sinag", "Tinig", "Ulap", "Wagas"]
+const HIS := ["Abra", "Agila", "Alimpuyo", "Alitaptap", "Anino", "Apolaki", "Apoy", "Bagani", "Bagyo", "Balagtas", "Banoy", "Bato", "Bughaw", "Dagat", "Dangal", "Dimas", "Gapan", "Gatpuno", "Gubat", "Haribon", "Hangaway", "Ilog", "Isko", "Kabay", "Kagiting", "Kalayaan", "Kawal", "Laon", "Layag", "Ligtas", "Lubos", "Maliksi", "Matikas", "Makisig", "Pagari", "Palad", "Panday", "Puno", "Sandata", "Sangkay", "Sikat", "Sulong", "Tangkad", "Tarik", "Tibayan", "Tikboy", "Yantok", "Amianan", "Aringay", "Balangaw", "Bakal", "Buwaya", "Dagundong", "Dumagat", "Gabi", "Gitling", "Hukom", "Kidlaw", "Kulog", "Lawaan", "Limbas", "Malakas", "Ragasa", "Salakay", "Timawa", "Tigas", "Uwak"]
+const NICK := ["the Quiet", "the Tall Tree", "Two Rivers", "the Late", "Stone Foot", "the Early Bird", "Long Shadow", "the Singer", "Seven Roofs", "the Grin", "Left Hand", "the Net", "Dry Season", "the Drum", "Half Moon", "the Anchor"]
+## name, what is good, what is bad, [attribute up, attribute down], and what else changes:
+## learn (experience), lost (experience from a lost fight), heal (days in bed), risk (of dying)
+const TRAITS := {
+	"hot": ["Hot-headed", "+1 Fierceness", "-1 Inner will", [2, 3], {}],
+	"careful": ["Careful", "+1 Inner will", "-1 Fierceness", [3, 2], {}],
+	"learner": ["Quick learner", "25% more experience", "-1 Strength", [-1, 4], {"learn": 1.25}],
+	"proud": ["Proud", "+1 Strength", "learns half as much from a lost fight", [4, -1], {"lost": 0.5}],
+	"nimble": ["Light on their feet", "+1 Agility", "-1 Strength", [1, 4], {}],
+	"stubborn": ["Stubborn", "+1 Endurance", "-1 Agility", [5, 1], {}],
+	"sharp": ["Sharp-eyed", "+1 Sharpness", "-1 Endurance", [0, 5], {}],
+	"tough": ["Tough", "heals a day sooner", "15% less experience", [-1, -1], {"heal": -1, "learn": 0.85}],
+	"lucky": ["Lucky", "less likely to die", "-1 Sharpness", [-1, 0], {"risk": 0.75}],
+	"restless": ["Restless", "+1 Agility", "heals a day later", [1, -1], {"heal": 1}],
+	"reckless": ["Reckless", "+1 Strength", "more likely to die", [4, -1], {"risk": 1.2}],
+	"patient": ["Patient", "+1 Inner will", "-1 Agility", [3, 1], {}],
+}
+const HOMES := [["a hut by the fish pond", "the rice terraces", "a boat on the lake", "the rattan woods", "the bird hills", "the old coconut grove"],
+	["the clay pits", "the dye houses", "the river cliffs", "the kiln road", "the rain hills", "the lower forges"],
+	["the dunes", "the salt flats", "the red cliffs", "a caravan camp", "the dry riverbed", "the stone wells"]]
+const BEFORE := ["mended nets", "carried water for the whole village", "herded carabaos", "carved bowls", "cut cane", "danced at feasts", "kept the night watch", "raised three younger siblings", "cooked for travelers", "climbed for coconuts", "beat the drums at every feast", "sold salt from door to door"]
+const WHY := ["to repay an old kindness", "after losing a bet", "because nobody believed they could", "to see the arena once", "to send food home", "after a dream about the sun", "to follow an older friend", "because the harvest failed", "to earn a name of their own", "to make a grandmother proud"]
+
+static var fresh := true ## the known people in the new pieces; off brings the old sprites back
+static var stay_old := [] ## known people whose new look is not good enough
+static var known := {} ## id -> everything about them
+static var favorites := [] ## kept for Quick Fight
+static var names := {} ## id -> name, shared with everyone who shows names
+static var worn := {} ## id -> tiers of the gear, set by whoever owns it
+
+
+static func is_new(id: String) -> bool:
+	return id.begins_with("new-")
+
+
+static func exists(id: Variant) -> bool:
+	if not id is String:
+		return false
+	Fighter.open()
+	if id in Fighter.data.order:
+		return true
+	var p: PackedStringArray = id.split("-")
+	return p.size() == 4 and p[0] == "new" and p[1] in ["0", "1", "2"] and p[2] in CLASSES and p[3].is_valid_int() and int(p[3]) >= 0 and str(int(p[3])) == p[3]
+
+
+static func redrawn(id: String) -> bool:
+	return is_new(id) or fresh and not id in stay_old
+
+
+static func village(id: String) -> int:
+	return int(id.split("-")[1]) if is_new(id) else Fighter.data.order.find(id) / 19
+
+
+static func look(id: String) -> Dictionary:
+	if is_new(id):
+		return of(id).look
+	Wardrobe.open()
+	return Wardrobe.book.known[id]
+
+
+## The known people carry something better than a plain blade; it changes nothing in Quick Fight.
+static func gear(id: String) -> Dictionary:
+	if worn.has(id):
+		return worn[id]
+	if is_new(id):
+		return Wardrobe.plain()
+	return {"weapon": 2, "shield": 2, "armor": 2} if id.begins_with("datu") else {"weapon": 1, "shield": 1, "armor": 0}
+
+
+static func trait_of(id: String) -> Array:
+	return TRAITS[of(id).trait] if is_new(id) else []
+
+
+## What someone's trait changes, or `usual`.
+static func effect(id: String, what: String, usual: float) -> float:
+	return float(TRAITS[of(id).trait][4].get(what, usual)) if is_new(id) else usual
+
+
+## Someone nobody has met yet. `not_these` are names and faces already taken.
+static func someone(faction: int, style: String, dice: Callable, not_these: Array = []) -> String:
+	var taken := not_these.filter(func(id): return is_new(id)).map(func(id): return of(id))
+	var id := ""
+	for k in 60:
+		id = "new-%d-%s-%d" % [faction, style, int(dice.call() * 1000000)]
+		var one := of(id)
+		if not taken.any(func(t): return t.first == one.first or t.look.head == one.look.head) and not one.first in names_of_known():
+			return id
+	return id
+
+
+static func names_of_known() -> Array:
+	return names.keys().filter(func(id): return not is_new(id)).map(func(id): return names[id])
+
+
+static func of(id: String) -> Dictionary:
+	if known.has(id):
+		return known[id]
+	Wardrobe.open()
+	var p := id.split("-")
+	var faction := int(p[1])
+	var style := p[2]
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("face " + id)
+	var pick := func(list: Array) -> Variant: return list[r.randi() % list.size()]
+	var one := {"trait": pick.call(TRAITS.keys())}
+	known[id] = one # Tribe asks for the trait
+	# Strong and enduring people are more often big, agile ones slim.
+	var own := Tribe.born(id, style, false)
+	var base: Array = BoutSim.PROFILES[style]
+	var strong: int = own[4] + own[5] - base[4] - base[5]
+	var quick: int = own[1] - base[1]
+	var odds: Array = BUILDS[style].duplicate()
+	odds[2] *= 1.0 + 0.6 * maxi(strong, 0)
+	odds[0] *= 1.0 + 0.6 * maxi(quick, 0)
+	var roll: float = r.randf() * (odds[0] + odds[1] + odds[2])
+	var build: String = "slim" if roll < odds[0] else "medium" if roll < odds[0] + odds[1] else "big"
+	var size := "heavy" if style == "heavy" else "big" if build == "big" else "even"
+	var where: String = Wardrobe.VILLAGES[faction]
+	var heads: Array = Wardrobe.book.heads.keys().filter(func(h): return h.begins_with("%s/%s/" % [where, size]))
+	var head: String = pick.call(heads)
+	var about: Dictionary = Wardrobe.book.heads[head]
+	if style == "archer" and about.hat == "salakot": # in the way of the string
+		head = pick.call(heads.filter(func(h): return Wardrobe.book.heads[h].hat == ""))
+		about = Wardrobe.book.heads[head]
+	var pack: Dictionary = Wardrobe.book.packs[where]
+	var tops: Array = pack.tops.filter(func(t): return t != ("strap" if about.woman else "band") and (t != "cross" or not about.woman) and (t != "woven" or style in Wardrobe.HEAVY))
+	var wraps: Array = ["trim", "trim", "cloth", "cream"] if faction == 0 else ["earth", "earth", "earth", "trim", "cream"]
+	var step: float = r.randf_range(-0.02, 0.04) if style == "heavy" else [-0.045, 0.0, 0.05][r.randi() % 3] + r.randf_range(-0.008, 0.008)
+	one["look"] = {"faction": faction, "style": style, "build": build, "head": head, "top": pick.call(tops), "skirt": "gown" if style == "staff" and r.randf() < 0.55 else pick.call(pack.skirts.filter(func(k): return k != "gown")), "shade": r.randi() % 2,
+		"cuff": pick.call(wraps), "anklet": pick.call(wraps), "armband": pick.call(["", "", "trim", "gold"]), "necklace": pick.call(["", "", "beads", "leaves"]),
+		"mantle": r.randf() < 0.13, "cape": r.randf() < 0.08, "tall": snappedf(Wardrobe.TALL[style] + step, 0.001)}
+	one["woman"] = about.woman
+	one["first"] = pick.call(HERS if about.woman else HIS)
+	one["name"] = one.first + (" " + pick.call(NICK) if r.randf() < 0.18 else "")
+	one["story"] = "Grew up near %s, %s, and came to fight %s." % [pick.call(HOMES[faction]), pick.call(BEFORE), pick.call(WHY)]
+	if style != "brawler" and r.randf() < 0.06: # what they carry was made elsewhere
+		var other := (faction + 1 + r.randi() % 2) % 3
+		one.look["arms"] = other
+		one.story += " The %s weapon was a gift from %s." % [["Olive Rattan", "Indigo Clay", "Rust Sand"][other], pick.call(["a rival who became a friend", "an uncle who married there", "a trader who could not pay", "the first opponent they ever beat"])]
+	names[id] = one.name
+	return one
+
+
+## Up to ten people kept for Quick Fight.
+static func keep(id: String, yes: bool) -> void:
+	favorites.erase(id)
+	if yes:
+		favorites.append(id)
+		favorites = favorites.slice(-10)
+	save()
+
+
+static func save() -> void:
+	if Tribe.saving:
+		Tribe.put(KEY, JSON.stringify({"favorites": favorites, "fresh": fresh}))
+
+
+static func restore() -> void:
+	var words = Tribe.take(KEY)
+	var was = JSON.parse_string(words) if words else null
+	if was is Dictionary:
+		if was.get("favorites") is Array:
+			favorites = was.favorites.filter(func(id): return exists(id) and is_new(id)).slice(-10)
+		if was.get("fresh") is bool:
+			fresh = was.fresh
+	for id in favorites:
+		of(id)

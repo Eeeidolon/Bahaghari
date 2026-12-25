@@ -35,30 +35,35 @@ var cloth := 0.0
 var cloth_speed := 0.0
 
 
-## People made from layers by tools/make_layers.py, while they are on trial.
-static func add_new_people() -> void:
-	const FROM := "res://art/new_people.json"
-	if FileAccess.file_exists(FROM):
-		var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROM))
-		for key in ["parts", "bodies"]:
-			(data[key] as Dictionary).merge(made[key])
-
-
-## `who` is a roster id such as "rust-sand-shield-b". Can be called again to change fighter.
-func setup(who: String, side: float) -> void:
+static func open() -> void:
 	if data.is_empty():
 		data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+
+
+## `who` is a roster id such as "rust-sand-shield-b", or someone from People. Can be
+## called again to change fighter. `gear` says the tiers of what they carry.
+func setup(who: String, side: float, gear := {}) -> void:
+	open()
 	id = who
 	facing = side
-	body = data.bodies[id].duplicate()
+	if People.redrawn(who):
+		var made := Wardrobe.dress(People.look(who), gear if gear else People.gear(who))
+		body = made.body.duplicate()
+		puppet.parts = made.parts
+		puppet.sheets = {"fill": made.fill, "ink": made.ink}
+		puppet.grain = {"fill": 6.0, "ink": 6.0 / Wardrobe.FINE}
+	else:
+		body = data.bodies[id].duplicate()
+		var atlas: Texture2D = load("res://art/%s_parts.png" % id)
+		puppet.parts = data.parts[id]
+		puppet.sheets = {"fill": atlas, "ink": atlas}
+		puppet.grain = {"fill": 1.0, "ink": 1.0}
 	for point in ["near", "far", "neck"]:
 		body[point] = Vector2(body[point][0], body[point][1])
 	type = body.style
 	tall = body.get("tall", 1.0)
 	puppet.type = type
 	puppet.body = body
-	puppet.parts = data.parts[id]
-	puppet.atlas = load("res://art/%s_parts.png" % id)
 	if not picture.texture:
 		_build_picture()
 	pose = Poses.guard(type)
