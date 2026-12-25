@@ -116,19 +116,22 @@ func _draw() -> void:
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
 	var weapon_at: Vector2 = hand - dir * p.slide
 	if p.drop > 0:
-		weapon_at = weapon_at.lerp(Vector2(p.rest, lerpf(3, 11, p.flat)), p.drop)
+		weapon_at = weapon_at.lerp(Vector2(p.rest, lerpf(3, 17, p.flat)), p.drop)
 	var weapon := ["weapon", weapon_at, weapon_at + dir * 10, false]
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
 	var both: bool = type == "blade" and p.two > 0.5
 	if type != "spear" and p.drop < 0.5 and not both:
 		_group([weapon], lit)
-	_group([["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]], far)
+	var far_arm := [["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]]
+	_group(far_arm if p.flat < 0.5 else [far_arm[0]], far)
 
 	var chest_top: Vector2 = hip + Vector2.UP.rotated(turn) * 20
 	_skirt("ink", hip, turn, knees, Color.WHITE)
 	_part("chest", "ink", hip, chest_top, Color.WHITE, false)
 	_part("chest", "fill", hip, chest_top, lit, false)
 	_skirt("fill", hip, turn, knees, lit)
+	if p.flat >= 0.5: # lying down, the forearm rests across the body
+		_group([far_arm[1]], far)
 	if both and p.drop < 0.5: # held in front of the body
 		_group([weapon], lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
@@ -167,7 +170,7 @@ func _draw() -> void:
 	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
 	if type == "skirmisher":
 		var second := Vector2.from_angle(deg_to_rad(p.aim2))
-		var second_at: Vector2 = near_hand.lerp(Vector2(p.rest - 34, lerpf(4, 12, p.flat)), p.drop)
+		var second_at: Vector2 = near_hand.lerp(Vector2(p.rest - 34, 4).lerp(Vector2(-78, 9), p.flat), p.drop)
 		_group([["weapon", second_at, second_at + second * 10, false]], lit)
 	if parts.has("mantle"): # shawls and capes lie over the shoulder
 		_group([["near_upper", near, near_elbow, true]], lit)
@@ -180,7 +183,7 @@ func _draw() -> void:
 		_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
 	if type == "shield":
 		var lying: float = p.drop
-		var shield_at: Vector2 = (near_hand + Vector2(0, body.carry)).lerp(Vector2(p.rest - 20, lerpf(4, 12, p.flat)), lying)
+		var shield_at: Vector2 = (near_hand + Vector2(0, body.carry)).lerp(Vector2(p.rest - 20, 4).lerp(Vector2(-76, 5), p.flat), lying)
 		squash = lerpf(1.0, 0.36, lying)
 		_group([["shield", shield_at, shield_at + Vector2.UP.rotated(deg_to_rad(p.tilt) + turn * 0.5 * (1 - lying)) * 20, false]], lit)
 		squash = 1.0
@@ -245,6 +248,8 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 			var bulge: float = cover[0] * smoothstep(0.4, 1.0, side) * smoothstep(0, knee_at[0], local.y) \
 				- cover[1] * smoothstep(0.4, 1.0, 1 - side) * smoothstep(0, knee_at[1], local.y)
 			local.x += pull * fall * 0.75 - cloth * 0.09 * fall + bulge * (1 - pose.flat)
+			if local.x > 0: # lying down, the front of the cloth sinks onto the legs
+				local.x *= 1.0 - 0.4 * pose.flat * minf(fall, 1)
 			var spot := hip + local.rotated(spin)
 			if pose.flat < 0.5: # cloth settles on the ground instead of sinking into it
 				spot.y = minf(spot.y, 1.0 if layer == "ink" else 0.0)

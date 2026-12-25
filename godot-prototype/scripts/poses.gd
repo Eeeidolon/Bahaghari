@@ -496,13 +496,14 @@ const REACTIONS := {
 		[520, {"two": 0.0, "hip": Vector2(-3, -20), "lean": 20.0, "head": 12.0, "hand": Vector2(17, 20), "aim": 6.0, "off": Vector2(12, 19), "drop": 0.8, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "in"],
 		[620, {"two": 0.0, "hip": Vector2(-3, -17), "lean": 30.0, "head": 16.0, "hand": Vector2(12, 24), "aim": 3.0, "off": Vector2(12, 19), "drop": 1.0, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "out"],
 		[900, {"two": 0.0, "hip": Vector2(-3, -19), "lean": 21.0, "head": 14.0, "hand": Vector2(11, 22), "aim": 3.0, "off": Vector2(12, 18), "drop": 1.0, "pin": 1.0, "toe": 118.0, "foot_far": Vector2(-7, -5), "foot_near": Vector2(-14, -4)}, "io"]],
-	# Killed: thrown back off the feet, one bounce, then stretched out.
+	# Killed: the knees give, the fighter sits down hard, rolls onto the back and lies still.
 	"fall": [[0, {}, "io"],
-		[100, {"two": 0.0, "hip": Vector2(-10, -41), "lean": -28.0, "head": -18.0, "hand": Vector2(20, -10), "aim": -70.0, "off": Vector2(14, -12)}, "out"],
-		[360, {"two": 0.0, "hip": Vector2(-16, -25), "lean": -56.0, "head": -8.0, "hand": Vector2(16, -20), "aim": -30.0, "off": Vector2(2, -20), "drop": 0.5, "pin": 0.8, "flat": 0.4, "toe": -50.0, "foot_far": Vector2(18, -13), "foot_near": Vector2(16, -7)}, "io"],
-		[540, {"two": 0.0, "hip": Vector2(4, -7), "lean": -90.0, "head": -4.0, "hand": Vector2(-15, -20), "aim": 8.0, "off": Vector2(20, 1), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -70.0, "foot_far": Vector2(26, -13), "foot_near": Vector2(36, -3)}, "in"],
-		[650, {"two": 0.0, "hip": Vector2(4, -12), "lean": -84.0, "head": 9.0, "hand": Vector2(-12, -21), "aim": 4.0, "off": Vector2(21, 3), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -62.0, "foot_far": Vector2(26, -16), "foot_near": Vector2(36, -8)}, "out"],
-		[780, {"two": 0.0, "hip": Vector2(4, -7), "lean": -90.0, "head": -9.0, "hand": Vector2(-20, -13), "aim": 4.0, "off": Vector2(22, 7), "drop": 1.0, "pin": 1.0, "flat": 1.0, "toe": -72.0, "foot_far": Vector2(25, -12), "foot_near": Vector2(37, -2)}, "in"]],
+		[110, {"two": 0.0, "hip": Vector2(-8, -41), "lean": -24.0, "head": -16.0, "hand": Vector2(20, -4), "aim": -60.0, "off": Vector2(15, -4)}, "out"],
+		[330, {"two": 0.0, "hip": Vector2(-9, -30), "lean": -6.0, "head": 16.0, "hand": Vector2(12, 20), "aim": 20.0, "off": Vector2(8, 22), "drop": 0.4, "feet": Vector2(15, -13)}, "io"],
+		[540, {"two": 0.0, "hip": Vector2(-9, -10), "lean": -30.0, "head": 12.0, "hand": Vector2(20, 20), "aim": 8.0, "off": Vector2(-6, 22), "drop": 1.0, "pin": 1.0, "flat": 0.3, "toe": -30.0, "foot_far": Vector2(24, -6), "foot_near": Vector2(27, -3)}, "in"],
+		[790, {"hip": Vector2(-2, -7), "lean": -90.0, "head": -7.0, "hand": Vector2(24, -6), "aim": 4.0, "off": Vector2(24, -2), "toe": -62.0, "foot_far": Vector2(38, -8), "foot_near": Vector2(41, -4), "two": 0.0, "drop": 1.0, "pin": 1.0, "flat": 1.0}, "in"],
+		[880, {"hip": Vector2(-2, -9), "lean": -87.0, "head": 5.0, "hand": Vector2(26, -1), "aim": 4.0, "off": Vector2(26, 0), "toe": -58.0, "foot_far": Vector2(38, -8), "foot_near": Vector2(41, -4), "two": 0.0, "drop": 1.0, "pin": 1.0, "flat": 1.0}, "out"],
+		[1060, {"hip": Vector2(-2, -7), "lean": -90.0, "head": -3.0, "hand": Vector2(28, 7), "aim": 4.0, "off": Vector2(29, 5), "toe": -54.0, "foot_far": Vector2(43, -6), "foot_near": Vector2(43, -1), "two": 0.0, "drop": 1.0, "pin": 1.0, "flat": 1.0}, "in"]],
 }
 const VICTORY := {
 	"blade": {"two": 0.0, "hip": Vector2(0, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(9, -27), "aim": -78.0, "off": Vector2(-7, 21), "feet": Vector2(11, -10)},

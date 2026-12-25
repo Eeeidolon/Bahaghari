@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: natural falls
+
+- Replace the killed fighter's fall. The knees give, the fighter sits down hard, rolls onto the back and lies still, instead of being thrown back stiffly with an arm in the air and the skirt fanned out.
+- Lying down, the legs are stretched out, one arm rests at the side and the other across the body, cloth settles, and dropped weapons and shields lie clear of the body.
+- Validation: lying pose reviewed for all 27 fighters; three killing endings filmed in real fights; 108 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: all 27 current fighters rebuilt
 
 - Rebuild the other 25 fighters used by the live game as jointed characters: Blade, Spear, Shield and Skirmisher for all three factions, and the three Datus. Add Change fighter (portrait page) and Random pair. Names are placeholders.

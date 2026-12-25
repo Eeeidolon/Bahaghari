@@ -334,7 +334,7 @@ func step(delta: float) -> void:
 	effects.advance(delta)
 	_camera(real)
 	_hud(real)
-	if ending and not ended and time > ending.t + (1500 if ending.loser >= 0 else 300):
+	if ending and not ended and time > ending.t + (1700 if ending.loser >= 0 else 300):
 		ended = true
 		var winner: String = _name(ending.winner)
 		banner.text = "%s wins" % winner
@@ -456,7 +456,7 @@ func _face(i: int, action: Array) -> String:
 			var since: float = time - ending.t - (900 if ending.loser >= 0 else 100)
 			return "cheer" if since > 150 and since < 1000 else rest
 		"hurt", "gut", "buckle", "stagger": return "hurt" if ms < 240 else rest
-		"fall": return "hurt" if ms < 480 else "ko"
+		"fall": return "hurt" if ms < 640 else "ko"
 		"yield": return "hurt" if ms < 500 else ("ko" if fmod(beat, 2.6) < 1.1 else "blink")
 		"rally": return "shout" if ms > -60 and ms < 620 else rest
 		"block", "lowBlock", "parry", "hold": return "grit" if ms > -40 and ms < 180 else rest
