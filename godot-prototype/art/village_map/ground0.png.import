@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://y705j6nf1huw"
-path="res://.godot/imported/walk.png-d1d96022547e82f672d60f230df7dd71.ctex"
+uid="uid://fpi5i2r8a5v5"
+path="res://.godot/imported/ground0.png-3eb1a31eddf043a032524d21fb997df7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/village_map/walk.png"
-dest_files=["res://.godot/imported/walk.png-d1d96022547e82f672d60f230df7dd71.ctex"]
+source_file="res://art/village_map/ground0.png"
+dest_files=["res://.godot/imported/ground0.png-3eb1a31eddf043a032524d21fb997df7.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.85

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fpi5i2r8a5v5"
-path="res://.godot/imported/ground.png-d15a1b95c31f48dcfa2dd17bd139c133.ctex"
+uid="uid://bxm0b2p5fin3w"
+path="res://.godot/imported/pieces0.png-eec181a846bd461c787234f63e2354f9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/village_map/ground.png"
-dest_files=["res://.godot/imported/ground.png-d15a1b95c31f48dcfa2dd17bd139c133.ctex"]
+source_file="res://art/village_map/pieces0.png"
+dest_files=["res://.godot/imported/pieces0.png-eec181a846bd461c787234f63e2354f9.ctex"]
 
 [params]
 

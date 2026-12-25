@@ -1,7 +1,7 @@
 class_name Village
 extends CanvasLayer
-## One small village, all of it on a single screen, built from the live game's
-## Olive Rattan pictures (tools/export_village.cjs). You walk as the Datu of whoever
+## Three small villages, one for each faction and each on a single screen, built from the
+## live game's pictures (tools/export_village.cjs, tools/make_faction_villages.py). You walk as the Datu of whoever
 ## fights on the left, among mandirigmas of that faction. The Healing House and the
 ## Gathering Place can be entered; their rooms are the live game's (tools/export_rooms.cjs).
 
@@ -13,7 +13,6 @@ const ZOOM := 1.28
 const SPEED := 158.0
 const TILE := 16
 const STROLLERS := 7
-const GARDEN := Rect2(60, 296, 446, 184) ## nobody idles among the crops
 const NEAR := 50.0 ## close enough to a doorway or a person for a word
 const REACH := {"shield": 40, "skirmisher": 37, "spear": 56, "blade": 47, "heavy": 46, "brawler": 34, "staff": 54} ## from the middle of a practice target
 const ORDER := ["healer", "requests", "train", "farm", "arena"]
@@ -37,16 +36,13 @@ const PILLOWS := [Vector2(238, 306), Vector2(761, 306), Vector2(356, 306), Vecto
 const WAITING := [[Vector2(446, 350), Vector2(560, 350)], [Vector2(566, 376), Vector2(450, 376)]]
 const WINNER := ["Did you hear that crowd? They were shouting for me!", "It was closer than it looked. Do not tell the others."]
 const INDOORS := 1.7
-const STEPS := {"healer": [Vector2(187, 268), Vector2(190, 214), Vector2(203, 199)], "requests": [Vector2(830, 318), Vector2(832, 262)]} ## from the ground to the door
-const STEPS_WIDE := {"healer": 42.0, "requests": 66.0}
-const HOUSE := {"healer": Rect2(116, 70, 208, 200), "requests": Rect2(706, 116, 272, 198)} ## tap anywhere on the house to go in
-const GATE := Rect2(618, 90, 46, 48) ## under the arena gate
 const LAMPS := {"healer": [Vector2(214, 156), Vector2(785, 156)], "requests": [Vector2(342, 174), Vector2(657, 174)]}
 
 var main: Node2D
 var lodge: Lodge
 var faction := 0
 var layout := {}
+var villages := {}
 var world := Node2D.new()
 var ground := Sprite2D.new()
 var marks := Node2D.new()
@@ -125,11 +121,10 @@ func _ready() -> void:
 # --- Coming and going -------------------------------------------------------
 
 func enter(which: int) -> void:
-	if layout.is_empty():
-		_lay_out()
-	faction = which
 	if inside:
 		_step_out()
+	faction = which
+	_lay_out()
 	going = ""
 	veil.color.a = 0.0
 	for c in actors.get_children():
@@ -174,7 +169,7 @@ func go_in(room: String) -> void:
 	goal = ""
 	goal_person = null
 	datu.path = []
-	climb = STEPS[room].duplicate()
+	climb = steps(room)
 	climb_to = room
 
 
@@ -197,12 +192,12 @@ func _climb(delta: float) -> void:
 func _at_a_door(want: Vector2) -> void:
 	if inside or want.y > -1 or absf(want.x) > -want.y * 1.8:
 		return
-	for room in STEPS:
-		var foot: Vector2 = STEPS[room][0]
-		if absf(datu.position.x - foot.x) < STEPS_WIDE[room] and datu.position.y > foot.y - 24 and datu.position.y < foot.y + 9:
+	for room in layout.steps:
+		var foot := _vec(layout.steps[room][0])
+		if absf(datu.position.x - foot.x) < layout.wide[room] and datu.position.y > foot.y - 24 and datu.position.y < foot.y + 9:
 			go_in(room)
 			return
-	if GATE.has_point(datu.position):
+	if _box(layout.gate).has_point(datu.position):
 		datu.position = _vec(layout.places.arena.at)
 		datu.velocity = Vector2.ZERO
 		to_arena.emit("")
@@ -347,18 +342,31 @@ func _step_out() -> void:
 	datu.velocity = Vector2.ZERO
 	datu.path = []
 	datu.view = 0
-	climb = STEPS[room].duplicate() # and down the steps again
+	climb = steps(room) # and down the steps again
 	climb.reverse()
 	datu.position = climb.pop_front()
 	datu.z_index = 1
 	climb.append(_vec(layout.places[room].at) + Vector2(0, 6))
 
 
+## From the ground up to a door.
+func steps(room: String) -> Array:
+	return (outside if inside else {"layout": layout}).layout.steps[room].map(_vec)
+
+
+## This faction's village; each is read and surveyed once.
 func _lay_out() -> void:
-	layout = JSON.parse_string(FileAccess.get_file_as_string("res://art/village_map/village.json"))
-	ground.texture = load("res://art/village_map/ground.png")
-	walk = (load("res://art/village_map/walk.png") as Texture2D).get_image()
-	_survey()
+	if not villages.has(faction):
+		layout = JSON.parse_string(FileAccess.get_file_as_string("res://art/village_map/village%d.json" % faction))
+		walk = (load("res://art/village_map/walk%d.png" % faction) as Texture2D).get_image()
+		_survey()
+		villages[faction] = [layout, walk, grid]
+	layout = villages[faction][0]
+	walk = villages[faction][1]
+	grid = villages[faction][2]
+	ground.texture = load("res://art/village_map/ground%d.png" % faction)
+	if signs:
+		return
 	for place in ORDER + ["door"]:
 		var wide := 128.0 if place in ["farm", "arena", "door"] else 164.0
 		signs[place] = lodge._press(ui, Rect2(0, 0, wide, 44), layout.places[place].name if place != "door" else "Outside", go_to.bind(place))
@@ -388,7 +396,7 @@ func _survey(rim := 0) -> void:
 
 
 func _furnish() -> void:
-	var sheet: Texture2D = load("res://art/village_map/pieces.png")
+	var sheet: Texture2D = load("res://art/village_map/pieces%d.png" % faction)
 	for p in layout.pieces:
 		var at := Vector2(p.at[0], p.at[1])
 		var from := Rect2(p.from[0], p.from[1], p.from[2], p.from[3])
@@ -465,6 +473,10 @@ func _someone(id: String, at: Vector2, worker := false) -> Villager:
 ## People are drawn larger indoors, to fit the beds and benches.
 func big() -> float:
 	return INDOORS if inside else 1.0
+
+
+func _box(p: Array) -> Rect2:
+	return Rect2(p[0], p[1], p[2], p[3])
 
 
 func _vec(p: Array) -> Vector2:
@@ -555,7 +567,7 @@ func _free_spot(beside: Vector2 = Vector2.INF) -> Vector2:
 		var p := Vector2(randf_range(100, WORLD.x - 30), randf_range(110, 496))
 		if beside != Vector2.INF:
 			p = beside + Vector2.from_angle(randf() * TAU) * randf_range(90, 380)
-		if not open_at(p) or inside == "" and GARDEN.has_point(p) or grid.is_point_solid(_tile(p)) or _hidden(p):
+		if not open_at(p) or inside == "" and _box(layout.garden).has_point(p) or grid.is_point_solid(_tile(p)) or _hidden(p):
 			continue
 		var room := 200.0
 		for v in folk:
@@ -993,8 +1005,8 @@ func _tap(at: Vector2, first: bool) -> void:
 	if goal_person and not first or climb or going:
 		return
 	if not inside and not goal_person:
-		for room in HOUSE:
-			if HOUSE[room].has_point(p):
+		for room in layout.house:
+			if _box(layout.house[room]).has_point(p):
 				if goal != room:
 					go_to(room)
 				return

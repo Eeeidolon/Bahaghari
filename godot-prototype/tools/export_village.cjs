@@ -1,6 +1,6 @@
 // Builds the small village for Godot out of the live game's own Olive Rattan pictures
 // and drawing code: ground, scenery that sorts with people, where one can walk, and
-// the garden tender. From godot-prototype: node tools/export_village.cjs
+// the garden tender. Indigo Clay and Rust Sand come from make_faction_villages.py. From godot-prototype: node tools/export_village.cjs
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const root = path.resolve(__dirname, '../..'), out = path.resolve(__dirname, '../art/village_map');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png' };
@@ -61,11 +61,14 @@ const server = http.createServer((q, r) => {
     }
     return { files: { ground: png(ground), pieces: png(atlas), walk: png(mask), 'garden-tender': png(folk) }, info: {
       pieces: pieces.map(p => ({ at: [p.l, p.t], from: [p.x, p.y, p.w, p.h], depth: p.depth, fade: p.fade, tree: p.tree, target: p.target })),
+      garden: [60, 296, 446, 184], gate: [618, 90, 46, 48], // nobody idles among the crops; under the gate
+      steps: { healer: [[187, 268], [190, 214], [203, 199]], requests: [[830, 318], [832, 262]] }, wide: { healer: 42, requests: 66 }, // from the ground to the door
+      house: { healer: [116, 70, 208, 200], requests: [706, 116, 272, 198] }, // tap anywhere on it to go in
       spawn: [600, 300], farmer: { work: [360, 390], home: [540, 440] },
       places: { healer: { name: 'Healing House', at: [201, 273], sign: [223, 104] }, requests: { name: 'Gathering Place', at: [841, 326], sign: [841, 160] }, train: { name: 'Training Yard', at: [800, 484], sign: [810, 372] },
         farm: { name: 'Farm', at: [292, 486], sign: [292, 386] }, arena: { name: 'Arena Gate', at: [640, 158], sign: [640, 62] } } } };
   });
-  for (const [k, data] of Object.entries(made.files)) fs.writeFileSync(k === 'garden-tender' ? `${__dirname}/helpers/garden-tender.png` : `${out}/${k}.png`, Buffer.from(data, 'base64'));
-  fs.writeFileSync(out + '/village.json', JSON.stringify(made.info)); console.log(made.info.pieces.length, 'pieces');
+  for (const [k, data] of Object.entries(made.files)) fs.writeFileSync(k === 'garden-tender' ? `${__dirname}/helpers/garden-tender.png` : `${out}/${k}0.png`, Buffer.from(data, 'base64'));
+  fs.writeFileSync(out + '/village0.json', JSON.stringify(made.info)); console.log(made.info.pieces.length, 'pieces');
   await browser.close(); server.close();
 });

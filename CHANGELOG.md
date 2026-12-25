@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Indigo Clay and Rust Sand villages
+
+- Indigo Clay and Rust Sand each get their own small one-screen village, built from the live game's pictures of them, in place of Olive's houses and banners. Indigo has a stream and bridge, a rice field and a round stone yard; Rust has its sun gate, sun stones and a larger farm.
+- Everything Olive's village had works in both: walking in through the doors, beds and healing, the practice yard, the garden tender, village talk and the gate to the arena.
+- Doors, gate, garden and walkways are now kept with each village's map. Olive's pictures are unchanged.
+- The live game is unchanged.
+- Validation: village life with all three factions, 0 problems (every sign, both doors by keys and by tap, talk with everyone, beds, the gate); hall, healing and fight screen checks; both new villages visited in a browser.
+
 ## 2026-12-25 — Godot prototype: working beds and healing
 
 - Fights now leave injuries, by the live game's rules: a serious one keeps a mandirigma out of the arena, a light one makes them fight a little weaker. Each fight pays gold (16 when the left side wins, 6 when it loses) and ends the day. Nobody dies in the prototype, and Datus do not get injured.

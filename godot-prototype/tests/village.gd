@@ -55,8 +55,8 @@ func _init() -> void:
 	# Straight up to a door on the keys, and in; a tap on the house does the same.
 	for way in ["keys", "tap"]:
 		for room in ["healer", "requests"]:
-			var foot: Vector2 = Village.STEPS[room][0]
-			v.datu.position = foot + Vector2(12, 24)
+			var foot: Vector2 = v.steps(room)[0]
+			v.datu.position = Vector2(foot.x + 12, minf(foot.y + 24, 500))
 			v.datu.velocity = Vector2.ZERO
 			v.step(1.0 / 60)
 			var key := InputEventKey.new()
@@ -65,7 +65,7 @@ func _init() -> void:
 			Input.parse_input_event(key)
 			Input.flush_buffered_events()
 			if way == "tap":
-				v._tap(v.world.position + Village.HOUSE[room].get_center() * Village.ZOOM, true)
+				v._tap(v.world.position + v._box(v.layout.house[room]).get_center() * Village.ZOOM, true)
 			var t := 0
 			while v.inside != room and t < 300:
 				v.step(1.0 / 60)
@@ -132,7 +132,7 @@ func _init() -> void:
 		if v.inside or v.folk.size() != people or not v.open_at(v.datu.position):
 			bad["did not come out of %s well" % room] = true
 	# The healer's board: a bed for someone who waits, another bed, and a night.
-	v.datu.position = Village.STEPS.healer[0]
+	v.datu.position = v.steps("healer")[0]
 	v.go_in("healer")
 	for i in 150:
 		v.step(1.0 / 60)
@@ -222,7 +222,7 @@ func _init() -> void:
 			bad["%s never went anywhere" % one.id] = true
 	# Last, through the gate to the arena on foot.
 	v._stop_talking()
-	v.datu.position = Vector2(640, 166)
+	v.datu.position = v._vec(v.layout.places.arena.at) + Vector2(0, 8)
 	v.step(1.0 / 60)
 	var up := InputEventKey.new()
 	up.keycode = KEY_UP
