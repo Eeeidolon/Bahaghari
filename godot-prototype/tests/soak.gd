@@ -6,11 +6,13 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	var main = load("res://main.tscn").instantiate()
 	root.add_child(main)
+	Tribe.saving = false
 	await process_frame
 	main.set_process(false)
 	var bad := 0
 	var counted := 0
 	var fights := 0
+	var learned := 0 ## talents taken into the fights
 	var strikes := 0
 	var hidden := 0
 	var slides := 0
@@ -21,6 +23,16 @@ func _init() -> void:
 		if a.size() < 3: # every fighter in turn against changing opponents
 			var ids: Array = main.NAMES.keys()
 			main.picked = [ids[seed_value % 57], ids[(seed_value * 7 + seed_value / 57 + 3) % 57]]
+		Tribe.folk = {}
+		if seed_value % 3: # two fights in three between trained fighters
+			seed(seed_value)
+			for id in main.picked:
+				Tribe.of(id).level = 3 + seed_value % 8
+				var open: Array = Tribe.nodes().filter(func(n): return not Tribe.blocked(id, n))
+				while open:
+					Tribe.learn(id, open.pick_random())
+					open = Tribe.nodes().filter(func(n): return not Tribe.blocked(id, n))
+				learned += Tribe.skills(id).size()
 		main.new_fight(seed_value)
 		var steps := 0
 		var next_cue := 0
@@ -76,6 +88,7 @@ func _init() -> void:
 			bad += 1
 			print("seed ", seed_value, " did not finish cleanly")
 	print("fights %d, strikes %d, mean length %.0fs, problems %d, attacks not shown %d, planted-foot slides %d, largest body move per frame %.1f px" % [fights, strikes, seconds / fights, bad, hidden, slides, jump])
+	print("talents in use ", learned)
 	print("javelin counts checked ", counted)
 	print("moves shown ", seen)
 	quit(1 if bad else 0)

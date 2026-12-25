@@ -69,6 +69,7 @@ const FACTIONS := ["Olive Rattan", "Indigo Clay", "Rust Sand"]
 const DATU_FACTION := {"datu-0": "olive-rattan", "datu-1": "indigo-clay", "datu-2": "rust-sand"}
 const DATU_ATTACKS := { ## the rules give a Datu plain strikes: show ones that suit the weapon
 	"blade": ["bladeCut", "bladeThrust", "bladeSweep"], "spear": ["spearThrust", "spearSweep", "spearJab"], "shield": ["shieldCut", "shieldBash", "shieldCut"]}
+const BAR := 348.0 ## width of a health bar
 const IVORY := Color("f7e7c6")
 
 var fighters: Array[Fighter] = []
@@ -106,6 +107,10 @@ var crowd := CrowdSound.new()
 var bars: Array = []
 var titles: Array = []
 var picker: Control
+var lodge := Lodge.new()
+var faces: Array = []
+var sheets: Array = [] ## who is fighting, kept so that a replay shows the same fight
+var earning := true
 var pages: Array = []
 var message: Label
 var banner: Label
@@ -134,18 +139,23 @@ func _ready() -> void:
 	camera.limit_right = 1536
 	camera.limit_bottom = 1024
 	add_child(camera)
+	Tribe.restore()
 	_build_hud()
 	randomize()
 	new_fight(int(randi() % 100000))
 
 
-func new_fight(value: int) -> void:
+func new_fight(value: int, again := false) -> void:
 	seed_value = value
+	earning = not again
 	for i in 2:
 		if fighters[i].id != picked[i]:
 			fighters[i].setup(picked[i], fighters[i].facing)
 		titles[i].text = "%s, %s" % [_name(i), "Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]]
-	var sim := BoutSim.new([_sheet(0), _sheet(1)], value)
+		faces[i].texture = Lodge.portrait(picked[i])
+	if not again or sheets.is_empty():
+		sheets = [_sheet(0), _sheet(1)]
+	var sim := BoutSim.new(sheets.duplicate(true), value)
 	result = sim.simulate()
 	units = result.units
 	_schedule()
@@ -184,8 +194,10 @@ func _name(i: int) -> String:
 func _sheet(i: int) -> Dictionary:
 	var id: String = picked[i]
 	if id in DATU_FACTION:
-		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced"}
-	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced", "attributes": BoutSim.BASELINES[fighters[i].type]}
+		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
+			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id)}
+	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
+		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id)}
 
 
 func _move_of(e: Dictionary, roll: int) -> String:
@@ -484,7 +496,7 @@ func _place(i: int, ms: float) -> Vector2:
 # --- Playback ----------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if not picker.visible:
+	if not picker.visible and not lodge.visible:
 		step(minf(delta, 0.05))
 
 
@@ -519,6 +531,12 @@ func step(delta: float) -> void:
 		banner.text = "%s wins" % winner
 		banner.show()
 		message.text = result.events[-1].text
+		if earning: # a replay teaches nothing new
+			earning = false
+			for i in 2:
+				var grown := Tribe.gain(picked[i], 25 if i == ending.winner else 18)
+				if grown:
+					message.text += " %s reaches level %d." % [_name(i), grown]
 
 
 ## Shots left, and what the front hand is holding right now.
@@ -727,6 +745,11 @@ func _impact(s: Dictionary) -> void:
 		shake = 9.0 if strong else 4.0
 		effects.burst(s.contact, 16 if strong else 9, Color("ffe2ad"), 620, heading, 0.9)
 		effects.burst(s.contact, 5, Color("a8332a"), 330 * Fighter.SIZE, heading, 0.7)
+		var called: Array = s.get("boosts", [])
+		for k in called.size():
+			effects.number(fighters[s.actor].position + Vector2(0, -335 - 44 * k) * Fighter.SIZE, called[k], Color("ffcf5e"), 30)
+		if s.has("saved"):
+			effects.number(fighters[b].position + Vector2(0, -345) * Fighter.SIZE, s.saved, Color("d8e8b0"), 34)
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("ffd98a") if not strong else Color("ff9d5c"), 46 if strong else 36)
 		sound.play("finish" if final else ("heavy" if strong else "hit"))
 		arena.cheer(s.contact, 1.0 if final else (0.75 if strong else 0.34), 9.0 if final else (1.1 if strong else 0.6))
@@ -814,15 +837,28 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	for i in 2:
-		var x := 24.0 if i == 0 else 816.0
+		var x := 116.0 if i == 0 else 816.0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		titles.append(_label(layer, Rect2(x, 14, 440, 30), 24, align))
+		var frame := Panel.new()
+		frame.position = Vector2(20 if i == 0 else 1172, 14)
+		frame.size = Vector2(88, 88)
+		frame.add_theme_stylebox_override("panel", Lodge.skin("frame", 8))
+		layer.add_child(frame)
+		var who := TextureRect.new()
+		who.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		who.position = Vector2(8, 8)
+		who.size = Vector2(72, 72)
+		who.flip_h = i == 1
+		frame.add_child(who)
+		faces.append(who)
+		titles.append(_label(layer, Rect2(x, 14, BAR, 30), 24, align))
 		var swap := _button(layer, "swap%d" % i, "Change fighter", _open_picker.bind(i))
-		swap.position = Vector2(24 if i == 0 else 1096, 84)
+		swap.position = Vector2(116 if i == 0 else 1004, 84)
 		swap.custom_minimum_size = Vector2(160, 44)
 		var back := Panel.new()
 		back.position = Vector2(x, 50)
-		back.size = Vector2(440, 26)
+		back.size = Vector2(BAR, 26)
 		back.add_theme_stylebox_override("panel", _box(Color("24130d"), Color("d9ad62"), 6))
 		layer.add_child(back)
 		var ghost := ColorRect.new()
@@ -831,30 +867,40 @@ func _build_hud() -> void:
 		var fill := ColorRect.new()
 		fill.color = Color("7f9440") if i == 0 else Color("b5492f")
 		back.add_child(fill)
-		var number := _label(back, Rect2(8, 0, 424, 26), 17, align)
+		var number := _label(back, Rect2(8, 0, BAR - 16, 26), 17, align)
 		bars.append([fill, ghost, number])
 	message = _label(layer, Rect2(140, 596, 1000, 40), 22, HORIZONTAL_ALIGNMENT_CENTER)
 	banner = _label(layer, Rect2(140, 84, 1000, 80), 58, HORIZONTAL_ALIGNMENT_CENTER)
 	banner.add_theme_constant_override("outline_size", 16)
 	var row := HBoxContainer.new()
-	row.position = Vector2(100, 648)
-	row.size = Vector2(1080, 52)
+	row.position = Vector2(20, 648)
+	row.size = Vector2(1240, 52)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	layer.add_child(row)
 	_button(row, "fight", "New fight", func(): new_fight(int(randi() % 100000)))
+	_button(row, "tribe", "Mandirigmas", _open_lodge)
 	_button(row, "random", "Random pair", random_pair)
-	_button(row, "replay", "Replay", func(): new_fight(seed_value))
+	_button(row, "replay", "Replay", func(): new_fight(seed_value, true))
 	_button(row, "slow", "Slow motion: off", toggle_slow)
 	_button(row, "art", "Showing: new", toggle_art)
 	_button(row, "sound", "Sound: on", toggle_sound)
 	_build_picker(layer)
+	lodge.names = NAMES
+	lodge.titles = TITLES
+	lodge.factions = FACTIONS
+	layer.add_child(lodge)
+	lodge.hide()
+	lodge.wanted.connect(func(id: String, side: int):
+		picked[side] = id
+		lodge.hide()
+		new_fight(int(randi() % 100000)))
 
 
 func _button(row: Node, id: String, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(146, 52)
+	b.custom_minimum_size = Vector2(140, 52)
 	b.add_theme_font_size_override("font_size", 19)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, IVORY)
@@ -939,6 +985,11 @@ func _choose(id: String) -> void:
 	new_fight(int(randi() % 100000))
 
 
+## The fight waits while the village hall is open.
+func _open_lodge() -> void:
+	lodge.open(picked[0])
+
+
 func toggle_slow() -> void:
 	speed = 0.3 if speed == 1.0 else 1.0
 	buttons.slow.text = "Slow motion: %s" % ("on" if speed < 1 else "off")
@@ -962,9 +1013,9 @@ func _hud(delta: float) -> void:
 		var full: float = units[i].max_hp
 		for k in 2:
 			var bar: ColorRect = bars[i][k]
-			var width: float = 434 * (hp[i] if k == 0 else hp_shown[i]) / full
+			var width: float = (BAR - 6) * (hp[i] if k == 0 else hp_shown[i]) / full
 			bar.size = Vector2(width, 20)
-			bar.position = Vector2(3 if i == 0 else 437 - width, 3)
+			bar.position = Vector2(3 if i == 0 else BAR - 3 - width, 3)
 		bars[i][2].text = "%d / %d" % [hp[i], full]
 		if fighters[i].type in RANGED:
 			titles[i].text = "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")]

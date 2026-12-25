@@ -1,0 +1,500 @@
+class_name Lodge
+extends Control
+## The village hall: everyone's portrait, attributes, attacks and talent tree.
+## The tree is three hanging weavings. Skills are carved shields sewn onto the
+## cloth, the small steps between them are beads.
+
+signal wanted(id: String, side: int) ## send this fighter into the arena
+signal closed
+
+const ICONS := ["talas", "liksi", "bagsik", "loob_", "lakas", "tatag", "dugo", "lawin", "loob", "dalubhasa", "tindig", "ganti", "kalabaw", "hininga",
+	"paa", "bawi", "bugso", "bagyo", "cut", "thrust", "blunt", "unarmed", "shot", "blade", "spear", "shield", "skirmisher", "heavy", "brawler", "staff",
+	"archer", "javelin", "datu", "lock", "wall", "target", "skull", "hand", "bolt", "wave", "moon", "snake", "croc", "star", "quake", "tree", "rain"]
+const ATTRIBUTE_ICONS := ["talas", "liksi", "bagsik", "loob_", "lakas", "tatag"]
+## Moves as shown on the fighter's page: name and kind.
+const ATTACKS := {
+	"shieldBash": ["Shield bash", "blunt"], "shieldCut": ["Sword cut", "cut"], "knifeJab": ["Knife jab", "thrust"], "knifeCut": ["Knife cut", "cut"], "knifeLunge": ["Lunge", "thrust"],
+	"spearThrust": ["Long thrust", "thrust"], "spearSweep": ["Sweep", "cut"], "spearJab": ["Close jab", "thrust"],
+	"bladeCut": ["Cut", "cut"], "bladeLunge": ["Lunge", "thrust"], "bladeThrust": ["Thrust", "thrust"], "bladeSweep": ["Sweep", "cut"],
+	"chop": ["Chop", "cut"], "haft": ["Haft strike", "blunt"], "overhead": ["Overhead", "cut"], "punch": ["Punch", "unarmed"], "body": ["Body blow", "unarmed"], "elbow": ["Elbow", "unarmed"], "kick": ["Kick", "unarmed"],
+	"staffJab": ["Jab", "blunt"], "staffSwing": ["Swing", "blunt"], "butt": ["Butt strike", "blunt"], "staffSweep": ["Low sweep", "blunt"],
+	"aim": ["Aimed shot", "shot"], "quickShot": ["Quick shot", "shot"], "shove": ["Bow shove", "blunt"], "cast": ["Throw", "shot"], "shortThrust": ["Thrust", "thrust"], "sidearm": ["Sidearm", "cut"]}
+const MOVES := {"shield": ["shieldBash", "shieldCut"], "skirmisher": ["knifeJab", "knifeCut", "knifeLunge"], "spear": ["spearThrust", "spearSweep", "spearJab"],
+	"blade": ["bladeCut", "bladeThrust", "bladeSweep", "bladeLunge"], "heavy": ["chop", "haft", "overhead"], "brawler": ["punch", "body", "elbow", "kick"],
+	"staff": ["staffJab", "staffSwing", "butt", "staffSweep"], "archer": ["aim", "quickShot", "shove"], "javelin": ["cast", "shortThrust", "sidearm"]}
+const LATER := ["overhead", "elbow", "kick", "staffSweep"] ## only as follow-ups
+const IVORY := Color("fbeed0")
+const STRAW := Color("e6c78f")
+const GOLD := Color("ffd873")
+const INK := Color("2a150c")
+const PLAIN := preload("res://fonts/AlegreyaSans-Medium.ttf")
+const BOLD := preload("res://fonts/AlegreyaSans-ExtraBold.ttf")
+
+var names := {}
+var titles := {}
+var factions := []
+var faction := 0
+var who := ""
+var page := "tree"
+var chosen := "0.0.s"
+var sure := false ## asked once before taking all points back
+var list: VBoxContainer
+var scroll: ScrollContainer
+var body: Control
+var mat: TextureRect
+var tabs := []
+
+
+static func art(what: String) -> Texture2D:
+	return load("res://art/ui/%s.png" % what)
+
+
+static func icon(what: String, small := false) -> AtlasTexture:
+	var t := AtlasTexture.new()
+	var n := 12 if small else 18
+	var k := ICONS.find(what)
+	t.atlas = art("icons_small" if small else "icons")
+	t.region = Rect2(k % 8 * n, k / 8 * n, n, n)
+	return t
+
+
+static func portrait(id: String) -> AtlasTexture:
+	var t := AtlasTexture.new()
+	var k: int = Fighter.data.order.find(id)
+	t.atlas = art("faces")
+	t.region = Rect2(k % 10 * 60, k / 10 * 60, 60, 60)
+	return t
+
+
+static func faction_of(id: String) -> int:
+	return Fighter.data.order.find(id) / 19
+
+
+## Pixel art stretched by its middle, drawn at twice its size.
+static func skin(what: String, edge: int, pad := 10) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	var big := art(what).get_image()
+	if big.is_compressed():
+		big.decompress()
+	big.clear_mipmaps()
+	big.resize(big.get_width() * 2, big.get_height() * 2, Image.INTERPOLATE_NEAREST)
+	s.texture = ImageTexture.create_from_image(big)
+	s.set_texture_margin_all(edge * 2)
+	s.set_content_margin_all(pad)
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	return s
+
+
+func _picture(on: Node, texture: Texture2D, at: Vector2, times: float, tint := Color.WHITE) -> TextureRect:
+	var p := TextureRect.new()
+	p.texture = texture
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	p.position = at
+	p.size = texture.get_size() * times
+	p.modulate = tint
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	on.add_child(p)
+	return p
+
+
+func _text(on: Node, box: Rect2, words: String, size_ := 18, color := IVORY, font: Font = PLAIN, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = words
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size_)
+	l.add_theme_color_override("font_color", color)
+	l.horizontal_alignment = align
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.position = box.position
+	l.size = box.size
+	on.add_child(l)
+	return l
+
+
+func _board(on: Node, box: Rect2, what := "panel") -> Panel:
+	var p := Panel.new()
+	p.position = box.position
+	p.size = box.size
+	p.add_theme_stylebox_override("panel", skins[what])
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	on.add_child(p)
+	return p
+
+
+func _press(on: Node, box: Rect2, words: String, action: Callable, look := "button") -> Button:
+	var b := Button.new()
+	b.text = words
+	b.position = box.position
+	b.size = box.size
+	b.add_theme_font_override("font", BOLD)
+	b.add_theme_font_size_override("font_size", 19)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(state, INK if look == "button_on" else IVORY)
+	b.add_theme_color_override("font_disabled_color", Color("b39a78"))
+	for state in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(state, skins[look if state == "normal" else "button_on" if look == "button_on" else "button"])
+	b.add_theme_stylebox_override("disabled", skins.button_off)
+	b.add_theme_stylebox_override("focus", _outline())
+	b.pressed.connect(action)
+	on.add_child(b)
+	return b
+
+
+func _outline() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.draw_center = false
+	s.border_color = GOLD
+	s.set_border_width_all(3)
+	return s
+
+
+var skins := {}
+
+
+func _ready() -> void:
+	size = Vector2(1280, 720)
+	for what in [["panel", 12], ["frame", 8], ["button", 4], ["button_on", 4], ["button_off", 4]]:
+		skins[what[0]] = skin(what[0], what[1])
+	mat = TextureRect.new()
+	mat.texture_filter = TEXTURE_FILTER_NEAREST
+	mat.stretch_mode = TextureRect.STRETCH_TILE
+	mat.size = Vector2(640, 360)
+	mat.scale = Vector2(2, 2)
+	add_child(mat)
+	_board(self, Rect2(12, 12, 276, 696))
+	for k in 3:
+		var tab := _press(self, Rect2(32 + k * 80, 32, 76, 44), ["Olive", "Indigo", "Rust"][k], func(): _show_faction(k))
+		tab.add_theme_font_size_override("font_size", 17)
+		tabs.append(tab)
+	scroll = ScrollContainer.new()
+	scroll.position = Vector2(36, 84)
+	scroll.size = Vector2(230, 596)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	body = Control.new()
+	add_child(body)
+
+
+func open(id: String, on_page := "tree") -> void:
+	page = on_page
+	_choose(id)
+	_show_faction(faction_of(id))
+	show()
+
+
+func _show_faction(k: int) -> void:
+	faction = k
+	for i in 3:
+		tabs[i].modulate = Color.WHITE if i == k else Color(0.72, 0.68, 0.64)
+	_fill_list()
+	scroll.scroll_vertical = 0
+
+
+func _fill_list() -> void:
+	var kept := scroll.scroll_vertical
+	for c in list.get_children():
+		list.remove_child(c)
+		c.queue_free()
+	var ids: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 19)
+	ids.push_front(ids.pop_back()) # the Datu first
+	for id in ids:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(212, 78)
+		b.mouse_filter = MOUSE_FILTER_PASS # so a finger can drag the list
+		b.add_theme_stylebox_override("normal", skins.button if id == who else skins.button_off)
+		b.add_theme_stylebox_override("hover", skins.button)
+		b.add_theme_stylebox_override("pressed", skins.button)
+		b.add_theme_stylebox_override("focus", _outline())
+		b.pressed.connect(_choose.bind(id))
+		list.add_child(b)
+		_cloth(b, Rect2(6, 6, 66, 66), faction)
+		_picture(b, portrait(id), Vector2(9, 9), 1.0)
+		_text(b, Rect2(80, 6, 128, 26), names[id], 20, GOLD if id == who else IVORY, BOLD)
+		_text(b, Rect2(80, 30, 128, 22), "Leader" if id.begins_with("datu") else titles[Tribe.kind(id)], 15, STRAW)
+		_text(b, Rect2(80, 50, 70, 22), "Level %d" % Tribe.of(id).level, 15, STRAW)
+		var free := Tribe.points(id)
+		if free > 0:
+			_picture(b, art("bead%d2" % faction), Vector2(172, 42), 1.6)
+			_text(b, Rect2(172, 44, 30, 24), str(free), 16, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	scroll.set_deferred("scroll_vertical", kept)
+
+
+## A square of the faction's cloth, for behind a face.
+func _cloth(on: Node, box: Rect2, of_faction: int) -> void:
+	var t := AtlasTexture.new()
+	t.atlas = art("weave%d0" % of_faction)
+	t.region = Rect2(20, 20, 60, 60)
+	var p := _picture(on, t, box.position, 1.0)
+	p.size = box.size
+	var rim := Panel.new()
+	rim.position = box.position
+	rim.size = box.size
+	rim.mouse_filter = MOUSE_FILTER_IGNORE
+	var line := StyleBoxFlat.new()
+	line.draw_center = false
+	line.border_color = INK
+	line.set_border_width_all(3)
+	rim.add_theme_stylebox_override("panel", line)
+	on.add_child(rim)
+
+
+func _choose(id: String) -> void:
+	who = id
+	sure = false
+	if Tribe.of(id).learned.has(chosen) or Tribe.blocked(id, chosen):
+		chosen = "0.0.s"
+		for node in Tribe.nodes(): # start on something that can be learned
+			if not Tribe.blocked(id, node):
+				chosen = node
+				break
+	mat.texture = art("banig%d" % faction_of(id))
+	_fill_list()
+	_draw_page()
+
+
+func _turn(to: String) -> void:
+	page = to
+	sure = false
+	_draw_page()
+
+
+func _draw_page() -> void:
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	_press(body, Rect2(300, 14, 150, 48), "Fighter", _turn.bind("fighter"), "button_on" if page == "fighter" else "button")
+	_press(body, Rect2(456, 14, 150, 48), "Talent tree", _turn.bind("tree"), "button_on" if page == "tree" else "button")
+	_press(body, Rect2(1128, 14, 140, 48), "Close", func(): hide(); closed.emit())
+	if page == "tree":
+		_tree_page()
+	else:
+		_fighter_page()
+
+
+func _title() -> String:
+	return "%s Datu" % factions[faction_of(who)] if who.begins_with("datu") else "%s, %s" % [titles[Tribe.kind(who)], factions[faction_of(who)]]
+
+
+# --- The talent tree ---------------------------------------------------------
+
+## Where each place sits on its weaving, from the top.
+static func spot(node: String) -> Vector2:
+	var p := node.split(".")
+	var tier := int(p[1])
+	var y := 70.0 + tier * 141
+	if p[2] == "s":
+		return Vector2(100, y)
+	return Vector2(100 + (-30 if p[2] == "0" else 30), y + 50 + int(p[3]) * 41)
+
+
+func _tree_page() -> void:
+	var f := faction_of(who)
+	var tree: Array = Talents.TREES[Tribe.kind(who)]
+	for path in 3:
+		var x := 308.0 + path * 210
+		var plaque := _press(body, Rect2(x, 70, 200, 58), "", func(): pass)
+		plaque.mouse_filter = MOUSE_FILTER_IGNORE
+		plaque.focus_mode = FOCUS_NONE
+		_text(plaque, Rect2(0, 3, 200, 28), tree[path][0], 23, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(plaque, Rect2(0, 30, 200, 22), tree[path][1], 16, IVORY, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
+		var cloth := _picture(body, art("weave%d%d" % [f, path]), Vector2(x, 130), 2)
+		cloth.size.y = 584
+		var threads := Threads.new()
+		threads.id = who
+		threads.path = path
+		cloth.add_child(threads)
+		for node in Tribe.nodes():
+			if int(node[0]) == path:
+				_node(cloth, node, f)
+	_details(f)
+
+
+func _node(cloth: Control, node: String, f: int) -> void:
+	var skill := Tribe.skill_at(who, node)
+	var why := Tribe.blocked(who, node)
+	var state := 2 if why == "Learned" else (1 if why == "" or why.begins_with("No skill") else 0)
+	var look := art(("shield%d%d" if skill else "bead%d%d") % [f, state])
+	var big := look.get_size() * 2
+	var at := spot(node)
+	var b := Button.new()
+	b.name = node.replace(".", "_")
+	var reach := Vector2(maxf(big.x, 56), maxf(big.y, 40)) # easy to hit with a finger
+	b.position = at - reach / 2
+	b.size = reach
+	b.flat = true
+	b.focus_mode = FOCUS_ALL
+	for s in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	b.pressed.connect(func():
+		chosen = node
+		sure = false
+		_draw_page())
+	cloth.add_child(b)
+	var place := (reach - big) / 2
+	if node == chosen: # a glow behind it
+		var ring := _picture(b, look, place - Vector2(5, 5), 1, Color(3, 3, 2.2))
+		ring.size = big + Vector2(10, 10)
+	_picture(b, look, place, 2)
+	var tint: Color = [Color("8d6d4c"), IVORY, Color("ffe9b0")][state]
+	if skill:
+		_picture(b, icon(skill[2]), place + big / 2 - Vector2(18, 18), 2, tint)
+		if state == 0 and Tribe.spent(who) < Tribe.GATES[int(node[2])]:
+			_picture(b, icon("lock", true), place + Vector2(big.x - 20, big.y - 24), 2, STRAW)
+	else:
+		_picture(b, icon(ATTRIBUTE_ICONS[Tribe.attribute_at(who, node)], true), place + big / 2 - Vector2(12, 12), 2, tint)
+
+
+func _details(f: int) -> void:
+	_board(body, Rect2(944, 70, 324, 638))
+	_cloth(body, Rect2(976, 100, 88, 88), f)
+	_picture(body, portrait(who), Vector2(976, 100), 88.0 / 60)
+	_text(body, Rect2(1076, 98, 168, 32), names[who], 26, GOLD, BOLD)
+	_text(body, Rect2(1076, 130, 168, 44), _title(), 16, STRAW)
+	var free := Tribe.points(who)
+	_text(body, Rect2(976, 200, 264, 28), "%d skill point%s left" % [free, "" if free == 1 else "s"], 21, IVORY if free else STRAW, BOLD)
+	var line := ColorRect.new()
+	line.color = Color("8a5a34")
+	line.position = Vector2(976, 234)
+	line.size = Vector2(260, 2)
+	body.add_child(line)
+	var skill := Tribe.skill_at(who, chosen)
+	var why := Tribe.blocked(who, chosen)
+	if skill:
+		_text(body, Rect2(976, 246, 264, 34), skill[0], 27, GOLD, BOLD)
+		_text(body, Rect2(976, 278, 264, 26), skill[1], 18, STRAW)
+		_text(body, Rect2(976, 312, 264, 130), Talents.describe(Tribe.kind(who), skill[3]), 20)
+	else:
+		var a: int = Tribe.attribute_at(who, chosen)
+		_text(body, Rect2(976, 246, 264, 34), "%s +1" % Tribe.ATTRIBUTES[a][0], 27, GOLD, BOLD)
+		_text(body, Rect2(976, 278, 264, 26), Tribe.ATTRIBUTES[a][1], 18, STRAW)
+		_text(body, Rect2(976, 312, 264, 130), Tribe.ATTRIBUTES[a][2] + ".", 20)
+	var learn := _press(body, Rect2(976, 448, 260, 54), "Learn for 1 point" if why == "" else why, _learn, "button_on")
+	learn.disabled = why != ""
+	if why.length() > 26:
+		learn.add_theme_font_size_override("font_size", 16)
+	var undo := _press(body, Rect2(976, 510, 260, 44), "Tap again to take back all" if sure else "Take points back", _forget)
+	undo.disabled = Tribe.spent(who) == 0
+	_send(976, 604)
+
+
+func _send(x: float, y: float) -> void:
+	_text(body, Rect2(x, y - 34, 260, 26), "Send to the arena", 17, STRAW)
+	_press(body, Rect2(x, y, 126, 50), "Left side", func(): wanted.emit(who, 0))
+	_press(body, Rect2(x + 134, y, 126, 50), "Right side", func(): wanted.emit(who, 1))
+
+
+func _learn() -> void:
+	if Tribe.learn(who, chosen):
+		sure = false
+		_fill_list()
+		_draw_page()
+
+
+func _forget() -> void:
+	if sure:
+		Tribe.forget(who)
+		chosen = "0.0.s"
+		_fill_list()
+	sure = not sure
+	_draw_page()
+
+
+## The sewn lines between the shields and beads.
+class Threads extends Control:
+	var id := ""
+	var path := 0
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		for node in Tribe.nodes():
+			if int(node[0]) != path:
+				continue
+			for before in Tribe.needs(node):
+				var done: bool = Tribe.of(id).learned.has(before)
+				var a := Lodge.spot(before)
+				var b := Lodge.spot(node)
+				draw_line(a, b, Lodge.INK, 8)
+				var steps := int(a.distance_to(b) / 9)
+				for k in steps: # stitches
+					draw_line(a.lerp(b, (k + 0.15) / steps), a.lerp(b, (k + 0.75) / steps), Lodge.GOLD if done else Color("9b7a52"), 4)
+
+
+# --- The fighter's page ------------------------------------------------------
+
+func _fighter_page() -> void:
+	var f := faction_of(who)
+	var leads := who.begins_with("datu")
+	var type: String = "blade" if leads else Tribe.kind(who)
+	var me := Tribe.of(who)
+	_board(body, Rect2(300, 70, 330, 638))
+	_cloth(body, Rect2(330, 100, 270, 270), f)
+	_picture(body, portrait(who), Vector2(345, 127), 4)
+	_text(body, Rect2(330, 378, 270, 40), names[who], 32, GOLD, BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(body, Rect2(330, 416, 270, 26), _title(), 17, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(body, Rect2(330, 456, 130, 28), "Level %d" % me.level, 21, IVORY, BOLD)
+	var goal := Tribe.xp_needed(me.level)
+	var top: bool = me.level >= Tribe.TOP
+	_text(body, Rect2(430, 459, 170, 26), "Highest level" if top else "%d of %d honor" % [me.xp, goal], 16, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_RIGHT)
+	var groove := ColorRect.new()
+	groove.color = INK
+	groove.position = Vector2(330, 488)
+	groove.size = Vector2(270, 16)
+	body.add_child(groove)
+	var fill := ColorRect.new()
+	fill.color = [Color("8a9447"), Color("7280ad"), Color("bd5f38")][f]
+	fill.position = Vector2(3, 3)
+	fill.size = Vector2(264 * (1.0 if top else float(me.xp) / goal), 10)
+	groove.add_child(fill)
+	_text(body, Rect2(330, 510, 270, 48), "Fights earn honor: 25 for a win, 18 for a loss. Each level gives %d skill points." % Tribe.PER_LEVEL, 15, STRAW)
+	_send(336, 620)
+
+	_board(body, Rect2(640, 70, 628, 318))
+	_text(body, Rect2(672, 94, 300, 32), "Attributes", 24, GOLD, BOLD)
+	var born := Tribe.born(who, type, leads)
+	var now := Tribe.attributes(who, type, leads)
+	for row in 6:
+		var a: int = Tribe.SHOWN[row]
+		var y := 132.0 + row * 39
+		_picture(body, icon(ATTRIBUTE_ICONS[a]), Vector2(670, y), 2, STRAW)
+		_text(body, Rect2(714, y - 2, 110, 26), Tribe.ATTRIBUTES[a][0], 20, IVORY, BOLD)
+		_text(body, Rect2(714, y + 18, 110, 20), Tribe.ATTRIBUTES[a][1], 14, STRAW)
+		for k in maxi(10, now[a]): # beads: those earned in the tree are brighter
+			_picture(body, art("bead%d%d" % [f, 0 if k >= now[a] else (2 if k >= born[a] else 1)]), Vector2(816 + k * 20, y + 8), 1)
+		_text(body, Rect2(1016, y + 2, 34, 28), str(now[a]), 22, GOLD if now[a] > born[a] else IVORY, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(body, Rect2(1062, y + 6, 182, 24), Tribe.ATTRIBUTES[a][2], 15, STRAW)
+
+	_board(body, Rect2(640, 398, 300, 310))
+	_text(body, Rect2(672, 422, 240, 32), "Skills", 24, GOLD, BOLD)
+	var known := Tribe.skills(who)
+	for k in 12:
+		var at := Vector2(670 + k % 4 * 62, 458 + k / 4 * 62)
+		_picture(body, art("shield%d%d" % [f, 2 if k < known.size() else 0]), at, 1.8)
+		if k < known.size():
+			_picture(body, icon(known[k][2]), at + Vector2(12, 12), 1.8, Color("ffe9b0"))
+	_text(body, Rect2(670, 648, 250, 24), "%s" % (BoutSim.SKILL_NAMES[BoutSim.LEADERSHIP[["olive-rattan", "indigo-clay", "rust-sand"][f]]] if leads else BoutSim.SKILL_NAMES[type]) + ", once per fight", 16, STRAW)
+
+	_board(body, Rect2(950, 398, 318, 310))
+	_text(body, Rect2(982, 422, 240, 32), "Attacks", 24, GOLD, BOLD)
+	var force: float = BoutSim.CLASSES[type].attack * (1 + (now[4] - (3 if leads else BoutSim.BASELINES[type][4])) * 0.04)
+	if leads:
+		_attack(0, "Leader's strike", "thrust" if Fighter.data.bodies[who].style == "spear" else "cut", force * 0.43)
+	else:
+		for k in MOVES[type].size():
+			var id: String = MOVES[type][k]
+			_attack(k, ATTACKS[id][0], ATTACKS[id][1], force * BoutSim.WEAPONS[id].damage * ((0.43 if id == "overhead" else 0.32) if id in LATER else 0.43))
+
+
+func _attack(row: int, words: String, kind: String, damage: float) -> void:
+	var y := 462.0 + row * 50
+	_picture(body, icon(kind), Vector2(982, y), 2, IVORY)
+	_text(body, Rect2(1030, y - 2, 130, 26), words, 19, IVORY, BOLD)
+	_text(body, Rect2(1030, y + 19, 130, 20), {"cut": "Cut", "thrust": "Thrust", "blunt": "Blunt", "unarmed": "Unarmed", "shot": "Shot"}[kind], 14, STRAW)
+	_text(body, Rect2(1130, y + 5, 108, 28), "%d to %d" % [maxi(1, BoutSim.js_round(damage * 0.8)), maxi(1, BoutSim.js_round(damage * 1.2))], 20, GOLD, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)

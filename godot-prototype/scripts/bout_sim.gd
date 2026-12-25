@@ -108,6 +108,15 @@ var ammo := [0, 0]
 var loose: Array = [] ## missed arrows and javelins on the ground
 var interrupted := [0, 0]
 var pending: Array = [null, null] ## the shot being released right now
+## Skills from the talent tree (see talents.gd). They roll no dice, so a fight
+## without any goes exactly as it does in the live game.
+var talents := [[], []]
+var landed := [0, 0] ## hits so far
+var taken := [0, 0]
+var after := ["", ""] ## what just happened to each: block, dodge or missed
+var breath := [true, true] ## Last Breath not used yet
+var back_at := [INF, INF] ## when Mastery returns the class skill
+var mastered := [false, false]
 var keep_last := [-1, -1] ## last javelin against a bow: 1 keeps it for a thrust
 
 
@@ -118,6 +127,9 @@ func _init(pair: Array, seed_value: int) -> void:
 	for f in pair:
 		units.append(stats(f))
 		hp.append(units[-1].max_hp)
+	for i in 2:
+		for skill in pair[i].get("skills", []):
+			talents[i].append(skill[3].merged({"name": skill[0]}))
 	pos = _drift_positions(0.0)
 	ammo = [CLASSES[pair[0].type].get("ammo", 0), CLASSES[pair[1].type].get("ammo", 0)]
 	if ammo[0] or ammo[1]: # against a bow or javelin the others have to walk in first
@@ -147,9 +159,12 @@ static func js_round(v: float) -> int:
 static func stats(f: Dictionary) -> Dictionary:
 	var base: Dictionary = CLASSES[f.type]
 	var stance: Dictionary = STANCES[f.get("stance", "balanced")]
+	# A Datu's own numbers come as "leads": the live game averages the team's instead.
+	var leads: bool = f.get("isDatu", false)
+	var own: Array = f.get("leads" if leads else "attributes", [])
 	var d := []
 	for i in 6:
-		d.append(0 if f.get("isDatu", false) or not f.has("attributes") else f.attributes[i] - BASELINES[f.type][i])
+		d.append(0 if own.is_empty() else own[i] - (3 if leads else BASELINES[f.type][i]))
 	return {
 		"max_hp": js_round(base.hp * (1 + d[5] * 0.025)),
 		"attack": base.attack * stance.force * (1 + d[4] * 0.04),
@@ -185,6 +200,13 @@ func simulate() -> Dictionary:
 		if not follow or combos[a] != null:
 			combos[a] = null
 			_recover(a)
+		for i in 2: # Mastery: the class skill comes back once
+			if used_skill[i] and not mastered[i] and _has(i, "again"):
+				if back_at[i] == INF:
+					back_at[i] = at + _sum(i, "self", "again")
+				elif at >= back_at[i]:
+					mastered[i] = true
+					used_skill[i] = false
 		if _handle_ranged(a, b, follow):
 			continue
 
@@ -271,6 +293,37 @@ func simulate() -> Dictionary:
 
 func _result(winner: int, outcome: String) -> Dictionary:
 	return {"events": events, "winner": winner, "outcome": outcome, "units": units, "duration": at}
+
+
+func _has(i: int, key: String) -> bool:
+	return talents[i].any(func(t): return t.has(key))
+
+
+## Adds up what a fighter's skills give in this situation. `why` collects the names
+## of those worth calling out.
+func _sum(i: int, on: String, key: String, now := {}, why = null) -> float:
+	var total := 0.0
+	for t in talents[i]:
+		if t.on != on or not t.has(key):
+			continue
+		if t.has("with") and not now.get("weapon", "") in Talents.MOVES[t.with][1]:
+			continue
+		if t.has("step") and now.get("step", 1) < t.step or t.has("after") and now.get("after", "") != t.after:
+			continue
+		if t.has("first") and landed[i] != 1 or t.has("every") and landed[i] % int(t.every) != 0:
+			continue
+		if t.has("low") and not _below_half(i) or t.has("high") and _below_half(i) or t.has("weak") and not _below_half(1 - i):
+			continue
+		total += t[key]
+		if why != null and (t.has("first") or t.has("every") or t.has("after")):
+			why.append(t.name)
+	return total
+
+
+## Attack sooner, but never before the last move has been shown.
+func _hasten(i: int, ms: float) -> void:
+	if ms > 0 and next_attack[i] > at + units[i].recovery:
+		next_attack[i] = maxf(forced_until[i], maxf(at + units[i].recovery, next_attack[i] - ms))
 
 
 func _ready_skill(i: int, type: String) -> bool:
@@ -449,7 +502,14 @@ func _shove_distance(a: int, b: int) -> Vector2:
 
 func _recover(i: int) -> void:
 	var u: Dictionary = units[i]
-	next_attack[i] = at + js_round(u.recovery + maxf(150, u.interval - u.recovery) * ((0.55 + rng() * 0.85) * (0.85 if opening_until[i] > at else 1.0)))
+	next_attack[i] = at + js_round(u.recovery + maxf(150, u.interval - u.recovery) * ((0.55 + rng() * 0.85) * (0.85 if opening_until[i] > at else 1.0) * (_tempo(i))))
+
+
+func _tempo(i: int) -> float:
+	var share := 1.0
+	for t in talents[i]:
+		share *= t.get("tempo", 1.0)
+	return share
 
 
 func _consider_combo(a: int, b: int, step: int, outcome: String) -> void:
@@ -459,7 +519,7 @@ func _consider_combo(a: int, b: int, step: int, outcome: String) -> void:
 		return
 	var blade: bool = fighters[a].type == "blade"
 	var chance: float = 0.35 if outcome == "hit" else (0.25 if blade else 0.08)
-	chance += units[a].pressure
+	chance += units[a].pressure + _sum(a, "self", "combo")
 	if _trait(a, "blade"):
 		chance += 0.16 if outcome == "hit" else 0.06
 	if hp[a] * 2 < units[a].max_hp:
@@ -576,13 +636,20 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		_record(a, b, "block", prefix + bn + " uses Hold the Line and takes no damage.", e)
 		return {"effect": "block", "defense": "shield", "stopped": stopped}
 
+	var now := {"weapon": id, "step": step, "after": after[a]}
+	var sure := _sum(a, "atk", "sure", now) if not shove else 0.0
+	if not shove:
+		after[a] = ""
 	var roll := 1.0 if skill == "skirmisher" else rng()
 	var jab_vs_brawler: bool = target_type == "brawler" and id in ["spearCloseJab", "spearJab"]
 	var thrust_vs_blade := id == "spearThrust" and target_type == "blade"
 	var dodge: float = maxf(0.03, units[b].dodge - units[a].accuracy - (0.15 if precise else 0.0) \
-		+ (-0.06 if skill == "archer" else (0.05 if id == "quickShot" else 0.0)) - (0.04 if jab_vs_brawler else (0.055 if thrust_vs_blade else 0.0)))
+		+ (-0.06 if skill == "archer" else (0.05 if id == "quickShot" else 0.0)) - (0.04 if jab_vs_brawler else (0.055 if thrust_vs_blade else 0.0)) \
+		- sure + _sum(b, "def", "dodge", now))
 	if roll < dodge:
 		pressure[a] = null
+		after[a] = "missed"
+		after[b] = "dodge"
 		var u: Dictionary = units[a]
 		if _trait(a, "blade") and (step == 3 or skill == "blade"):
 			combos[a] = null
@@ -602,14 +669,19 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 			opening_until[b] = at + 1100
 			next_attack[b] = maxf(forced_until[b], minf(next_attack[b], at + maxf(260, (next_attack[b] - at) * 0.72)))
 			e.exploit = true
+		_hasten(b, _sum(b, "dodge", "hasten"))
 		_record(a, b, "dodge", prefix + "%s dodges %s's attack." % [bn, an], e)
 		return {"effect": "dodge", "push": true} if shove else {"effect": "dodge"}
 
 	var brace := 0.055 if target_type == "blade" and _trait(a, "javelin") and not shot else (0.12 if target_type == "staff" and _trait(a, "blade") and step > 1 else 0.0)
-	var blocked: bool = roll < dodge + maxf(0.03, units[b].guard + brace - penalty - (0.15 if precise else 0.0)) + (0.07 if at < rally_until[b] else 0.0)
+	var blocked: bool = roll < dodge + maxf(0.03, units[b].guard + brace - penalty - sure + _sum(b, "def", "block", now) - (0.15 if precise else 0.0)) + (0.07 if at < rally_until[b] else 0.0)
 	if blocked:
 		attacks_blocked[a] += 1
 		_blocked(a, b, step, e)
+		after[a] = "missed"
+		after[b] = "block"
+		_hasten(b, _sum(b, "block", "hasten"))
+		next_attack[a] += _sum(b, "block", "stun")
 	else:
 		pressure[a] = null
 
@@ -622,12 +694,27 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		_record(a, b, "block" if blocked else "hit", prefix + bn + (" blocks the push and takes no damage." if blocked else " is pushed back."), e)
 		return {"effect": "block" if blocked else "hit", "push": true}
 
+	var why := []
+	var boost := 1.0
+	if not blocked:
+		landed[a] += 1
+		boost += _sum(a, "atk", "dmg", now, why) + (_sum(a, "self", "mighty") if skill else 0.0)
+		if why:
+			e.boosts = why
 	var thrust_vs_shield := id == "spearThrust" and target_type == "shield"
 	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else ((0.43 if id == "overhead" else 0.32) * units[a].combo_force if step > 1 else 0.43)
 	var match_up := 1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else (1.12 if jab_vs_brawler else (1.16 if id == "staffJab" and target_type == "blade" else 1.0)))
-	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up))
+	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost))
 	if blocked:
 		damage = 0
+	else:
+		taken[b] += 1
+		if taken[b] % 3 == 0 and _has(b, "less"):
+			damage = maxi(1, damage - 1)
+	if damage >= hp[b] and hp[b] > 1 and breath[b] and _has(b, "breath"):
+		breath[b] = false
+		damage = hp[b] - 1
+		e.saved = Talents.BREATH[0]
 	var remaining: int = hp[b] - damage
 	hp[b] = maxi(0, remaining)
 	if not blocked:
@@ -642,6 +729,8 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 				e.pushback = minf(14, room)
 				e.keep = true
 	if not blocked and hp[b] > 0:
+		next_attack[b] += _sum(a, "land", "stun", now)
+		_hasten(a, _sum(a, "land", "hasten", now))
 		var push: float = {"shove": 30, "kick": 12}.get(id, {"staff": 18, "heavy": 12, "javelin": 14}.get(skill, 0))
 		if push:
 			e.pushback = push
@@ -737,6 +826,10 @@ func _record(a: int, b: int, effect: String, text: String, detail := {}) -> void
 		text += " The missed lunge leaves a longer recovery."
 	if detail.get("weapon", "") == "spearCloseJab":
 		text += " Uses a short jab at close range."
+	for skill in detail.get("boosts", []):
+		text += " %s!" % skill
+	if detail.has("saved"):
+		text += " %s stays up with %s." % [fighters[b].name, detail.saved]
 	events.append({"at": at, "actor": a, "target": b, "effect": effect, "text": text, "hp": hp.duplicate()}.merged(detail))
 
 

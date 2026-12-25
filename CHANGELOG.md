@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: attributes, talent trees and portraits
+
+- Add a Mandirigmas screen with everyone's portrait, level, attributes, attacks and talent tree, in the game's own look: carved wood, banig mats and hanging weavings in each faction's colours. Portraits come from the fighters' own sprites and also stand beside the health bars.
+- Six attributes of our own: Lakas, Tatag, Liksi, Talas, Bagsik and Loob. Each fighter starts with the class's 18 points shifted by one or two.
+- Every class has its own talent tree, and the Datus have one: ten trees of three paths and twelve skills, with attribute steps between them. Skills change real fights and the best are called out over the fighters.
+- Fights earn honor (25 for a win, 18 for a loss; replays earn none). Each level up to 10 gives 2 skill points, everyone starts with 3, and points can be taken back freely.
+- Progress is saved in the browser where the page allows it.
+- Fonts: Alegreya Sans, under the SIL Open Font License (included).
+- Fights without talents still follow the live game's rules exactly.
+- Validation: 8,100 bouts identical to the live rules; every skill and path measured over 540 fights each and retuned; a finished path wins 82 to 99% against an untrained fighter; 171 full fights at 60 fps, two in three with talents, no problems; screens pressed and checked for all 57 fighters; web export, saving and a page without storage tried in Chromium.
+
 ## 2026-12-25 — Godot prototype: crowd sounds
 
 - The villagers can be heard: a murmur through the fight that grows with the action, clapping at good hits, cheers at strong hits and skills, an "ooh" at dodges and a long roar for the winner.

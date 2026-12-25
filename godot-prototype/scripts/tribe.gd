@@ -1,0 +1,209 @@
+class_name Tribe
+extends RefCounted
+## What each mandirigma has become: attributes, level, skill points and skills.
+## The rules in BoutSim only see the finished numbers from sheet().
+
+## In the order the rules use them; SHOWN is the order on screen.
+const ATTRIBUTES := [
+	["Talas", "Sharpness", "Attacks are harder to dodge"],
+	["Liksi", "Agility", "Dodges more often"],
+	["Bagsik", "Fierceness", "Longer, harder combos"],
+	["Loob", "Inner will", "Blocks more often"],
+	["Lakas", "Strength", "Hits harder"],
+	["Tatag", "Endurance", "More health"],
+]
+const SHOWN := [4, 5, 1, 0, 2, 3]
+const START := 3 ## points at level 1
+const PER_LEVEL := 2
+const TOP := 10
+const GATES := [0, 3, 7, 11] ## points spent before each tier opens
+const SAVE := "user://tribe.json"
+const KEY := "dangal-prototype-tribe"
+
+static var folk := {} ## id -> {"level", "xp", "learned": {node: true}}
+static var saving := true
+
+
+## Everyone has the class's 18 points, shifted by one here and there, always the same way.
+static func born(id: String, type: String, leads: bool) -> Array:
+	var base: Array = [3, 3, 3, 3, 3, 3] if leads else BoutSim.BASELINES[type].duplicate()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(id)
+	var free := [0, 1, 2, 3, 4, 5]
+	for k in 1 + dice.randi() % 2:
+		var up := free.filter(func(i): return base[i] < 5)
+		var more: int = up[dice.randi() % up.size()]
+		free.erase(more)
+		var down := free.filter(func(i): return base[i] > 0)
+		var less: int = down[dice.randi() % down.size()]
+		free.erase(less)
+		base[more] += 1
+		base[less] -= 1
+	return base
+
+
+static func of(id: String) -> Dictionary:
+	if not folk.has(id):
+		folk[id] = {"level": 1, "xp": 0, "learned": {}}
+	return folk[id]
+
+
+## Whose tree this is: the class in the name, or "datu".
+static func kind(id: String) -> String:
+	return "datu" if id.begins_with("datu") else id.split("-")[2]
+
+
+## A place in the tree is "path.tier.s" for a skill or "path.tier.row.step" for a small step.
+static func needs(node: String) -> Array:
+	var p := node.split(".")
+	var tier := int(p[1])
+	if p[2] != "s": # the small steps start at the tier's skill
+		return ["%s.%d.s" % [p[0], tier]] if p[3] == "0" else ["%s.%d.%s.0" % [p[0], tier, p[2]]]
+	return [] if tier == 0 else ["%s.%d.0.1" % [p[0], tier - 1], "%s.%d.1.1" % [p[0], tier - 1]]
+
+
+static func spent(id: String) -> int:
+	return of(id).learned.size()
+
+
+static func points(id: String) -> int:
+	return START + PER_LEVEL * (of(id).level - 1) - spent(id)
+
+
+## Empty when it can be learned, otherwise the reason it cannot.
+static func blocked(id: String, node: String) -> String:
+	var learned: Dictionary = of(id).learned
+	if learned.has(node):
+		return "Learned"
+	var tier := int(node.split(".")[1])
+	if spent(id) < GATES[tier]:
+		return "Opens after %d points are spent" % GATES[tier]
+	var before := needs(node)
+	if before and not before.any(func(n): return learned.has(n)):
+		return "Learn the step before it first"
+	return "" if points(id) > 0 else "No skill points left"
+
+
+static func learn(id: String, node: String) -> bool:
+	if blocked(id, node):
+		return false
+	of(id).learned[node] = true
+	save()
+	return true
+
+
+static func forget(id: String) -> void:
+	of(id).learned.clear()
+	save()
+
+
+## The skill at a place, or an empty list for a small step.
+static func skill_at(id: String, node: String) -> Array:
+	var p := node.split(".")
+	return Talents.TREES[kind(id)][int(p[0])][4][int(p[1])] if p[2] == "s" else []
+
+
+## The attribute a small step raises. Each path leans on its first, then its second.
+static func attribute_at(id: String, node: String) -> int:
+	var p := node.split(".")
+	var three: Array = Talents.TREES[kind(id)][int(p[0])][3]
+	return three[[[0, 0, 1, 1], [0, 1, 2, 2], [0, 0, 1, 2]][int(p[1])][int(p[2]) * 2 + int(p[3])]]
+
+
+## In the order of the tree.
+static func skills(id: String) -> Array:
+	var all := []
+	for node in nodes():
+		if of(id).learned.has(node) and skill_at(id, node):
+			all.append(skill_at(id, node))
+	return all
+
+
+static func attributes(id: String, type: String, leads: bool) -> Array:
+	var all := born(id, type, leads)
+	for node in of(id).learned:
+		if not skill_at(id, node):
+			all[attribute_at(id, node)] += 1
+	return all
+
+
+static func xp_needed(level: int) -> int: # as in the live game
+	return 20 + 15 * (level - 1)
+
+
+## Returns the new level, or 0 when it stays the same.
+static func gain(id: String, xp: int) -> int:
+	var f := of(id)
+	var before: int = f.level
+	if before >= TOP:
+		return 0
+	f.xp += xp
+	while f.level < TOP and f.xp >= xp_needed(f.level):
+		f.xp -= xp_needed(f.level)
+		f.level += 1
+	if f.level == TOP:
+		f.xp = 0
+	save()
+	return f.level if f.level > before else 0
+
+
+static func save() -> void:
+	if not saving:
+		return
+	var plain := {}
+	for id in folk:
+		if folk[id].level > 1 or folk[id].xp or folk[id].learned:
+			plain[id] = {"level": folk[id].level, "xp": folk[id].xp, "learned": folk[id].learned.keys()}
+	var words := JSON.stringify(plain)
+	var shelf = _shelf()
+	if shelf:
+		shelf.setItem(KEY, words)
+		return
+	var out := FileAccess.open(SAVE, FileAccess.WRITE)
+	if out:
+		out.store_string(words)
+
+
+## The browser's own storage keeps a change at once; the engine's files there take
+## a second or two and can be lost when the page is closed. The page prepares it
+## (head_include in export_presets.cfg) because some pages are not allowed any.
+static func _shelf():
+	return JavaScriptBridge.get_interface("dangalShelf") if OS.has_feature("web") else null
+
+
+## Saved places are learned again one by one, so a damaged or older file cannot give impossible ones.
+static func restore() -> void:
+	folk = {}
+	if not saving:
+		return
+	var shelf = _shelf()
+	var words = shelf.getItem(KEY) if shelf else (FileAccess.get_file_as_string(SAVE) if FileAccess.file_exists(SAVE) else null)
+	if not words:
+		return
+	var plain = JSON.parse_string(words)
+	if not plain is Dictionary:
+		return
+	saving = false
+	var all := nodes()
+	for id in plain:
+		var was = plain[id]
+		if not was is Dictionary or not was.get("learned") is Array:
+			continue
+		folk[id] = {"level": clampi(int(was.get("level", 1)), 1, TOP), "xp": maxi(0, int(was.get("xp", 0))), "learned": {}}
+		for turn in was.learned.size():
+			for node in was.learned:
+				if node in all:
+					learn(id, node)
+	saving = true
+
+
+static func nodes() -> Array:
+	var all := []
+	for path in 3:
+		for tier in 4:
+			all.append("%d.%d.s" % [path, tier])
+			if tier < 3:
+				for row in 2:
+					for step in 2:
+						all.append("%d.%d.%d.%d" % [path, tier, row, step])
+	return all
