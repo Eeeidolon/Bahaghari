@@ -32,6 +32,8 @@ var state := "stand"
 var wait := randf_range(0.5, 5.0)
 var friend: Villager
 var working := false
+var lying := false ## in a bed: only the head shows above the blanket
+var pillow := Vector2.ZERO ## the chin, from the foot of the bed
 var said := ""
 var said_for := 0.0
 var stuck := 0.0
@@ -92,6 +94,12 @@ func animate(delta: float, moved: Vector2) -> void:
 
 func _draw() -> void:
 	var by: float = TALL * size / 190.0 * plan.get("size", 1.0)
+	if lying:
+		var part := Rect2(CELL.x / 2 - 0.2 * tall, GROUND - 1.12 * tall, 0.4 * tall, 0.485 * tall)
+		var breath := sin(clock * 1.5) * 0.7
+		var small := by * 0.86
+		draw_texture_rect_region(sheet, Rect2(pillow + Vector2(-0.2 * tall * small, -part.size.y * small * 0.9 + breath), part.size * Vector2(small, small * 0.9)), part)
+		return
 	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.34))
 	draw_circle(Vector2.ZERO, 17 * size, Color(0.16, 0.05, 0.08, 0.32))
 	draw_set_transform(Vector2.ZERO, 0, Vector2((side if view == 2 else 1.0) * by, by))

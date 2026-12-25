@@ -226,7 +226,7 @@ func _fill_list() -> void:
 		_picture(b, portrait(id), Vector2(9, 9), 60.0 / FACE)
 		_text(b, Rect2(80, 6, 128, 26), names[id], 20, GOLD if id == who else IVORY, BOLD)
 		_text(b, Rect2(80, 30, 128, 22), "Leader" if id.begins_with("datu") else titles[Tribe.kind(id)], 15, STRAW)
-		_text(b, Rect2(80, 50, 70, 22), "Level %d" % Tribe.of(id).level, 15, STRAW)
+		_text(b, Rect2(80, 50, 90, 22), "Level %d%s" % [Tribe.of(id).level, ", hurt" if Care.is_hurt(id) else ""], 15, STRAW)
 		var free := Tribe.points(id)
 		if free > 0:
 			_picture(b, art("bead%d2" % faction), Vector2(172, 42), 1.6)
@@ -404,9 +404,11 @@ func _details(f: int) -> void:
 
 
 func _send(x: float, y: float) -> void:
-	_text(body, Rect2(x, y - 34, 260, 26), "Send to the arena", 17, STRAW)
-	_press(body, Rect2(x, y, 126, 50), "Left side", func(): wanted.emit(who, 0))
-	_press(body, Rect2(x + 134, y, 126, 50), "Right side", func(): wanted.emit(who, 1))
+	_text(body, Rect2(x, y - 34, 260, 26), Care.words(who) if Care.is_hurt(who) else "Send to the arena", 17, STRAW)
+	var left := _press(body, Rect2(x, y, 126, 50), "Left side", func(): wanted.emit(who, 0))
+	var right := _press(body, Rect2(x + 134, y, 126, 50), "Right side", func(): wanted.emit(who, 1))
+	left.disabled = Care.unfit(who)
+	right.disabled = left.disabled
 
 
 func _learn() -> void:

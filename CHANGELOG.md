@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: working beds and healing
+
+- Fights now leave injuries, by the live game's rules: a serious one keeps a mandirigma out of the arena, a light one makes them fight a little weaker. Each fight pays gold (16 when the left side wins, 6 when it loses) and ends the day. Nobody dies in the prototype, and Datus do not get injured.
+- Each village starts with one healing bed and can buy up to four (20, 40 and 60 gold). Only the beds a village owns stand in the Healing House, patients sleep in them, and up to two more wait beside them.
+- The healer shows who is hurt and for how long, gives a bed to whoever you choose, adds beds, and lets the village rest until tomorrow.
+- Seriously hurt fighters cannot be picked; a clan mate steps in for them. The village shows the day and the gold, and days, gold, beds and injuries are saved.
+- A light injury costs 5% here instead of the live 14%, which won almost no even fights in the prototype.
+- The live game is unchanged.
+- Validation: new `tests/care.gd` (rules, saving, damaged saves), village life with all three factions and full beds, fight screen checks with hurt fighters, 171 full fights, 8,100 bouts still equal to the live rules, and the healing loop played in a browser.
+
 ## 2026-12-25 — Godot prototype: walk in through the doors
 
 - Walking up to the steps of the Healing House or the Gathering Place is enough: the Datu climbs them and goes in through the door, and comes back down them on leaving. Tapping anywhere on the house does the same. Walking under the Arena Gate leads to the arena.

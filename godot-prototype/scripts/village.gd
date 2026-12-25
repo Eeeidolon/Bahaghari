@@ -31,7 +31,10 @@ const GARDENER := ["The rows are coming up well this season.", "Mind your feet, 
 
 const HEALER := ["Everyone who fights ends up here sooner or later. Sit, if you like.", "Bitter leaves for the pain, sweet ones for the courage.", "Rest is part of training. Tell them that for me."]
 const TELLER := ["Sit down, Datu. Every fight makes a new story.", "The old ones say this floor has heard a thousand boasts.", "Food is on the table. Take some before the big ones do."]
-const BEATEN := ["Only bruises. I will be back in the arena soon.", "I saw the blow coming. My feet did not listen."]
+const LIGHTLY := ["Only bruises. I will be back in the arena soon.", "I saw the blow coming. My feet did not listen."]
+const BADLY := ["Do not make me laugh. My ribs are listening.", "The healer says rest. My blade says otherwise."]
+const PILLOWS := [Vector2(238, 306), Vector2(761, 306), Vector2(356, 306), Vector2(645, 306)] ## in the order beds are added
+const WAITING := [[Vector2(446, 350), Vector2(560, 350)], [Vector2(566, 376), Vector2(450, 376)]]
 const WINNER := ["Did you hear that crowd? They were shouting for me!", "It was closer than it looked. Do not tell the others."]
 const INDOORS := 1.7
 const STEPS := {"healer": [Vector2(187, 268), Vector2(190, 214), Vector2(203, 199)], "requests": [Vector2(830, 318), Vector2(832, 262)]} ## from the ground to the door
@@ -65,7 +68,10 @@ var veil := ColorRect.new()
 var climb: Array = [] ## the rest of the way up or down the steps
 var climb_to := "" ## the house at the top, or nothing on the way down
 var going := "" ## where to when the screen has gone dark: a house, "out" or nothing
-var guests := {} ## who the last fight sent to the healer and to the story mat
+var guests := {} ## who the last fight sent to the story mat
+var infirmary := Infirmary.new()
+var purse: Label
+var note := ""
 var goal := "" ## the place being walked to
 var goal_person: Villager
 var goal_mark := Vector2.ZERO
@@ -137,6 +143,8 @@ func enter(which: int) -> void:
 	_furnish()
 	_people()
 	heading.text = "%s village" % main.FACTIONS[which]
+	infirmary.hide()
+	_tell_day()
 	show()
 	step(0.0)
 
@@ -200,11 +208,32 @@ func _at_a_door(want: Vector2) -> void:
 		to_arena.emit("")
 
 
+func _tell_day() -> void:
+	purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
+
+
+## The room once more after something changed: dark for a moment, and the board again.
+func refresh(words: String) -> void:
+	note = words
+	if inside:
+		going = "again"
+
+
 func _through_the_door(delta: float) -> void:
 	veil.color.a = move_toward(veil.color.a, 1.0 if going else 0.0, delta * 5.0)
 	if going and veil.color.a >= 1.0:
 		if going == "out":
 			_step_out()
+		elif going == "again":
+			var room := inside
+			var at := datu.position
+			_step_out()
+			datu.z_index = 0
+			_step_in(room)
+			if open_at(at):
+				datu.position = at
+			_tell_day()
+			infirmary.open(note)
 		else:
 			_step_in(going)
 		going = ""
@@ -213,19 +242,19 @@ func _through_the_door(delta: float) -> void:
 func _step_in(room: String) -> void:
 	if rooms.is_empty():
 		rooms = JSON.parse_string(FileAccess.get_file_as_string("res://art/rooms/rooms.json"))
-		for key in rooms: # the grid of each room is worked out once
-			rooms[key].walk = (load("res://art/rooms/%s_walk.png" % key) as Texture2D).get_image()
 	var plan: Dictionary = rooms[room]
+	var beds: int = Care.beds[faction] if room == "healer" else 0
+	var floor_of := "healer_walk%d" % beds if beds else "requests_walk"
 	outside = {"layout": layout, "walk": walk, "grid": grid, "actors": actors, "folk": folk, "trainees": trainees, "crowns": crowns, "datu": datu}
 	actors.hide()
 	ground.hide()
 	inside = room
-	walk = plan.walk
-	if plan.has("grid"):
-		grid = plan.grid
-	else:
-		_survey()
-		plan.grid = grid
+	if not plan.has(floor_of): # each floor is surveyed once
+		walk = (load("res://art/rooms/%s.png" % floor_of) as Texture2D).get_image()
+		_survey(2)
+		plan[floor_of] = [walk, grid]
+	walk = plan[floor_of][0]
+	grid = plan[floor_of][1]
 	layout = {"pieces": [], "spawn": [500, 470], "places": {"door": {"name": "Outside", "at": plan.door, "sign": plan.door}}}
 	actors = Node2D.new()
 	actors.y_sort_enabled = true
@@ -237,7 +266,11 @@ func _step_in(room: String) -> void:
 	trainees = []
 	crowns = []
 	_forget()
-	for p in plan.pieces: # the room again, cut to what people can stand behind
+	for n in plan.pieces.size(): # the room again, cut to what people can stand behind
+		var p: Dictionary = plan.pieces[n]
+		var bed: bool = room == "healer" and n < 8 # four beds, each with its stool
+		if bed and n / 2 >= beds:
+			continue
 		var piece := Polygon2D.new()
 		var shape: PackedVector2Array = []
 		var cut: PackedVector2Array = []
@@ -246,7 +279,7 @@ func _step_in(room: String) -> void:
 			cut.append((_vec(q) - backdrop.position) / backdrop.scale - Vector2(150, 0))
 		piece.polygon = shape
 		piece.uv = cut
-		piece.texture = backdrop.texture
+		piece.texture = load("res://art/rooms/beds%d.png" % faction) if bed else backdrop.texture
 		piece.position.y = p.depth
 		actors.add_child(piece)
 	datu = _someone(outside.datu.id, _vec(layout.spawn))
@@ -259,19 +292,38 @@ func _step_in(room: String) -> void:
 	# The last fight's loser or winner, and others with nothing better to do.
 	var busy: Array = outside.folk.map(func(v): return v.id) + outside.trainees.map(func(t): return t.f.id)
 	var free: Array = Fighter.data.order.slice(faction * 19, faction * 19 + 18).filter(func(id): return not id in busy and not id in guests.values())
-	var spots: Array = [[Vector2(438, 352), Vector2(530, 352)]] if room == "healer" else [[Vector2(586, 452), Vector2(490, 452)], [Vector2(338, 330), Vector2(420, 332)], [Vector2(420, 332), Vector2(338, 330)]]
+	if room == "healer":
+		_patients(free)
+	var spots: Array = [] if room == "healer" else [[Vector2(586, 452), Vector2(490, 452)], [Vector2(338, 330), Vector2(420, 332)], [Vector2(420, 332), Vector2(338, 330)]]
 	for k in spots.size():
 		var known: bool = k == 0 and guests.has(room)
+		if not known and k >= free.size():
+			break
 		var v := _someone(guests[room] if known else free[k], spots[k][0])
 		v.post = spots[k][1]
 		if known:
-			v.lines = BEATEN if room == "healer" else WINNER
-		elif room == "healer":
-			v.lines = ["Nothing broken. I only came for the tea.", "The healer says two days. I say one."]
+			v.lines = WINNER
 	for v in folk:
 		v.look(v.post)
 	heading.text = layout_name(room)
 	out_button.show()
+
+
+## The hurt: as many as there are beds lie down, and two more wait their turn.
+func _patients(free: Array) -> void:
+	var ids := Care.patients(faction)
+	for k in mini(ids.size(), Care.beds[faction] + WAITING.size()):
+		var rests: bool = k < Care.beds[faction]
+		var spot: Array = [_vec(rooms.healer.care[k]), _vec(rooms.healer.care[k])] if rests else WAITING[k - Care.beds[faction]]
+		var v := _someone(ids[k], spot[0])
+		v.post = spot[1]
+		v.lying = rests
+		v.pillow = PILLOWS[k] - spot[0] if rests else Vector2.ZERO
+		v.lines = BADLY if Care.unfit(ids[k]) else LIGHTLY
+	if ids.is_empty() and free:
+		var v := _someone(free[0], WAITING[0][0])
+		v.post = WAITING[0][1]
+		v.lines = ["Nothing broken. I only came for the tea.", "It is quiet here. I like it."]
 
 
 func layout_name(place: String) -> String:
@@ -315,7 +367,8 @@ func _lay_out() -> void:
 
 
 ## Where a path may lead, in tiles.
-func _survey() -> void:
+## Indoors only the middle of each square has to be free: the way past the beds is narrow.
+func _survey(rim := 0) -> void:
 	grid = AStarGrid2D.new()
 	grid.region = Rect2i(0, 0, int(WORLD.x) / TILE, int(WORLD.y) / TILE)
 	grid.cell_size = Vector2(TILE, TILE)
@@ -326,7 +379,9 @@ func _survey() -> void:
 		for x in grid.region.size.x:
 			var open := true
 			for k in 64:
-				if walk.get_pixel(x * 8 + k % 8, y * 8 + k / 8).r < 0.5:
+				var px := k % 8
+				var py := k / 8
+				if mini(mini(px, py), mini(7 - px, 7 - py)) >= rim and walk.get_pixel(x * 8 + px, y * 8 + py).r < 0.5:
 					open = false
 					break
 			grid.set_point_solid(Vector2i(x, y), not open)
@@ -368,7 +423,8 @@ func _people() -> void:
 		if not guests[key] in ids:
 			guests.erase(key)
 	ids.shuffle()
-	ids = ids.filter(func(id): return not id in guests.values()) # they are indoors
+	var indoors: Array = guests.values() + Care.patients(faction).slice(0, Care.beds[faction] + WAITING.size())
+	ids = ids.filter(func(id): return not id in indoors and not Care.unfit(id))
 	var posts: Array = layout.pieces.filter(func(p): return p.target)
 	for post in posts: # they practise with the arena's own moves
 		var who: String = ""
@@ -585,7 +641,7 @@ func _walk_datu(delta: float) -> void:
 			_climb(delta)
 		return
 	var keys := Vector2.ZERO
-	if delta > 0 and is_inside_tree() and visible and not going:
+	if delta > 0 and is_inside_tree() and visible and not going and not infirmary.visible:
 		for k in [[KEY_LEFT, KEY_A, Vector2.LEFT], [KEY_RIGHT, KEY_D, Vector2.RIGHT], [KEY_UP, KEY_W, Vector2.UP], [KEY_DOWN, KEY_S, Vector2.DOWN]]:
 			if Input.is_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
 				keys += k[2]
@@ -632,7 +688,8 @@ func _live(v: Villager, delta: float) -> void:
 	var want := Vector2.ZERO
 	if v.post != Vector2.INF:
 		v.velocity = Vector2.ZERO
-		v.look(datu.position if v == talking else v.post)
+		if not v.lying:
+			v.look(datu.position if v == talking else v.post)
 		v.working = v.worker and v != talking and fmod(clock + 3.0, 11.0) < 5.0
 		if v.working:
 			v.view = 1 # busy at the table behind
@@ -685,7 +742,7 @@ func _live(v: Villager, delta: float) -> void:
 					want *= 0.3
 				elif gap.length() < 40 and other != v.friend:
 					want = want.rotated(-0.9 if want.cross(gap) >= 0 else 0.9)
-			elif want == Vector2.ZERO and gap.length() < 34 and other != datu and v.state == "stand" and other.state != "walk" and (other.worker or v.get_index() > other.get_index()):
+			elif want == Vector2.ZERO and gap.length() < 34 and other != datu and v.state == "stand" and other.state != "walk" and (other.worker or other.state == "chat" or v.get_index() > other.get_index()):
 				v.wait = 0
 	v.velocity = v.velocity.move_toward(want, delta * 420)
 	var moved := _move(v, delta)
@@ -840,15 +897,30 @@ func _show_prompt() -> void:
 			prompt.hide()
 			return
 		var p: Dictionary = layout.places[near_place]
-		_fill(p.name, {"healer": "%s is resting inside." % main.NAMES[guests.healer] if guests.has("healer") else "The smell of drying herbs comes through the door.", "requests": news if news else "Elders and neighbours trade stories here.",
+		_fill(p.name, {"healer": _hurt_words(), "requests": news if news else "Elders and neighbours trade stories here.",
 			"train": "Two are practising. Look over everyone's strengths and talents.", "farm": "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
 			null, {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", func(): to_arena.emit("")]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id, "tree")]]}.get(near_place, []))
 	elif who.worker:
 		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work.", who,
-			[["Say more" if talking else "Talk", func(): _talk(who)]])
+			[["Say more" if talking else "Talk", func(): _talk(who)]] + ([["Patients", _see_patients]] if who.id == "healer" else []))
 	else:
-		_fill(main.NAMES[who.id], who.said if talking else "%s, level %d" % [main.TITLES[Tribe.kind(who.id)], Tribe.of(who.id).level], who,
-			[["Say more" if talking else "Talk", func(): _talk(who)], ["Talents", func(): to_hall.emit(who.id, "tree")], ["Send to fight", func(): to_arena.emit(who.id)]])
+		var third := ["Send to fight", func(): to_arena.emit(who.id)]
+		if Care.is_hurt(who.id) and inside == "healer":
+			third = ["Patients", _see_patients]
+		_fill(main.NAMES[who.id], who.said if talking else Care.words(who.id) if Care.is_hurt(who.id) else "%s, level %d" % [main.TITLES[Tribe.kind(who.id)], Tribe.of(who.id).level], who,
+			[["Say more" if talking else "Talk", func(): _talk(who)], ["Talents", func(): to_hall.emit(who.id, "tree")], third])
+
+
+func _see_patients() -> void:
+	infirmary.first = 0
+	infirmary.open()
+
+
+func _hurt_words() -> String:
+	var ids := Care.patients(faction)
+	if ids.is_empty():
+		return "Nobody is hurt. The smell of drying herbs comes through the door."
+	return "%s hurt, %d of %d beds in use." % ["One is" if ids.size() == 1 else "%d are" % ids.size(), mini(ids.size(), Care.beds[faction]), Care.beds[faction]]
 
 
 func _fill(title: String, words: String, who: Villager, choices: Array) -> void:
@@ -894,7 +966,7 @@ func go_to(place: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and not lodge.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
+	if visible and not lodge.visible and not infirmary.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E, KEY_ENTER, KEY_SPACE]:
 		act()
 
 
@@ -953,6 +1025,14 @@ func _draw_air() -> void:
 			var drift := fposmod(clock * 0.05 + k * 0.618, 1.0)
 			var at := Vector2(250 + fposmod(k * 173.0, 500) + sin(clock * 0.5 + k) * 14, 440 - drift * 260).round()
 			air.draw_rect(Rect2(at, Vector2(2, 2)), Color(1, 0.88, 0.6, 0.5 * sin(drift * PI)))
+		for v in folk: # the sound of sleep, dot by dot
+			if v.lying and v != talking:
+				for k in 2:
+					var up := fposmod(v.clock * 0.28 + k * 0.5, 1.0)
+					var at := (v.position + v.pillow + Vector2(20 + up * 14 + sin(up * 9) * 3, -34 - up * 34)).round()
+					var dot := 2.0 if up < 0.5 else 3.0
+					for d in [Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0), Vector2(2, 1), Vector2(1, 2), Vector2(0, 3), Vector2(1, 3), Vector2(2, 3), Vector2(3, 3)]:
+						air.draw_rect(Rect2(at + d * dot, Vector2.ONE * dot), Color(1, 0.95, 0.82, sin(up * PI) * 0.95))
 		return
 	for k in 5:
 		var home := [Vector2(150, 300), Vector2(430, 130), Vector2(520, 380), Vector2(950, 380), Vector2(300, 500)][k] as Vector2
@@ -1015,6 +1095,8 @@ func _build_ui() -> void:
 	var sign := lodge._board(ui, Rect2(12, 10, 330, 66), "frame")
 	heading = lodge._text(sign, Rect2(18, 11, 294, 44), "", 24, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var day := lodge._board(ui, Rect2(352, 14, 230, 54), "frame")
+	purse = lodge._text(day, Rect2(10, 14, 210, 30), "", 19, Lodge.GOLD, Lodge.BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	lodge._press(ui, Rect2(1010, 14, 150, 48), "Mandirigmas", func(): to_hall.emit(datu.id, "tree"))
 	lodge._press(ui, Rect2(1166, 14, 100, 48), "Arena", func(): to_arena.emit(""))
 	out_button = lodge._press(ui, Rect2(890, 14, 114, 48), "Outside", pass_door.bind("out"))
@@ -1034,6 +1116,8 @@ func _build_ui() -> void:
 	for k in 3:
 		prompt_buttons.append(lodge._press(prompt, Rect2(0, 0, 142, 48), "", act.bind(k)))
 	prompt.hide()
+	infirmary.village = self
+	add_child(infirmary)
 	veil.color = Color(0.09, 0.05, 0.03, 0)
 	veil.size = Vector2(1280, 720)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE

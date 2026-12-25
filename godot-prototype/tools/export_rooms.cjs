@@ -15,7 +15,7 @@ const server = http.createServer((q, r) => {
   tab.on('pageerror', e => console.log(e.message));
   await tab.goto(`http://localhost:${server.address().port}/scripts/export.html`, { waitUntil: 'networkidle' });
   // The rooms' code only needs these few names from the rest of the game.
-  await tab.evaluate(() => { const spot = () => ({ guide: {}, door: {} }); globalThis.Bahaghari = { healingBeds: () => 4 }; Object.assign(BahaghariArt, { rooms: { healer: spot(), requests: spot(), arena: spot() }, dispatchDesk: {}, dispatchExit: {} }); });
+  await tab.evaluate(() => { const spot = () => ({ guide: {}, door: {} }); globalThis.Bahaghari = { healingBeds: s => s.infirmary }; Object.assign(BahaghariArt, { rooms: { healer: spot(), requests: spot(), arena: spot() }, dispatchDesk: {}, dispatchExit: {} }); });
   await tab.addScriptTag({ url: '/olive-interiors.js' });
   const made = await tab.evaluate(async () => {
     const R = BahaghariOliveInteriors, files = {}, rooms = {}, state = { infirmary: 4 };
@@ -24,13 +24,18 @@ const server = http.createServer((q, r) => {
     // A room fills the height of the village screen: 256 room units are 562.5 ground pixels.
     const K = 562.5 / 256, LEFT = (1000 - 384 * K) / 2, to = (x, y) => [x * K + LEFT, y * K];
     R.configure('olive-rattan', state);
-    for (const [area, file] of [['healer', 'healing-furnished'], ['requests', 'gathering']]) {
+    for (const [area, file] of [['healer', 'healing-empty'], ['requests', 'gathering']]) {
       for (const [n, folder] of ['olive', 'indigo-clay', 'rust-sand'].entries()) {
         const c = canvas(1152, 768), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(await load(`art/scenery/interiors/${folder}/${file}.png`), 0, 0, 1152, 768); files[`${area}${n}`] = png(c);
+        if (area === 'healer') { x.drawImage(await load(`art/scenery/interiors/${folder}/healing-furnished.png`), 0, 0, 1152, 768); files[`beds${n}`] = png(c); }
       }
+      for (let beds = 4; beds >= (area === 'healer' ? 1 : 4); beds--) { // fewer beds, more floor
+        R.configure('olive-rattan', { infirmary: beds });
       const mask = canvas(500, 281), m = mask.getContext('2d'), md = m.createImageData(500, 281);
       for (let i = 0; i < 500 * 281; i++) { const v = R.walkable(area, ((i % 500) * 2 + 1 - LEFT) / K, (Math.floor(i / 500) * 2 + 1) / K) ? 255 : 0; md.data.set([v, v, v, 255], i * 4); }
-      m.putImageData(md, 0, 0); files[`${area}_walk`] = png(mask);
+      m.putImageData(md, 0, 0); files[area === 'healer' ? `healer_walk${beds}` : 'requests_walk'] = png(mask);
+      }
+      R.configure('olive-rattan', state);
       const round = e => Array.from({ length: 16 }, (_, k) => [e.x + e.rx * Math.cos(k / 8 * Math.PI), e.y + e.ry * Math.sin(k / 8 * Math.PI)]);
       const g = R.guide(area, 0);
       rooms[area] = { host: to(g.x, g.y), door: to(192, 243), pieces: R.props(area, state).map(p => ({ depth: p.depth * K, shape: (p.points ?? round(p.ellipse)).map(q => to(...q)) })) };

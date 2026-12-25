@@ -219,16 +219,17 @@ static func stats(f: Dictionary) -> Dictionary:
 static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: Array, kind: String) -> Dictionary:
 	var p: Array = own if own else PROFILES[kind]
 	var shoots: bool = RANGED.has(kind)
+	var well := Care.HURT_FORCE if f.get("hurt", false) else 1.0
 	return {
-		"max_hp": js_round(32 + p[5] * 2.4),
-		"attack": WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
+		"max_hp": js_round((32 + p[5] * 2.4) * well),
+		"attack": well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
 		"accuracy": (p[0] - 5) * 0.025,
 		"combo_force": 1 + (p[2] - 5) * 0.05,
-		"dodge": maxf(0.03, 0.03 + p[1] * 0.026 + stance.defense),
-		"guard": maxf(0.05, 0.04 + p[3] * 0.026 + stance.defense),
-		"interval": js_round(maxf(1250, base.interval * stance.tempo)),
-		"windup": js_round(maxf(220, base.windup * stance.tempo)),
-		"recovery": js_round(maxf(520, base.recovery * stance.tempo)),
+		"dodge": maxf(0.03, (0.03 + p[1] * 0.026 + stance.defense) * well),
+		"guard": maxf(0.05, (0.04 + p[3] * 0.026 + stance.defense) * well),
+		"interval": js_round(maxf(1250, base.interval * stance.tempo / well)),
+		"windup": js_round(maxf(220, base.windup * stance.tempo / well)),
+		"recovery": js_round(maxf(520, base.recovery * stance.tempo / well)),
 		"reach": base.reach,
 		"shot_force": 1 + (p[2] - 5) * 0.04 if shoots else 1.0, # fierceness gives a shot force
 		"draw": clampf(1 - (p[2] - 5) * 0.07, 0.5, 1.3) * RANGED[kind].pace if shoots else 1.0, # and hurries it

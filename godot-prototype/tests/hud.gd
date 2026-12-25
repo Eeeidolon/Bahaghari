@@ -18,6 +18,11 @@ func _init() -> void:
 		for id in main.picked:
 			Tribe.of(id).level = 4
 			Tribe.of(id).xp = 64 # so that both reach a new level at the end
+		Care.on = true
+		Care.hurt = {} # and in half of the fights both come in lightly hurt
+		for id in main.picked:
+			if k % 4 > 1 and not id.begins_with("datu"):
+				Care.hurt[id] = {"type": "minor", "days": 2, "turn": 0}
 		main.new_fight(k)
 		var steps := 0
 		while not main.ended and steps < 12000:

@@ -84,7 +84,11 @@ func _init() -> void:
 			if v.inside or v.climb or v.datu.z_index or not v.open_at(v.datu.position):
 				bad["did not come down the steps of %s" % room] = true
 	# Into both houses by their signs, a word with everyone there, and out by the steps.
-	v.guests = {"healer": Fighter.data.order[v.faction * 19 + 8], "requests": Fighter.data.order[v.faction * 19 + 15]}
+	v.guests = {"requests": Fighter.data.order[v.faction * 19 + 15]}
+	Care.on = true
+	Care.beds[v.faction] = v.faction + 2
+	for k in 6: # more hurt than beds
+		Care.hurt[Fighter.data.order[v.faction * 19 + k * 3 + 1]] = {"type": "serious" if k % 2 else "minor", "days": 3 if k % 2 else 2, "turn": 0}
 	for room in ["healer", "requests"]:
 		var people := v.folk.size()
 		v.go_to(room)
@@ -127,6 +131,39 @@ func _init() -> void:
 			v.step(1.0 / 60)
 		if v.inside or v.folk.size() != people or not v.open_at(v.datu.position):
 			bad["did not come out of %s well" % room] = true
+	# The healer's board: a bed for someone who waits, another bed, and a night.
+	v.datu.position = Village.STEPS.healer[0]
+	v.go_in("healer")
+	for i in 150:
+		v.step(1.0 / 60)
+	v.infirmary.open()
+	await shot.call("board")
+	var last: String = Care.patients(v.faction)[-1]
+	Care.give_bed(last)
+	v.refresh("x")
+	for i in 60:
+		v.step(1.0 / 60)
+	if not v.infirmary.visible or not v.folk.any(func(one): return one.id == last and one.lying):
+		bad["%s did not get the bed" % last] = true
+	var had: int = Care.beds[v.faction]
+	Care.gold = 500
+	Care.add_bed(v.faction)
+	v.refresh("The new bed is ready.")
+	for i in 60:
+		v.step(1.0 / 60)
+	if v.folk.filter(func(one): return one.lying).size() != mini(had + 1, 4):
+		bad["the new bed is empty"] = true
+	for night in 4:
+		v.infirmary._rest()
+		for i in 60:
+			v.step(1.0 / 60)
+	if Care.patients(v.faction).size() > 0 or v.folk.any(func(one): return one.lying):
+		bad["still hurt after four nights"] = true
+	await shot.call("board_well")
+	v.infirmary.hide()
+	v.pass_door("out")
+	for i in 160:
+		v.step(1.0 / 60)
 	# Everyone has a word to say.
 	for one in v.folk:
 		v.goal_person = one

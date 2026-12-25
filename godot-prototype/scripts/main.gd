@@ -115,6 +115,8 @@ var faces: Array = []
 var cloths: Array = []
 var sheets: Array = [] ## who is fighting, kept so that a replay shows the same fight
 var earning := true
+var sheet_hurt := [false, false] ## who came into this fight hurt
+var cells := {} ## the picker's buttons, and what is written under each name
 var pages: Array = []
 var message: Label
 var banner: Label
@@ -144,7 +146,9 @@ func _ready() -> void:
 	camera.limit_right = 1536
 	camera.limit_bottom = 1024
 	add_child(camera)
+	Care.on = start_in_village
 	Tribe.restore()
+	Care.restore()
 	_build_hud()
 	randomize()
 	new_fight(int(randi() % 100000))
@@ -155,10 +159,13 @@ func _ready() -> void:
 func new_fight(value: int, again := false) -> void:
 	seed_value = value
 	earning = not again
+	var stand_in := "" if again else _stand_ins()
+	if not again:
+		sheet_hurt = [Care.is_hurt(picked[0]), Care.is_hurt(picked[1])]
 	for i in 2:
 		if fighters[i].id != picked[i]:
 			fighters[i].setup(picked[i], fighters[i].facing)
-		_fit(titles[i], "%s, %s" % [_name(i), "Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]], 24)
+		_fit(titles[i], "%s, %s" % [_name(i), ("Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]) + (", hurt" if sheet_hurt[i] else "")], 24)
 		faces[i].texture = Lodge.portrait(picked[i])
 		cloths[i].texture = Lodge.cloth(Lodge.faction_of(picked[i]))
 	if not again or sheets.is_empty():
@@ -187,9 +194,25 @@ func new_fight(value: int, again := false) -> void:
 		f.trail = []
 		f.pose = Poses.guard(f.type)
 		f.plant()
-	_fit(message, "%s faces %s." % [_name(0), _name(1)], 22)
+	_fit(message, stand_in if stand_in else "%s faces %s." % [_name(0), _name(1)], 22)
 	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
+
+
+## Whoever is seriously hurt stays in the Healing House and a clan mate steps in.
+func _stand_ins() -> String:
+	var said := ""
+	for i in 2:
+		var id: String = picked[i]
+		if not Care.unfit(id):
+			continue
+		var f := Lodge.faction_of(id)
+		var able: Array = Fighter.data.order.slice(f * 19, f * 19 + 19).filter(func(other): return not Care.is_hurt(other) and not other in picked)
+		if able.is_empty():
+			able = [Fighter.data.order[f * 19 + 18]]
+		picked[i] = able.pick_random()
+		said += "%s is still healing, so %s steps in. " % [NAMES[id], NAMES[picked[i]]]
+	return said.strip_edges()
 
 
 # --- Timing and footwork -----------------------------------------------------
@@ -205,7 +228,7 @@ func _sheet(i: int) -> Dictionary:
 		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
 			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id)}
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
-		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id)}
+		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id)}
 
 
 func _move_of(e: Dictionary, roll: int) -> String:
@@ -541,6 +564,12 @@ func step(delta: float) -> void:
 		_fit(message, result.events[-1].text, 22)
 		if earning: # a replay teaches nothing new
 			earning = false
+			var before := Care.gold
+			var fresh := Care.after_fight(picked, ending.winner, ending.how, randf)
+			if Care.on:
+				var told := fresh.map(func(id): return "%s is %s hurt." % [NAMES[id], "seriously" if Care.unfit(id) else "lightly"])
+				told.append("You earn %d gold." % (Care.gold - before))
+				_fit(message, " ".join(told), 22)
 			for i in 2:
 				var grown := Tribe.gain(picked[i], 25 if i == ending.winner else 18)
 				if grown:
@@ -935,7 +964,7 @@ func _button(row: Node, id: String, text: String, action: Callable) -> Button:
 
 
 func random_pair() -> void:
-	var all: Array = NAMES.keys()
+	var all: Array = NAMES.keys().filter(func(id): return not Care.unfit(id))
 	all.shuffle()
 	picked = [all[0], all[1]]
 	new_fight(int(randi() % 100000))
@@ -980,7 +1009,9 @@ func _build_picker(layer: CanvasLayer) -> void:
 		cell.add_child(face)
 		_label(cell, Rect2(0, 166, 120, 26), 16, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
 		var style: String = Fighter.data.bodies[id].style
-		_label(cell, Rect2(0, 194, 120, 24), 13, HORIZONTAL_ALIGNMENT_CENTER).text = "Leader" if id in DATU_FACTION else TITLES[style]
+		var under := _label(cell, Rect2(0, 194, 120, 24), 13, HORIZONTAL_ALIGNMENT_CENTER)
+		under.text = "Leader" if id in DATU_FACTION else TITLES[style]
+		cells[id] = [cell, under, under.text]
 	_button(picker, "close", "Back to the fight", func(): picker.hide()).position = Vector2(540, 656)
 	buttons.close.custom_minimum_size = Vector2(200, 48)
 	picker.hide()
@@ -994,6 +1025,10 @@ func _show_page(faction: int) -> void:
 
 func _open_picker(i: int) -> void:
 	choosing = i
+	for id in cells: # the seriously hurt cannot be chosen
+		cells[id][0].disabled = Care.unfit(id)
+		cells[id][0].modulate = Color(0.6, 0.55, 0.55) if Care.unfit(id) else Color.WHITE
+		cells[id][1].text = "Healing" if Care.unfit(id) else cells[id][2] + (", hurt" if Care.is_hurt(id) else "")
 	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
 	_show_page(Fighter.data.order.find(picked[i]) / 19)
 	picker.show()
@@ -1021,10 +1056,8 @@ func _open_village() -> void:
 	if ended and ending.winner >= 0:
 		village.news = "Did you see it? %s beat %s in the arena." % [_name(ending.winner), _name(1 - ending.winner)]
 		village.guests = {}
-		if not picked[ending.winner] in DATU_FACTION:
+		if not picked[ending.winner] in DATU_FACTION and not Care.is_hurt(picked[ending.winner]):
 			village.guests.requests = picked[ending.winner]
-		if not picked[1 - ending.winner] in DATU_FACTION and picked[0] != picked[1]:
-			village.guests.healer = picked[1 - ending.winner]
 	crowd.set_enabled(false)
 	hide()
 	hud.hide()
@@ -1062,4 +1095,4 @@ func _hud(delta: float) -> void:
 			bar.position = Vector2(3 if i == 0 else BAR - 3 - width, 3)
 		bars[i][2].text = "%d / %d" % [hp[i], full]
 		if fighters[i].type in RANGED:
-			_fit(titles[i], "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")], 24)
+			_fit(titles[i], "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")] + (", hurt" if sheet_hurt[i] else ""), 24)
