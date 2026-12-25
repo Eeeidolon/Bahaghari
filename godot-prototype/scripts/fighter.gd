@@ -10,7 +10,8 @@ const GROUND := Vector2(98, 148) ## where the feet are in it
 
 static var data: Dictionary = {}
 
-var type := "blade"
+var id := ""
+var type := "blade" ## fighting style
 var facing := 1.0
 var puppet := Puppet.new()
 var picture := Sprite2D.new()
@@ -34,18 +35,23 @@ var _old_pose := 0
 var _old_mix := 1.0
 
 
-func setup(fighter_type: String, side: float) -> void:
+## `who` is a roster id such as "rust-sand-shield-b". Can be called again to change fighter.
+func setup(who: String, side: float) -> void:
 	if data.is_empty():
 		data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
-	type = fighter_type
+	id = who
 	facing = side
-	body = Puppet.BODY[type]
+	body = data.bodies[id].duplicate()
+	for point in ["near", "far", "neck"]:
+		body[point] = Vector2(body[point][0], body[point][1])
+	type = body.style
 	puppet.type = type
 	puppet.body = body
-	puppet.parts = data.parts[type]
-	puppet.atlas = load("res://art/%s_parts.png" % type)
-	_build_picture()
-	original = load("res://art/%s_original.png" % type)
+	puppet.parts = data.parts[id]
+	puppet.atlas = load("res://art/%s_parts.png" % id)
+	if not picture.texture:
+		_build_picture()
+	original = load("res://art/%s_original.png" % id)
 	pose = Poses.guard(type)
 
 
@@ -146,10 +152,16 @@ func show_original_pose(index: int, snap: bool) -> void:
 ## so that the drawn weapon really touches.
 func arm_points(p: Dictionary) -> Dictionary:
 	var turn := deg_to_rad(p.lean)
-	var shoulder: Vector2 = p.hip + body.far.rotated(turn)
+	var shoulder := Puppet.far_shoulder(p, body, turn)
 	var hand: Vector2 = Puppet.weapon_hand(p, body, turn)
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
-	return {"shoulder": shoulder, "hand": hand, "dir": dir, "tip": hand + dir * lerpf(body.tip - p.slide, -p.slide, p.butt), "near": Puppet.near_shoulder(p, body, turn)}
+	var near := Puppet.near_shoulder(p, body, turn)
+	var tip := hand + dir * lerpf(body.tip - p.slide, -p.slide, p.butt)
+	if p.lead > 0.5: # the shield or the second knife lands this one
+		hand = near + (p.off as Vector2).limit_length(body.upper + body.fore - 0.4)
+		dir = Vector2.RIGHT if type == "shield" else Vector2.from_angle(deg_to_rad(p.aim2))
+		tip = hand + dir * (body.shield if type == "shield" else body.tip)
+	return {"shoulder": shoulder, "hand": hand, "dir": dir, "tip": tip, "near": near}
 
 
 ## Hands the current pose to the puppet and repaints.
@@ -194,7 +206,7 @@ func _draw_original() -> void:
 	for layer in [[_old_pose, 1.0 - _old_mix], [original_pose, _old_mix if _old_mix > 0.5 else 1.0]]:
 		if layer[1] <= 0:
 			continue
-		var f: Array = data.original_frames[type][layer[0]]
+		var f: Array = data.original_frames[id][layer[0]]
 		draw_set_transform_matrix(Transform2D().scaled(Vector2(ART * facing, ART)) * Transform2D(0, Vector2(-f[4], -f[3] + 2)))
 		var tint := Color.WHITE.lerp(Color(1.6, 1.3, 1.2), flash)
 		tint.a = layer[1]

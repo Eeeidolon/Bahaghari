@@ -3,10 +3,11 @@ Repairs pixels that were erased from the sprites, paints what was hidden behind
 arms and clothes, and draws extra mouths and eyes into the original faces.
 Needs pillow, numpy, scipy. Run from the repository root:
     python3 godot-prototype/tools/cut_parts.py"""
-import json
+import json, re
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from roster import R as MORE
 
 ROSTER, OUT, SCALE, PAD = "art/sprites/unified/roster/", "godot-prototype/art/", 6, 14
 INK = (6, 4, 6)
@@ -163,10 +164,152 @@ def spear():
     p["weapon"] = cut(pole, [(54, 0), (71, 0), (71, 24), (65, 25), (65, 108), (58, 108), (58, 25), (54, 24)]), (61.5, 106), (61.5, 6)
     return p
 
+# ------------------------------------------------------------- everybody else
+SHEETS = json.loads(re.search(r"DangalRoster=(\{.*\})", open(ROSTER + "atlas.js").read(), re.S)[1])
+INDIGO = [rgb(c) for c in ("#574f60", "#494253", "#3d3747", "#2f2a39")]
+
+def frame(name, index, gaps=(), paint=()):
+    """One pose, repaired twice: every hole filled, and only small nicks filled
+    (for arms and heads, where a bigger hole is real daylight)."""
+    x, y, w, h, _ = SHEETS[name]["frames"][index]
+    im = np.pad(np.array(Image.open(ROSTER + name + ".png").convert("RGBA").crop((x, y, x + w, y + h))), ((PAD, PAD), (PAD, PAD), (0, 0)))
+    for shape, colour in paint: # lost for good: painted back by hand
+        lost = inside(im.shape, shape) & (im[..., 3] < 128)
+        shade = np.array([rgb(colour), tuple(int(c * 1.25) for c in rgb(colour))])
+        yy, xx = np.nonzero(lost); im[yy, xx, :3] = shade[((xx + 2 * yy) % 3 == 0).astype(int)]; im[lost, 3] = 255
+    clear = im[..., 3] < 128
+    closed = nd.binary_fill_holes(nd.binary_closing(~clear, np.ones((3, 3)), 2))
+    holes = clear & closed
+    for g in gaps: holes &= ~inside(clear.shape, g)
+    zones, n = nd.label(holes)
+    sizes = np.concatenate([[0], nd.sum(holes, zones, range(1, n + 1))]) if n else np.zeros(1)
+    whole, nicks = im.copy(), im.copy()
+    good = ~clear & (lum(im) > 18)
+    nearest(nicks, holes & (sizes[zones] <= 30), good)
+    nearest(whole, holes, good)
+    if name.startswith("indigo") or name == "datu-1": # its indigo cloth was erased: dye it back in
+        yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+        fold = np.sin(xx * .75 + yy * .22) + .4 * np.sin(yy * .3)
+        cloth = holes & (sizes[zones] > 3)
+        whole[cloth, :3] = np.array(INDIGO)[np.clip(np.floor(fold + 1.7), 0, 3).astype(int)][cloth]
+    return whole, nicks
+
+def hull(points):
+    pts = sorted(set(points)); out = []
+    for order in (pts, pts[::-1]):
+        side = []
+        for q in order:
+            while len(side) > 1 and (side[-1][0] - side[-2][0]) * (q[1] - side[-2][1]) - (side[-1][1] - side[-2][1]) * (q[0] - side[-2][0]) <= 0: side.pop()
+            side.append(q)
+        out += side[:-1]
+    return out
+
+def inset(shape, by):
+    cx, cy = (sum(p[i] for p in shape) / len(shape) for i in (0, 1))
+    return [(cx + (x - cx) * by, cy + (y - cy) * by) for x, y in shape]
+
+def capsule(im, a, b, ra, rb):
+    for t in np.linspace(0, 1, 9): disc(im, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), ra + (rb - ra) * t)
+    return im
+
+def lids(box):
+    x, y, w, h = box
+    def draw(f, kind):
+        if kind == "open": return
+        near = f[y + h + PAD:y + h + 3 + PAD, x + PAD:x + w + PAD].reshape(-1, 4)
+        near = near[(near[:, 3] > 0)]; near = near[np.argsort(lum(near))][len(near) // 2:, :3]
+        skin = np.median(near, 0) if len(near) else np.array(rgb("#c47b42"))
+        put(f, x, y, w, h, tuple(int(c) for c in skin))
+        put(f, x, y + h - 1, w, 1, "#1b0d0a")
+        put(f, x, y + (0 if kind == "wince" else h - 2), w, 1, tuple(int(c * (.4 if kind == "wince" else .84)) for c in skin))
+        if kind == "wince": put(f, x + w - 1, y + 1, 1, 1, "#1b0d0a")
+    return draw
+
+def other(name, d):
+    whole, nicks = frame(name, 0, d.get("gaps", ()), d.get("paint", ()))
+    W, p, style = d["W"], {}, d["style"]
+    turned, turned_nicks = (frame(name, d["torso"][0]) if "torso" in d else (whole, nicks))
+    TW = d["torso"][1] if "torso" in d else W
+    up = lambda q, n: (q[0], q[1] - n)
+    x0, x1, lip = d["mouth"]
+    head = cut(nicks, d["head"], (), 1)
+    for k, v in faces(head, lip, d["jaw"][0], (x0, x1), lids(d["eye"])).items():
+        beyond = d["jaw"][1] + PAD # hair hanging past the jaw stays where it is
+        v[:, beyond:] = head[:, beyond:]
+        p[k] = v, d["N"], up(d["N"], 20)
+    if "tails" in d:
+        shape, a, on, hangs = d["tails"]
+        im = cut(nicks, shape, (), 1)
+        if hangs: # stored lying down so the same cloth code can swing it
+            im = np.rot90(im, -1).copy(); a = (im.shape[1] - 2 * PAD - a[1], a[0])
+        p["tails"] = im, a, (a[0] - 10, a[1])
+    limbs = frame(name, d["arm"])[1] if "arm" in d else (whole if d.get("sleeve") else nicks)
+    S, E, H = d.get("A", d["S"]), d["E"], d["H"]
+    p["near_upper"] = capsule(disc(cut(limbs, d["upper"]), E, 5), S, E, 6, 5), S, E
+    p["near_fore"] = disc(cut(limbs, d["fore"]), E, 5), E, H
+    p["chest"] = cut(turned, d["chest"], d.get("chest_fill") or inset(hull(d["chest"]), .97)), TW, up(TW, 20)
+    p["skirt"] = cut(turned, d["skirt"], inset(hull(d["skirt"]), .95)), TW, (TW[0], TW[1] + 20)
+    if "mantle" in d:
+        own = d.get("mantle_frame")
+        p["mantle"] = cut(turned if own else whole, d["mantle"], (), 1), TW if own else W, up(TW if own else W, 20)
+    hem, l, r, knee, ankle, al, ar, toe, ground = d["leg"]
+    kx, ax = (l + r) / 2, (al + ar) / 2
+    shin = cut(nicks, [(l, max(knee - 1, hem)), (r, max(knee - 1, hem)), (ar, ankle), (al, ankle)])
+    p["shin"] = capsule(shin, (kx, knee), (ax, ankle), 6, 5.5), (kx, knee), (ax, ankle)
+    thigh = cut(nicks, [(l, min(hem, knee - 2)), (r, min(hem, knee - 2)), (r, knee + 6), (l, knee + 6)]) if hem < knee + 1 else p["shin"][0].copy()
+    thigh[int(knee) + 6 + PAD:] = 0 # nothing may stick out past a bent knee
+    p["thigh"] = capsule(thigh, (kx, knee - 19), (kx, knee), 7.5, 6.5), (kx, knee - 19), (kx, knee)
+    p["foot"] = cut(nicks, [(al - 1, ankle - 1), (ar, ankle - 1), (toe, ankle + 1), (toe, ground + 2), (al - 1, ground + 2)]), (ax, ankle), (ax + 10, ankle)
+    if "shaft" in d:
+        x, first, last, clean, bottom = d["shaft"]
+        pole = nicks.copy() # the hands covered part of the shaft: repeat a clean stretch
+        pole[first + PAD:last + PAD] = nicks[clean + PAD:clean + last - first + PAD]
+        p["weapon"] = cut(pole, d["weapon"], (), 1), (x, bottom), (x, 0)
+        tip = bottom
+    else:
+        root, end = (np.array(v, float) for v in d["blade"])
+        im = cut(nicks, d["weapon"], (), 1)
+        along = (end - root) / np.linalg.norm(end - root); across = np.array([-along[1], along[0]])
+        long = 25 if style == "blade" else 11 # room for one fist or two
+        yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+        rel = np.stack([xx + .5 - PAD - root[0], yy + .5 - PAD - root[1]], -1)
+        t, u = rel @ along, rel @ across
+        grip = (t <= 0) & (t >= -long) & (abs(u) <= 2.4)
+        im[grip] = (*rgb("#6e3d22"), 255)
+        im[grip & (u < -1.2)] = (*rgb("#94592f"), 255); im[grip & ((u > 1.3) | (np.floor(t) % 4 == 0))] = (*rgb("#472413"), 255)
+        im[(abs(t + .5) <= 1.3) & (abs(u) <= 4.4)] = (*rgb("#d9a558"), 255); im[(abs(t + long) <= 1) & (abs(u) <= 3.3)] = (*rgb("#d9a558"), 255)
+        hand = root - along * (7.5 if style == "blade" else 5.5)
+        p["weapon"] = im, tuple(hand), tuple(end)
+        tip = np.linalg.norm(end - hand)
+    if "shield" in d:
+        shape, c = d["shield"]
+        p["shield"] = cut(whole, shape, (), 1), c, (c[0], c[1] - 20)
+    rel = lambda q: [q[0] - W[0], q[1] - W[1]]
+    length = lambda a, b: float(np.clip(np.hypot(a[0] - b[0], a[1] - b[1]), 14.5, 17.5))
+    body = {"style": style, "near": rel(d["S"]), "far": rel(d["F"]), "neck": rel(d["N"]), "upper": length(S, E), "fore": length(E, H), "tip": float(tip)}
+    if "tails" in d:
+        base = d["N"] if d["tails"][2] == "head" else W
+        body["tail"] = {"on": d["tails"][2], "hangs": d["tails"][3], "at": [d["tails"][1][0] - base[0], d["tails"][1][1] - base[1]]}
+    if "shield" in d:
+        ys, xs = np.nonzero(p["shield"][0][..., 3]); body["shield"] = float(xs.max() + 1 - PAD - d["shield"][1][0])
+        body["carry"] = max(0, (ys.max() - ys.min()) / 2 - 22) # tall shields hang lower
+    return p, body
+
+FIRST = {
+    "olive-rattan-blade-a": (blade, {"style": "blade", "near": [-14, -21], "far": [12, -19], "neck": [1, -28.5], "upper": 17, "fore": 15.5, "tip": 39.5}),
+    "indigo-clay-spear-b": (spear, {"style": "spear", "near": [-14, -18], "far": [12, -16], "neck": [0, -28], "upper": 17, "fore": 13.5, "tip": 105,
+        "tail": {"on": "head", "hangs": 0, "at": [-10, -10]}})}
+SWAPS = {26: {6: 5, 8: 7, 10: 9}, 43: {12: 0}, 44: {8: 7}, 45: {8: 7}} # clean stand-ins used by the live game
+
+PICKER = [i for k, f in enumerate(("olive-rattan", "indigo-clay", "rust-sand")) for i in [f"{f}-{c}-{v}" for c in ("blade", "spear", "shield", "skirmisher") for v in "ab"] + [f"datu-{k}"]]
+
 def main():
-    path = OUT + "parts.json"
-    frames, meta = json.load(open(path))["original_frames"], {}
-    for who, parts in (("blade", blade()), ("spear", spear())):
+    meta, bodies, frames = {}, {}, {}
+    for who in [*FIRST, *MORE]:
+        parts, bodies[who] = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
+        swap = SWAPS.get(SHEETS[who]["number"], {})
+        frames[who] = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
+        Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, 704)).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
         meta[who], layers = {}, []
         for name, (im, a, b) in parts.items():
             solid = im[..., 3] > 127
@@ -188,7 +331,14 @@ def main():
         for im, x, y in spots: atlas[y:y + im.shape[0], x:x + im.shape[1]] = im
         Image.fromarray(atlas).save(OUT + who + "_parts.png", optimize=True)
         for limb in ("upper", "fore"): meta[who]["far_" + limb] = meta[who]["near_" + limb]
-    json.dump({"parts": meta, "original_frames": frames}, open(path, "w"), indent=1, default=float)
+    faces_sheet = Image.new("RGBA", (9 * 112, 3 * 112))
+    for i, who in enumerate(PICKER):
+        x, y, w, h, _ = SHEETS[who]["frames"][0]
+        whole, _ = frame(who, 0, MORE.get(who, {}).get("gaps", ()), MORE.get(who, {}).get("paint", ()))
+        face = Image.fromarray(whole).crop((PAD, PAD, PAD + min(w, 110), PAD + h))
+        faces_sheet.paste(face, (i % 9 * 112 + (112 - face.width) // 2, i // 9 * 112 + 110 - h), face)
+    faces_sheet.quantize(250, Image.Quantize.FASTOCTREE).save(OUT + "portraits.png", optimize=True)
+    json.dump({"order": PICKER, "parts": meta, "bodies": bodies, "original_frames": frames}, open(OUT + "parts.json", "w"), separators=(",", ":"), default=float)
 
 if __name__ == "__main__":
     main()

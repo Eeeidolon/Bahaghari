@@ -8,12 +8,8 @@ const FAR := Color(0.8, 0.74, 0.78)
 const THIGH := 19.0
 const SHIN := 17.0
 const ANKLE := 7.0
-const BODY := {
-	"blade": {"near": Vector2(-14, -21), "far": Vector2(12, -19), "neck": Vector2(1, -28.5), "upper": 17.0, "fore": 15.5, "tip": 39.5},
-	"spear": {"near": Vector2(-14, -18), "far": Vector2(12, -16), "neck": Vector2(0, -28), "upper": 17.0, "fore": 13.5, "tip": 105.0},
-}
 
-var type := "blade"
+var type := "blade" ## fighting style: blade, spear, shield or skirmisher
 var parts: Dictionary
 var body: Dictionary
 var atlas: Texture2D
@@ -23,6 +19,7 @@ var ankles := [Vector2.ZERO, Vector2.ZERO]
 var lifts := [0.0, 0.0]
 var walk := 0.0
 var cloth := 0.0
+var squash := 1.0 ## flattens a shield that lies on the ground
 var clock := 0.0
 var flash := 0.0
 var trail: Array = []
@@ -39,12 +36,16 @@ const GRIP := 10.5 ## distance between the fists on a two-handed grip
 
 ## Near shoulder: the chest turns a little when both hands hold the blade.
 static func near_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
-	return p.hip + (frame.near + Vector2(6, 0) * p.two).rotated(turn)
+	return p.hip + (frame.near + Vector2(6 * p.two + p.twist, 0)).rotated(turn)
+
+
+static func far_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
+	return p.hip + (frame.far - Vector2(p.twist * 0.6, 0)).rotated(turn)
 
 
 ## Weapon hand. With both hands on the grip it stays where the second can follow.
 static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
-	var hand: Vector2 = p.hip + frame.far.rotated(turn) + (p.hand as Vector2).limit_length(frame.upper + frame.fore - 0.4)
+	var hand: Vector2 = far_shoulder(p, frame, turn) + (p.hand as Vector2).limit_length(frame.upper + frame.fore - 0.4)
 	if p.two > 0:
 		var near := near_shoulder(p, frame, turn)
 		var back := Vector2.from_angle(deg_to_rad(p.aim)) * GRIP
@@ -63,7 +64,7 @@ func _part(part: String, layer: String, a: Vector2, b: Vector2, tint: Color, str
 	var ta := Vector2(m.a[0], m.a[1])
 	var bone := Vector2(m.b[0], m.b[1]) - ta
 	var along := (b - a).length() / (bone.length() * TEXEL) if stretch else 1.0
-	draw_set_transform_matrix(Transform2D((b - a).angle(), a) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL)) \
+	draw_set_transform_matrix(Transform2D(0, Vector2(1, squash), 0, a) * Transform2D((b - a).angle(), Vector2.ZERO) * Transform2D().scaled(Vector2(TEXEL * along, TEXEL)) \
 		* Transform2D(-bone.angle(), Vector2.ZERO) * Transform2D(0, -ta))
 	var size := Vector2(m.size[0], m.size[1])
 	draw_texture_rect_region(atlas, Rect2(Vector2.ZERO, size), Rect2(Vector2(m[layer][0], m[layer][1]), size), tint)
@@ -109,7 +110,7 @@ func _draw() -> void:
 		var tilt: float = lerpf(-0.07 * lifts[i] * walk, deg_to_rad(p.toe), down)
 		_group([["thigh", joint, bend, true], ["shin", bend, ankle, true], ["foot", ankle, ankle + Vector2.from_angle(tilt) * 10, false]], far if i == 0 else lit)
 
-	var shoulder: Vector2 = (hip + body.far.rotated(turn)).round()
+	var shoulder: Vector2 = far_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var reach: float = body.upper + body.fore - 0.4
 	var hand: Vector2 = weapon_hand(p.merged({"hip": hip}, true), body, turn).round()
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
@@ -119,7 +120,7 @@ func _draw() -> void:
 	var weapon := ["weapon", weapon_at, weapon_at + dir * 10, false]
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
 	var both: bool = type == "blade" and p.two > 0.5
-	if type == "blade" and p.drop < 0.5 and not both:
+	if type != "spear" and p.drop < 0.5 and not both:
 		_group([weapon], lit)
 	_group([["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]], far)
 
@@ -133,8 +134,13 @@ func _draw() -> void:
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
-		var tilt := look.angle() + PI / 2
-		_ribbon("tails", neck + Vector2(-10, -10).rotated(tilt), tilt, 0.6)
+		var on_head: bool = body.tail.on == "head"
+		var tilt := look.angle() + PI / 2 if on_head else turn
+		var at := Vector2(body.tail.at[0], body.tail.at[1]).rotated(tilt) + (neck if on_head else hip)
+		if body.tail.hangs: # a long braid hangs down whatever the head does
+			_ribbon("tails", at, lerpf(tilt * 0.3, tilt, p.flat) - PI / 2, 0.35)
+		else:
+			_ribbon("tails", at, tilt, 0.6)
 	_group([["head_" + face, neck, neck + look * 20, false]], lit)
 
 	if type == "spear" and p.drop < 0.5:
@@ -159,7 +165,25 @@ func _draw() -> void:
 		near_hand = near_hand.lerp(hand - dir * GRIP, p.two)
 	near_hand = near_hand.round()
 	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
-	_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
+	if type == "skirmisher":
+		var second := Vector2.from_angle(deg_to_rad(p.aim2))
+		var second_at: Vector2 = near_hand.lerp(Vector2(p.rest - 34, lerpf(4, 12, p.flat)), p.drop)
+		_group([["weapon", second_at, second_at + second * 10, false]], lit)
+	if parts.has("mantle"): # shawls and capes lie over the shoulder
+		_group([["near_upper", near, near_elbow, true]], lit)
+		var sway: float = turn + deg_to_rad(cloth) * 0.18 * (1 - p.flat)
+		squash = lerpf(1.0, 0.5, p.flat) # a long cape spreads out on the ground
+		_group([["mantle", hip, hip + Vector2.UP.rotated(sway) * 20, false]], lit)
+		squash = 1.0
+		_group([["near_fore", near_elbow, near_hand, true]], lit)
+	else:
+		_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
+	if type == "shield":
+		var lying: float = p.drop
+		var shield_at: Vector2 = (near_hand + Vector2(0, body.carry)).lerp(Vector2(p.rest - 20, lerpf(4, 12, p.flat)), lying)
+		squash = lerpf(1.0, 0.36, lying)
+		_group([["shield", shield_at, shield_at + Vector2.UP.rotated(deg_to_rad(p.tilt) + turn * 0.5 * (1 - lying)) * 20, false]], lit)
+		squash = 1.0
 	_slash()
 
 
@@ -196,9 +220,16 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 	var origin := Vector2(m[layer][0], m[layer][1])
 	var spin := turn * lerpf(0.35, 1.0, pose.flat)
 	var hem := []
+	var cover := []
+	var knee_at := []
 	for i in 2:
 		var local: Vector2 = ((knees[i] as Vector2) - hip).rotated(-spin)
 		hem.append(local.x - (8.0 if i == 0 else -8.0))
+		# Cloth that reaches the knee has to go round it.
+		var edge: float = (size.x - a.x if i == 0 else a.x) * TEXEL - 3
+		var out: float = (local.x if i == 0 else -local.x) + 8 - edge - 6 * float(i)
+		cover.append(maxf(0, out) if (size.y - a.y) * TEXEL > local.y + 1 else 0.0)
+		knee_at.append(maxf(6, local.y))
 	draw_set_transform_matrix(Transform2D())
 	const COLUMNS := 6
 	const ROWS := 3
@@ -211,7 +242,9 @@ func _skirt(layer: String, hip: Vector2, turn: float, knees: Array, tint: Color)
 			var fall := clampf(local.y / 20.0, 0, 1.2)
 			var side := float(c) / COLUMNS
 			var pull := clampf(lerpf(hem[1], hem[0], side), -9, 9)
-			local.x += pull * fall * 0.75 - cloth * 0.09 * fall
+			var bulge: float = cover[0] * smoothstep(0.4, 1.0, side) * smoothstep(0, knee_at[0], local.y) \
+				- cover[1] * smoothstep(0.4, 1.0, 1 - side) * smoothstep(0, knee_at[1], local.y)
+			local.x += pull * fall * 0.75 - cloth * 0.09 * fall + bulge * (1 - pose.flat)
 			var spot := hip + local.rotated(spin)
 			if pose.flat < 0.5: # cloth settles on the ground instead of sinking into it
 				spot.y = minf(spot.y, 1.0 if layer == "ink" else 0.0)

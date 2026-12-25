@@ -7,6 +7,10 @@ extends RefCounted
 ##   hand    weapon hand from its shoulder     aim    weapon angle
 ##   off     free hand from its shoulder (Blade only)
 ##   two     1 while the free hand is on the grip too (Blade only)
+##   aim2    angle of the second knife (Skirmisher only)
+##   tilt    turn of the shield (Shield Fighter only)
+##   twist   how far the rear shoulder comes round
+##   lead    1 when the rear hand (shield or second knife) lands the blow
 ##   slide   how far along the shaft the front hand sits (Spear only)
 ##   grip    gap between the two hands on the shaft (Spear only)
 ##   feet    front and back foot positions
@@ -28,16 +32,23 @@ const VARIANTS := {
 	"spearSweep": ["spearSweep", "legSweep", "slam"],
 	"spearJab": ["spearJab", "highJab", "doubleJab"],
 	"spearCloseJab": ["spearCloseJab", "buttStrike"],
+	"shieldBash": ["shieldBash", "shieldRam", "shieldRise"],
+	"shieldCut": ["shieldCut", "shieldStab", "shinCut", "turnCut"],
+	"knifeJab": ["knifeJab", "crossJab", "oneTwo"],
+	"knifeCut": ["knifeCut", "twinCut", "ankleCut"],
+	"knifeLunge": ["knifeLunge", "pounce"],
 }
-const LOW := ["legCut", "legSweep"]
-const HIGH := ["bladeCut", "backCut", "leapCut", "spinCut", "spearSweep", "slam", "highJab"]
+const LOW := ["legCut", "legSweep", "shinCut", "ankleCut"]
+const HIGH := ["bladeCut", "backCut", "leapCut", "spinCut", "spearSweep", "slam", "highJab", "shieldCut", "shieldRise", "turnCut", "knifeCut", "twinCut", "pounce"]
 const HURT := ["hurt", "gut", "buckle", "stagger"]
-const BLOCKS := ["block", "lowBlock", "parry"]
+const BLOCKS := ["hold", "block", "lowBlock", "parry"]
 const DODGES := ["dodge", "slip", "duck", "hop", "backflip"]
 
 const GUARD := {
-	"blade": {"two": 1.0, "hip": Vector2(0, -45), "lean": 5.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -46.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
-	"spear": {"two": 0.0, "hip": Vector2(-1, -45), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "butt": 0.0, "foot_far": Vector2(14, -7), "foot_near": Vector2(-14, -7)},
+	"blade": {"two": 1.0, "hip": Vector2(0, -45), "lean": 5.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -46.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"spear": {"two": 0.0, "hip": Vector2(-1, -45), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(14, -7), "foot_near": Vector2(-14, -7)},
+	"shield": {"two": 0.0, "hip": Vector2(0, -45), "lean": 6.0, "head": 0.0, "hand": Vector2(18, 13), "aim": -24.0, "off": Vector2(9, 16), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"skirmisher": {"two": 0.0, "hip": Vector2(0, -42), "lean": 11.0, "head": -5.0, "hand": Vector2(18, 7), "aim": -30.0, "off": Vector2(8, 20), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
 }
 
 const MOVES := {
@@ -133,6 +144,17 @@ const MOVES := {
 			[110, {"hip": Vector2(0, -44), "lean": 2.0, "hand": Vector2(20, -20), "aim": -118.0, "off": Vector2(-12, 12)}, "out"],
 			[230, {"hip": Vector2(0, -44), "lean": 2.0, "hand": Vector2(18, -16), "aim": -104.0, "off": Vector2(-8, 16)}, "io"],
 			[450, {}, "io"]],
+		# The Datu calls the order.
+		"rally": [[-420, {}, "io"],
+			[-60, {"hip": Vector2(0, -47), "lean": -8.0, "head": -6.0, "hand": Vector2(12, -28), "aim": -92.0, "off": Vector2(20, -14), "two": 0.0}, "out"],
+			[260, {"hip": Vector2(1, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(14, -27), "aim": -84.0, "off": Vector2(24, -8), "two": 0.0}, "io"],
+			[480, {"hip": Vector2(0, -46), "lean": -6.0, "head": -6.0, "hand": Vector2(12, -28), "aim": -92.0, "off": Vector2(20, -12), "two": 0.0}, "io"],
+			[820, {}, "io"]],
+		# A nod to the opponent before the bout.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(7, -13), "aim": -88.0, "off": Vector2(4, 20), "two": 0.0}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(7, -13), "aim": -88.0, "off": Vector2(4, 20), "two": 0.0}, "io"],
+			[620, {}, "io"]],
 		"block": [[-170, {}, "io"],
 			[-20, {"hip": Vector2(-3, -42), "lean": -3.0, "head": 4.0, "hand": Vector2(19, -4), "aim": -82.0, "off": Vector2(20, 2)}, "out"],
 			[60, {"hip": Vector2(-8, -40), "lean": -10.0, "head": 8.0, "hand": Vector2(13, -5), "aim": -98.0, "off": Vector2(15, 2), "feet": Vector2(13, -18)}, "out"],
@@ -230,11 +252,182 @@ const MOVES := {
 			[110, {"hip": Vector2(0, -44), "lean": 0.0, "hand": Vector2(16, -10), "aim": -82.0, "slide": 50.0}, "out"],
 			[230, {"hip": Vector2(0, -44), "lean": 1.0, "hand": Vector2(15, -6), "aim": -70.0, "slide": 50.0}, "io"],
 			[450, {}, "io"]],
+		# The Datu calls the order.
+		"rally": [[-420, {}, "io"],
+			[-60, {"hip": Vector2(0, -47), "lean": -6.0, "head": -6.0, "hand": Vector2(12, -20), "aim": -86.0, "slide": 50.0, "grip": 26.0}, "out"],
+			[260, {"hip": Vector2(1, -46), "lean": -3.0, "head": -6.0, "hand": Vector2(13, -17), "aim": -82.0, "slide": 50.0, "grip": 26.0}, "io"],
+			[820, {}, "io"]],
+		# A nod to the opponent before the bout.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(14, 4), "aim": -86.0, "slide": 50.0, "grip": 22.0}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(14, 4), "aim": -86.0, "slide": 50.0, "grip": 22.0}, "io"],
+			[620, {}, "io"]],
 		"block": [[-170, {}, "io"],
 			[-20, {"hip": Vector2(-3, -42), "lean": -3.0, "head": 4.0, "hand": Vector2(18, -3), "aim": -66.0, "slide": 50.0, "grip": 26.0}, "out"],
 			[60, {"hip": Vector2(-8, -40), "lean": -10.0, "head": 8.0, "hand": Vector2(13, -2), "aim": -78.0, "slide": 50.0, "grip": 26.0, "feet": Vector2(12, -19)}, "out"],
 			[230, {"hip": Vector2(-5, -42), "lean": -5.0, "head": 4.0, "hand": Vector2(16, 2), "aim": -60.0, "slide": 51.0, "grip": 26.0}, "io"],
 			[430, {}, "io"]],
+	},
+	"shield": {
+		# Straight punch with the shield face.
+		"shieldBash": [[-420, {}, "io"],
+			[-150, {"hip": Vector2(-7, -41), "lean": -5.0, "off": Vector2(0, 15), "hand": Vector2(4, 15), "aim": 25.0, "twist": -3.0}, "io"],
+			[0, {"hip": Vector2(13, -40), "lean": 13.0, "head": -7.0, "off": Vector2(31, 4), "lead": 1.0, "twist": 10.0, "hand": Vector2(-6, 17), "aim": 48.0, "feet": Vector2(28, -17)}, "in"],
+			[110, {"hip": Vector2(13, -40), "lean": 12.0, "head": -7.0, "off": Vector2(30, 5), "lead": 1.0, "twist": 10.0, "hand": Vector2(-8, 18), "aim": 54.0, "feet": Vector2(28, -17)}, "out"],
+			[470, {}, "io"]],
+		# Drop behind the shield and charge.
+		"shieldRam": [[-460, {}, "io"],
+			[-220, {"hip": Vector2(-9, -33), "lean": 16.0, "head": -8.0, "off": Vector2(12, 10), "hand": Vector2(0, 16), "aim": 40.0}, "out"],
+			[0, {"hip": Vector2(17, -36), "lean": 25.0, "head": -14.0, "off": Vector2(27, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-10, 14), "aim": 70.0, "feet": Vector2(34, -20)}, "in"],
+			[130, {"hip": Vector2(18, -36), "lean": 22.0, "head": -12.0, "off": Vector2(28, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-10, 14), "aim": 74.0, "feet": Vector2(34, -20)}, "out"],
+			[560, {}, "io"]],
+		# Drive the rim up under the guard.
+		"shieldRise": [[-430, {}, "io"],
+			[-150, {"hip": Vector2(-1, -33), "lean": 20.0, "head": -12.0, "off": Vector2(10, 24), "hand": Vector2(6, 16), "aim": 30.0, "tilt": 10.0, "feet": Vector2(17, -17)}, "io"],
+			[0, {"hip": Vector2(11, -42), "lean": 5.0, "head": -2.0, "off": Vector2(30, -3), "lead": 1.0, "twist": 11.0, "tilt": -20.0, "hand": Vector2(-4, 19), "aim": 58.0, "feet": Vector2(25, -15)}, "in"],
+			[120, {"hip": Vector2(10, -46), "lean": -4.0, "head": 3.0, "off": Vector2(25, -19), "lead": 1.0, "twist": 9.0, "tilt": -38.0, "hand": Vector2(-6, 20), "aim": 64.0, "feet": Vector2(25, -13)}, "out"],
+			[500, {}, "io"]],
+		# Short cut over the rim.
+		"shieldCut": [[-410, {}, "io"],
+			[-140, {"hip": Vector2(-5, -43), "lean": -8.0, "head": 5.0, "hand": Vector2(0, -22), "aim": -136.0, "off": Vector2(15, 8)}, "io"],
+			[0, {"hip": Vector2(9, -41), "lean": 16.0, "head": -8.0, "hand": Vector2(28, 1), "aim": 3.0, "off": Vector2(2, 15), "feet": Vector2(24, -15)}, "in"],
+			[100, {"hip": Vector2(10, -39), "lean": 22.0, "head": -10.0, "hand": Vector2(19, 20), "aim": 58.0, "off": Vector2(3, 15), "feet": Vector2(24, -15)}, "out"],
+			[500, {}, "io"]],
+		# Stab past the edge of the shield.
+		"shieldStab": [[-400, {}, "io"],
+			[-140, {"hip": Vector2(-7, -41), "lean": 2.0, "hand": Vector2(-8, 8), "aim": -3.0, "off": Vector2(24, 6), "twist": 6.0}, "io"],
+			[0, {"hip": Vector2(12, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(29, 1), "aim": -2.0, "off": Vector2(8, 13), "feet": Vector2(27, -17)}, "in"],
+			[110, {"hip": Vector2(12, -39), "lean": 16.0, "head": -9.0, "hand": Vector2(28, 3), "aim": 0.0, "off": Vector2(8, 13), "feet": Vector2(27, -17)}, "out"],
+			[480, {}, "io"]],
+		# Crouch behind the shield and cut the shins.
+		"shinCut": [[-430, {}, "io"],
+			[-150, {"hip": Vector2(-4, -33), "lean": 20.0, "head": -12.0, "hand": Vector2(-7, 16), "aim": 155.0, "off": Vector2(16, 4), "feet": Vector2(17, -18)}, "io"],
+			[0, {"hip": Vector2(9, -28), "lean": 29.0, "head": -19.0, "hand": Vector2(27, 15), "aim": 13.0, "off": Vector2(16, 2), "feet": Vector2(27, -21)}, "in"],
+			[110, {"hip": Vector2(10, -29), "lean": 24.0, "head": -15.0, "hand": Vector2(29, 4), "aim": -22.0, "off": Vector2(14, 5), "feet": Vector2(27, -21)}, "out"],
+			[520, {}, "io"]],
+		# Turn behind the shield into a backhand.
+		"turnCut": [[-470, {}, "io"],
+			[-270, {"hip": Vector2(-3, -39), "lean": 12.0, "head": -6.0, "hand": Vector2(6, 17), "aim": 20.0, "off": Vector2(16, 8)}, "out"],
+			[-60, {"hip": Vector2(5, -42), "lean": 3.0, "hand": Vector2(21, 4), "aim": -12.0, "off": Vector2(6, 14), "spin": 1.0}, "lin"],
+			[0, {"hip": Vector2(11, -40), "lean": 13.0, "head": -7.0, "hand": Vector2(29, 2), "aim": 1.0, "off": Vector2(2, 16), "spin": 1.0, "feet": Vector2(25, -16)}, "lin"],
+			[120, {"hip": Vector2(11, -38), "lean": 20.0, "head": -10.0, "hand": Vector2(17, 20), "aim": 50.0, "off": Vector2(4, 16), "spin": 1.0, "feet": Vector2(25, -16)}, "out"],
+			[540, {"spin": 1.0}, "io"]],
+		# Hold the Line: plant behind the shield and let it break on you.
+		"hold": [[-240, {}, "io"],
+			[-40, {"hip": Vector2(-2, -34), "lean": 20.0, "head": -10.0, "off": Vector2(28, 2), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 40.0, "feet": Vector2(20, -22)}, "out"],
+			[60, {"hip": Vector2(-5, -33), "lean": 16.0, "head": -8.0, "off": Vector2(25, 3), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 44.0, "feet": Vector2(20, -23)}, "out"],
+			[300, {"hip": Vector2(1, -34), "lean": 22.0, "head": -11.0, "off": Vector2(28, 1), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 40.0, "feet": Vector2(20, -22)}, "io"],
+			[560, {}, "io"]],
+		# Catch it on the shield face.
+		"block": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-2, -41), "lean": 5.0, "head": -3.0, "off": Vector2(27, 3), "twist": 6.0, "hand": Vector2(4, 14), "aim": 20.0}, "out"],
+			[60, {"hip": Vector2(-8, -39), "lean": -4.0, "off": Vector2(20, 5), "twist": 5.0, "hand": Vector2(2, 15), "aim": 26.0, "feet": Vector2(13, -19)}, "out"],
+			[230, {"hip": Vector2(-4, -41), "lean": 3.0, "off": Vector2(24, 5), "twist": 5.0, "hand": Vector2(6, 14), "aim": 12.0}, "io"],
+			[430, {}, "io"]],
+		# Drop the shield to guard the legs.
+		"lowBlock": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-2, -32), "lean": 18.0, "head": -11.0, "off": Vector2(25, 17), "twist": 6.0, "hand": Vector2(2, 10), "aim": 10.0, "feet": Vector2(17, -19)}, "out"],
+			[70, {"hip": Vector2(-7, -31), "lean": 12.0, "head": -7.0, "off": Vector2(20, 19), "twist": 5.0, "hand": Vector2(2, 10), "aim": 16.0, "feet": Vector2(15, -21)}, "out"],
+			[240, {"hip": Vector2(-3, -36), "lean": 9.0, "off": Vector2(18, 17), "hand": Vector2(8, 12)}, "io"],
+			[440, {}, "io"]],
+		# Swat the weapon up with the rim.
+		"parry": [[-180, {}, "io"],
+			[-50, {"hip": Vector2(-4, -42), "lean": 2.0, "off": Vector2(18, 12), "tilt": 8.0}, "out"],
+			[15, {"hip": Vector2(1, -43), "lean": 5.0, "off": Vector2(29, -4), "twist": 8.0, "tilt": -18.0, "hand": Vector2(2, 14), "aim": 20.0}, "in"],
+			[110, {"hip": Vector2(1, -44), "lean": -3.0, "off": Vector2(24, -18), "twist": 6.0, "tilt": -34.0, "hand": Vector2(0, 15), "aim": 24.0}, "out"],
+			[450, {}, "io"]],
+		# The Datu calls the order.
+		"rally": [[-420, {}, "io"],
+			[-60, {"hip": Vector2(0, -47), "lean": -8.0, "head": -6.0, "hand": Vector2(12, -28), "aim": -92.0, "off": Vector2(20, -14), "two": 0.0}, "out"],
+			[260, {"hip": Vector2(1, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(14, -27), "aim": -84.0, "off": Vector2(24, -8), "two": 0.0}, "io"],
+			[480, {"hip": Vector2(0, -46), "lean": -6.0, "head": -6.0, "hand": Vector2(12, -28), "aim": -92.0, "off": Vector2(20, -12), "two": 0.0}, "io"],
+			[820, {}, "io"]],
+		# A nod to the opponent before the bout.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(7, -13), "aim": -88.0, "off": Vector2(-4, 17)}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(7, -13), "aim": -88.0, "off": Vector2(-4, 17)}, "io"],
+			[620, {}, "io"]],
+	},
+	"skirmisher": {
+		# Straight stab with the front knife.
+		"knifeJab": [[-300, {}, "io"],
+			[-100, {"hip": Vector2(-4, -42), "lean": 4.0, "hand": Vector2(4, 8), "aim": -8.0, "off": Vector2(16, 8), "aim2": -30.0}, "io"],
+			[0, {"hip": Vector2(11, -40), "lean": 16.0, "head": -9.0, "hand": Vector2(29, -1), "aim": -3.0, "off": Vector2(2, 16), "aim2": -10.0, "feet": Vector2(26, -16)}, "in"],
+			[80, {"hip": Vector2(11, -40), "lean": 15.0, "head": -8.0, "hand": Vector2(27, 1), "aim": -2.0, "off": Vector2(2, 16), "aim2": -10.0, "feet": Vector2(26, -16)}, "out"],
+			[360, {}, "io"]],
+		# Turn the hips and stab with the rear knife.
+		"crossJab": [[-330, {}, "io"],
+			[-110, {"hip": Vector2(-4, -41), "lean": 2.0, "hand": Vector2(18, 2), "aim": -28.0, "off": Vector2(-2, 12), "aim2": -6.0, "twist": -4.0}, "io"],
+			[0, {"hip": Vector2(14, -39), "lean": 18.0, "head": -10.0, "hand": Vector2(-2, 12), "aim": -20.0, "off": Vector2(31, -1), "aim2": -3.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "in"],
+			[90, {"hip": Vector2(14, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(-2, 13), "aim": -18.0, "off": Vector2(30, 1), "aim2": -1.0, "twist": 14.0, "lead": 1.0, "feet": Vector2(29, -17)}, "out"],
+			[390, {}, "io"]],
+		# Rear knife feints, front knife lands.
+		"oneTwo": [[-370, {}, "io"],
+			[-190, {"hip": Vector2(5, -41), "lean": 12.0, "head": -6.0, "hand": Vector2(2, 10), "aim": -12.0, "off": Vector2(28, 2), "aim2": -6.0, "twist": 10.0, "feet": Vector2(20, -15)}, "out"],
+			[0, {"hip": Vector2(12, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(29, 0), "aim": -3.0, "off": Vector2(0, 14), "aim2": -14.0, "feet": Vector2(27, -17)}, "in"],
+			[90, {"hip": Vector2(12, -39), "lean": 16.0, "head": -8.0, "hand": Vector2(27, 2), "aim": -1.0, "off": Vector2(0, 15), "aim2": -14.0, "feet": Vector2(27, -17)}, "out"],
+			[390, {}, "io"]],
+		# Quick slanting slash.
+		"knifeCut": [[-310, {}, "io"],
+			[-110, {"hip": Vector2(-3, -43), "lean": -6.0, "head": 4.0, "hand": Vector2(1, -20), "aim": -130.0, "off": Vector2(16, 12), "aim2": -20.0}, "io"],
+			[0, {"hip": Vector2(9, -40), "lean": 17.0, "head": -9.0, "hand": Vector2(28, 2), "aim": 5.0, "off": Vector2(-2, 16), "aim2": 0.0, "feet": Vector2(24, -16)}, "in"],
+			[80, {"hip": Vector2(10, -38), "lean": 23.0, "head": -11.0, "hand": Vector2(18, 20), "aim": 60.0, "off": Vector2(-6, 14), "aim2": 10.0, "feet": Vector2(24, -16)}, "out"],
+			[400, {}, "io"]],
+		# Both knives scissor inwards.
+		"twinCut": [[-370, {}, "io"],
+			[-140, {"hip": Vector2(-4, -45), "lean": -9.0, "head": 6.0, "hand": Vector2(10, -24), "aim": -110.0, "off": Vector2(4, -24), "aim2": -125.0}, "out"],
+			[0, {"hip": Vector2(11, -39), "lean": 18.0, "head": -10.0, "hand": Vector2(28, 3), "aim": 6.0, "off": Vector2(29, 4), "aim2": 2.0, "twist": 9.0, "feet": Vector2(26, -17)}, "in"],
+			[90, {"hip": Vector2(12, -36), "lean": 25.0, "head": -12.0, "hand": Vector2(14, 21), "aim": 64.0, "off": Vector2(22, 20), "aim2": 50.0, "twist": 7.0, "feet": Vector2(26, -17)}, "out"],
+			[470, {}, "io"]],
+		# Drop and slice at the ankles.
+		"ankleCut": [[-350, {}, "io"],
+			[-130, {"hip": Vector2(-3, -30), "lean": 24.0, "head": -15.0, "hand": Vector2(-4, 16), "aim": 150.0, "off": Vector2(18, 8), "aim2": -10.0, "feet": Vector2(18, -19)}, "out"],
+			[0, {"hip": Vector2(10, -26), "lean": 32.0, "head": -22.0, "hand": Vector2(28, 14), "aim": 12.0, "off": Vector2(-10, 4), "aim2": 20.0, "feet": Vector2(29, -22)}, "in"],
+			[90, {"hip": Vector2(11, -27), "lean": 27.0, "head": -18.0, "hand": Vector2(29, 2), "aim": -22.0, "off": Vector2(-12, 2), "aim2": 24.0, "feet": Vector2(29, -22)}, "out"],
+			[450, {}, "io"]],
+		# Dart in low behind the point.
+		"knifeLunge": [[-370, {}, "io"],
+			[-150, {"hip": Vector2(-11, -34), "lean": 16.0, "head": -9.0, "hand": Vector2(-4, 10), "aim": -6.0, "off": Vector2(14, 12), "aim2": -14.0, "feet": Vector2(13, -20)}, "io"],
+			[0, {"hip": Vector2(20, -33), "lean": 26.0, "head": -16.0, "hand": Vector2(29, -1), "aim": 0.0, "off": Vector2(-16, 2), "aim2": 16.0, "feet": Vector2(37, -21)}, "in"],
+			[140, {"hip": Vector2(20, -32), "lean": 26.0, "head": -16.0, "hand": Vector2(28, 1), "aim": 3.0, "off": Vector2(-16, 3), "aim2": 18.0, "feet": Vector2(37, -21)}, "out"],
+			[530, {}, "io"]],
+		# Spring up and drive both knives down.
+		"pounce": [[-430, {}, "io"],
+			[-280, {"hip": Vector2(-6, -31), "lean": 20.0, "head": -10.0, "hand": Vector2(6, 12), "off": Vector2(8, 14)}, "out"],
+			[-110, {"hip": Vector2(4, -64), "lean": -4.0, "head": 4.0, "hand": Vector2(12, -26), "aim": -70.0, "off": Vector2(16, -26), "aim2": -80.0, "air": 19.0, "feet": Vector2(13, -9)}, "out"],
+			[0, {"hip": Vector2(16, -38), "lean": 25.0, "head": -14.0, "hand": Vector2(28, 5), "aim": 20.0, "off": Vector2(28, 8), "aim2": 22.0, "twist": 8.0, "feet": Vector2(32, -18)}, "in"],
+			[130, {"hip": Vector2(17, -31), "lean": 32.0, "head": -18.0, "hand": Vector2(22, 17), "aim": 40.0, "off": Vector2(24, 18), "aim2": 44.0, "twist": 8.0, "feet": Vector2(32, -18)}, "out"],
+			[590, {}, "io"]],
+		# Slip and Strike: whirl past the miss and cut twice.
+		"skill": [[-420, {}, "io"],
+			[-250, {"hip": Vector2(-2, -35), "lean": 18.0, "head": -10.0, "hand": Vector2(8, 16), "aim": 30.0, "off": Vector2(14, 14)}, "out"],
+			[-50, {"hip": Vector2(7, -41), "lean": 6.0, "hand": Vector2(24, 2), "aim": -14.0, "off": Vector2(-8, 10), "aim2": 170.0, "spin": 1.0}, "lin"],
+			[0, {"hip": Vector2(13, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(29, 0), "aim": 0.0, "off": Vector2(-4, 14), "spin": 1.0, "feet": Vector2(28, -17)}, "lin"],
+			[110, {"hip": Vector2(15, -37), "lean": 22.0, "head": -11.0, "hand": Vector2(12, 18), "aim": 60.0, "off": Vector2(31, 0), "aim2": 2.0, "twist": 13.0, "spin": 1.0, "feet": Vector2(28, -17)}, "out"],
+			[270, {"hip": Vector2(14, -36), "lean": 24.0, "head": -12.0, "hand": Vector2(10, 18), "aim": 64.0, "off": Vector2(24, 16), "aim2": 40.0, "twist": 10.0, "spin": 1.0, "feet": Vector2(28, -17)}, "io"],
+			[560, {"spin": 1.0}, "io"]],
+		# Cross both knives.
+		"block": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-3, -41), "lean": 0.0, "head": 2.0, "hand": Vector2(19, -5), "aim": -55.0, "off": Vector2(27, -3), "aim2": -105.0, "twist": 9.0}, "out"],
+			[60, {"hip": Vector2(-9, -39), "lean": -8.0, "head": 6.0, "hand": Vector2(14, -5), "aim": -62.0, "off": Vector2(23, -3), "aim2": -112.0, "twist": 9.0, "feet": Vector2(12, -19)}, "out"],
+			[230, {"hip": Vector2(-4, -41), "lean": 0.0, "hand": Vector2(17, 2), "aim": -40.0, "off": Vector2(20, 4), "aim2": -70.0, "twist": 4.0}, "io"],
+			[420, {}, "io"]],
+		# Cross the knives low.
+		"lowBlock": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-3, -34), "lean": 18.0, "head": -10.0, "hand": Vector2(20, 14), "aim": 40.0, "off": Vector2(26, 16), "aim2": 75.0, "twist": 8.0, "feet": Vector2(16, -18)}, "out"],
+			[70, {"hip": Vector2(-8, -33), "lean": 12.0, "head": -6.0, "hand": Vector2(16, 15), "aim": 50.0, "off": Vector2(22, 17), "aim2": 82.0, "twist": 7.0, "feet": Vector2(14, -20)}, "out"],
+			[420, {}, "io"]],
+		# Flick the weapon aside.
+		"parry": [[-180, {}, "io"],
+			[-50, {"hip": Vector2(-4, -42), "lean": 2.0, "hand": Vector2(10, 10), "aim": -20.0}, "out"],
+			[15, {"hip": Vector2(1, -43), "lean": 6.0, "hand": Vector2(26, -7), "aim": -68.0, "off": Vector2(4, 14)}, "in"],
+			[110, {"hip": Vector2(0, -43), "lean": 2.0, "hand": Vector2(20, -19), "aim": -115.0, "off": Vector2(8, 12)}, "out"],
+			[430, {}, "io"]],
+		# A nod to the opponent before the bout.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(15, 8), "aim": -64.0, "off": Vector2(21, 11), "aim2": -28.0, "twist": 5.0}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(15, 8), "aim": -64.0, "off": Vector2(21, 11), "aim2": -28.0, "twist": 5.0}, "io"],
+			[620, {}, "io"]],
 	},
 }
 
@@ -314,6 +507,8 @@ const REACTIONS := {
 const VICTORY := {
 	"blade": {"two": 0.0, "hip": Vector2(0, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(9, -27), "aim": -78.0, "off": Vector2(-7, 21), "feet": Vector2(11, -10)},
 	"spear": {"hip": Vector2(0, -46), "lean": -3.0, "head": -5.0, "hand": Vector2(12, -18), "aim": -80.0, "slide": 50.0, "grip": 26.0, "feet": Vector2(11, -10)},
+	"shield": {"hip": Vector2(0, -46), "lean": -5.0, "head": -6.0, "hand": Vector2(9, -26), "aim": -80.0, "off": Vector2(-3, 20), "feet": Vector2(11, -10)},
+	"skirmisher": {"hip": Vector2(0, -46), "lean": -5.0, "head": -6.0, "hand": Vector2(14, -24), "aim": -66.0, "off": Vector2(-2, -26), "aim2": -110.0, "feet": Vector2(12, -11)},
 }
 
 

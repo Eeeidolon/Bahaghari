@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cw12gr5l68g2b"
-path="res://.godot/imported/spear_parts.png-0b5616e5aff2f39250dff1240dc2bce2.ctex"
+uid="uid://51od4vot3y5n"
+path="res://.godot/imported/rust-sand-shield-b_original.png-9711f45ffcc333fb87d60d6f72ecf3a4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear_parts.png"
-dest_files=["res://.godot/imported/spear_parts.png-0b5616e5aff2f39250dff1240dc2bce2.ctex"]
+source_file="res://art/rust-sand-shield-b_original.png"
+dest_files=["res://.godot/imported/rust-sand-shield-b_original.png-9711f45ffcc333fb87d60d6f72ecf3a4.ctex"]
 
 [params]
 

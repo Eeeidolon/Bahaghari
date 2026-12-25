@@ -2,3 +2,4 @@
 build/
 *.import
 !art/*.import
+__pycache__/

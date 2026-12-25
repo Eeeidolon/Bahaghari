@@ -3,8 +3,39 @@ extends Node2D
 
 const LEAD_IN := 2700.0 ## walk-on time before the first strike
 const UNIT := 4.0 ## arena pixels per rules unit
-const NAMES := {"blade": "Lakan", "spear": "Dakila"}
-const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter"}
+const NAMES := { ## placeholders
+	"olive-rattan-blade-a": "Lakan",
+	"olive-rattan-blade-b": "Bayani",
+	"olive-rattan-spear-a": "Alon",
+	"olive-rattan-spear-b": "Dalisay",
+	"olive-rattan-shield-a": "Mayumi",
+	"olive-rattan-shield-b": "Dayo",
+	"olive-rattan-skirmisher-a": "Hiraya",
+	"olive-rattan-skirmisher-b": "Diwa",
+	"indigo-clay-blade-a": "Bituin",
+	"indigo-clay-blade-b": "Ligaya",
+	"indigo-clay-spear-a": "Silak",
+	"indigo-clay-spear-b": "Dakila",
+	"indigo-clay-shield-a": "Isagani",
+	"indigo-clay-shield-b": "Tala",
+	"indigo-clay-skirmisher-a": "Ulan",
+	"indigo-clay-skirmisher-b": "Sinta",
+	"rust-sand-blade-a": "Amihan",
+	"rust-sand-blade-b": "Lakambini",
+	"rust-sand-spear-a": "Liway",
+	"rust-sand-spear-b": "Kidlat",
+	"rust-sand-shield-a": "Luningning",
+	"rust-sand-shield-b": "Magiting",
+	"rust-sand-skirmisher-a": "Alab",
+	"rust-sand-skirmisher-b": "Habagat",
+	"datu-0": "Datu Agos",
+	"datu-1": "Datu Sinag",
+	"datu-2": "Datu Talim",
+}
+const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter", "shield": "Shield Fighter", "skirmisher": "Skirmisher"}
+const DATU_FACTION := {"datu-0": "olive-rattan", "datu-1": "indigo-clay", "datu-2": "rust-sand"}
+const DATU_ATTACKS := { ## the rules give a Datu plain strikes: show ones that suit the weapon
+	"blade": ["bladeCut", "bladeThrust", "bladeSweep"], "spear": ["spearThrust", "spearSweep", "spearJab"], "shield": ["shieldCut", "shieldBash", "shieldCut"]}
 const IVORY := Color("f7e7c6")
 
 var fighters: Array[Fighter] = []
@@ -19,6 +50,8 @@ var speed := 1.0
 var next_strike := 0
 var hp := [0.0, 0.0]
 var hp_shown := [0.0, 0.0]
+var picked := ["olive-rattan-blade-a", "indigo-clay-spear-b"]
+var choosing := 0
 var shown_action := ["", ""]
 var blend_from := [{}, {}]
 var blend_age := [1.0, 1.0]
@@ -33,6 +66,8 @@ var actors := Node2D.new()
 var effects := Effects.new()
 var sound := CombatSound.new()
 var bars: Array = []
+var titles: Array = []
+var picker: Control
 var message: Label
 var banner: Label
 var buttons := {}
@@ -47,7 +82,7 @@ func _ready() -> void:
 	add_child(actors)
 	for i in 2:
 		var f := Fighter.new()
-		f.setup(["blade", "spear"][i], 1.0 if i == 0 else -1.0)
+		f.setup(picked[i], 1.0 if i == 0 else -1.0)
 		actors.add_child(f)
 		fighters.append(f)
 	add_child(effects)
@@ -64,9 +99,11 @@ func _ready() -> void:
 
 func new_fight(value: int) -> void:
 	seed_value = value
-	var sim := BoutSim.new([
-		{"name": NAMES.blade, "type": "blade", "personality": 1, "stance": "balanced", "attributes": BoutSim.BASELINES.blade},
-		{"name": NAMES.spear, "type": "spear", "personality": 1, "stance": "balanced", "attributes": BoutSim.BASELINES.spear}], value)
+	for i in 2:
+		if fighters[i].id != picked[i]:
+			fighters[i].setup(picked[i], fighters[i].facing)
+		titles[i].text = "%s, %s" % [_name(i), "Leader" if picked[i] in DATU_FACTION else TITLES[fighters[i].type]]
+	var sim := BoutSim.new([_sheet(0), _sheet(1)], value)
 	result = sim.simulate()
 	units = result.units
 	_schedule()
@@ -88,25 +125,46 @@ func new_fight(value: int) -> void:
 		f.trail = []
 		f.pose = Poses.guard(f.type)
 		f.plant()
-	message.text = "%s faces %s." % [NAMES.blade, NAMES.spear]
+	message.text = "%s faces %s." % [_name(0), _name(1)]
 	camera.position = Vector2(768, 560)
 	camera.zoom = Vector2.ONE * 0.84
 
 
 # --- Timing and footwork -----------------------------------------------------
 
-func _move_of(e: Dictionary) -> String:
-	return "skill" if e.skill else e.weapon
+func _name(i: int) -> String:
+	return NAMES[picked[i]] + (" II" if i == 1 and picked[0] == picked[1] else "")
+
+
+## What the rules need to know about a fighter.
+func _sheet(i: int) -> Dictionary:
+	var id: String = picked[i]
+	if id in DATU_FACTION:
+		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced"}
+	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced", "attributes": BoutSim.BASELINES[fighters[i].type]}
+
+
+func _move_of(e: Dictionary, roll: int) -> String:
+	var type := fighters[e.actor].type
+	if e.effect == "rally":
+		return "rally"
+	if e.skill:
+		return "skill" if Poses.MOVES[type].has("skill") else "shieldCut"
+	return e.weapon if e.weapon else DATU_ATTACKS[type][roll % 3]
 
 
 ## The defender answers the attack that is really coming. `roll` only varies the look.
 func _reaction(s: Dictionary, defender: String, roll: int) -> String:
 	var low: bool = s.move in Poses.LOW
-	var high: bool = s.move in Poses.HIGH or s.skill == "blade"
+	var high: bool = s.move in Poses.HIGH or s.skill in ["blade", "breakingArc", "skirmisher"]
+	if s.effect == "rally":
+		return ""
+	if s.get("defense", "") == "shield":
+		return "hold"
 	if s.effect == "dodge":
 		if low:
 			return "hop"
-		if defender == "blade" and roll % 5 == 0:
+		if (defender == "blade" and roll % 6 == 0) or (defender == "skirmisher" and roll % 4 == 0):
 			return "backflip"
 		if high:
 			return "duck" if roll % 3 else "dodge"
@@ -114,7 +172,7 @@ func _reaction(s: Dictionary, defender: String, roll: int) -> String:
 	if s.effect == "hit":
 		if low:
 			return "buckle"
-		if s.skill or s.get("damage", 0) >= 7:
+		if s.skill or s.has("shove") or s.get("damage", 0) >= 7:
 			return "stagger"
 		return "hurt" if high or roll % 3 == 0 else "gut"
 	return "lowBlock" if low else ("parry" if roll % 2 else "block")
@@ -137,10 +195,10 @@ func _schedule() -> void:
 	var used := ["", ""]
 	var shift := LEAD_IN
 	for e in result.events:
-		if e.effect in ["hit", "block", "dodge"]:
+		if e.effect in ["hit", "block", "dodge", "rally"]:
 			var s: Dictionary = e.duplicate()
 			var roll := absi(hash([seed_value, strikes.size()])) >> 3
-			s.base = _move_of(e)
+			s.base = _move_of(e, roll)
 			s.move = _variant(s.base, used[e.actor], roll)
 			used[e.actor] = s.move
 			s.reaction = _reaction(s, fighters[1 - e.actor].type, roll >> 5)
@@ -172,6 +230,8 @@ func _schedule() -> void:
 	tracks[1].append([0.0, centre + Vector2(330, 10), true])
 	for k in strikes.size():
 		var s: Dictionary = strikes[k]
+		if s.effect == "rally":
+			continue
 		var a: int = s.actor
 		var b := 1 - a
 		var side := 1.0 if a == 0 else -1.0
@@ -204,6 +264,10 @@ func _schedule() -> void:
 					_stop(b, t, at_b + Vector2(side * 45 * Fighter.SIZE, 0), true)
 				at_b.x += side * (130 if flipping else 50) * Fighter.SIZE
 				_stop(b, t + (220 if flipping else 90), at_b, true)
+		elif s.has("shove") and s.effect == "hit":
+			_stop(b, t, at_b, true)
+			at_b.x += side * maxf(24, s.shove.length() * UNIT) * Fighter.SIZE
+			_stop(b, t + 230, at_b)
 		elif s.effect == "hit":
 			_stop(b, t, at_b, true)
 			at_b.x += side * (float(s.pushback) * UNIT if s.has("pushback") else 16.0) * Fighter.SIZE
@@ -249,7 +313,8 @@ func _place(i: int, ms: float) -> Vector2:
 # --- Playback ----------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	step(minf(delta, 0.05))
+	if not picker.visible:
+		step(minf(delta, 0.05))
 
 
 func step(delta: float) -> void:
@@ -271,7 +336,7 @@ func step(delta: float) -> void:
 	_hud(real)
 	if ending and not ended and time > ending.t + (1500 if ending.loser >= 0 else 300):
 		ended = true
-		var winner: String = NAMES[fighters[ending.winner].type]
+		var winner: String = _name(ending.winner)
 		banner.text = "%s wins" % winner
 		banner.show()
 		message.text = result.events[-1].text
@@ -284,11 +349,16 @@ func _action(i: int) -> Array:
 			return ["yield" if ending.how == "spared" else "fall", time - ending.t, "end"]
 		if i == ending.winner and time >= ending.t + (900 if ending.loser >= 0 else 100):
 			return ["victory", 0.0, "end"]
+	var greeting := time - 520.0 - i * 160
+	if greeting > -500 and greeting < 620: # a nod before the bout
+		return ["salute", greeting, "salute"]
 	var best: Array = ["", 0.0, ""]
 	var newest := -INF
 	for k in range(maxi(0, next_strike - 4), mini(strikes.size(), next_strike + 3)):
 		var s: Dictionary = strikes[k]
 		var move: String = s.move if s.actor == i else s.reaction
+		if move == "":
+			continue
 		var type := fighters[i].type
 		var from: float = s.t + Poses.start_of(type, move)
 		if s.actor == i and time >= from and time <= s.t + 50:
@@ -325,6 +395,7 @@ func _animate(i: int, delta: float) -> void:
 			var pump := absf(sin(cheer * 6.5)) * exp(-cheer * 0.9)
 			target.hand.y += pump * 9.0
 			target.hip.y += pump * 3.5
+	_answer(i, action, target)
 	if action[2] != shown_action[i]:
 		blend_from[i] = f.pose.duplicate()
 		# Take the short way round, and count a finished turn as none.
@@ -349,6 +420,31 @@ func _animate(i: int, delta: float) -> void:
 		f.show_original_pose(_original_pose(i, action), action[0] != "" and absf(action[1]) < 34)
 
 
+## The target pushes back: a caught weapon springs off, a missed one carries on.
+func _answer(i: int, action: Array, target: Dictionary) -> void:
+	if not action[2].left(1).is_valid_int():
+		return
+	var s: Dictionary = strikes[int(action[2])]
+	var ms: float = action[1]
+	if s.actor != i or ms < 0 or ms > 380:
+		return
+	var amount := sin(PI * smoothstep(0, 380, ms))
+	if s.effect == "block":
+		target.lean -= amount * 9.0
+		target.hip.x -= amount * 4.0
+		target.head += amount * 4.0
+		if target.lead > 0.5:
+			target.off -= Vector2(9, 1) * amount
+		else:
+			target.hand -= Vector2(8, 6) * amount
+			if absf(target.aim) < 100:
+				target.aim -= amount * 20.0
+	elif s.effect == "dodge":
+		target.lean += amount * 6.0
+		target.hip += Vector2(4, 1.5) * amount
+		target.head += amount * 5.0
+
+
 ## Mouths stay shut unless something opens them: a shout into the heavy skill,
 ## clenched teeth on contact, one cheer after winning, slow breaths when beaten.
 func _face(i: int, action: Array) -> String:
@@ -362,27 +458,32 @@ func _face(i: int, action: Array) -> String:
 		"hurt", "gut", "buckle", "stagger": return "hurt" if ms < 240 else rest
 		"fall": return "hurt" if ms < 480 else "ko"
 		"yield": return "hurt" if ms < 500 else ("ko" if fmod(beat, 2.6) < 1.1 else "blink")
-		"block", "lowBlock", "parry": return "grit" if ms > -40 and ms < 180 else rest
+		"rally": return "shout" if ms > -60 and ms < 620 else rest
+		"block", "lowBlock", "parry", "hold": return "grit" if ms > -40 and ms < 180 else rest
 		"skill": return "shout" if ms > -90 and ms < 200 else rest
-		"", "dodge", "slip", "duck", "hop", "backflip": return rest
+		"", "salute", "dodge", "slip", "duck", "hop", "backflip": return rest
 	return "grit" if ms > -60 and ms < 110 else rest
 
 
 func _trail(i: int, action: Array) -> void:
 	var f := fighters[i]
 	f.trail_alpha = 0.0
-	if not action[0] or action[2] == "end" or strikes[int(action[2])].actor != i:
+	if not action[0] or action[2] in ["end", "salute"] or action[0] == "rally" or strikes[int(action[2])].actor != i:
 		return
 	var ms: float = action[1]
 	if ms < -110 or ms > 170:
 		return
+	if f.type == "shield" and Poses.sample(f.type, action[0], 0).lead > 0.5:
+		return # a shield leaves no edge behind it
 	f.trail_alpha = 1.0 - smoothstep(20, 150, ms)
 	f.trail = []
 	for k in 13:
 		var at := maxf(-110, ms - 85 + k * 85 / 12.0)
-		var pts := f.arm_points(Poses.sample(f.type, action[0], at))
+		var swung := Poses.sample(f.type, action[0], at)
+		swung.lead = Poses.sample(f.type, action[0], 0).lead
+		var pts := f.arm_points(swung)
 		var root := _place(i, time - ms + at)
-		var inner: Vector2 = pts.tip - pts.dir * (22 if f.type == "blade" else 9) * (1.0 if ms < -60 or action[0] != "buttStrike" else -1.0)
+		var inner: Vector2 = pts.tip - pts.dir * {"blade": 22, "shield": 17, "skirmisher": 14, "spear": 9}[f.type] * (1.0 if ms < -60 or action[0] != "buttStrike" else -1.0)
 		var flip := Vector2(f.facing, 1) * Fighter.ART
 		f.trail.append([root + pts.tip * flip, root + inner * flip])
 
@@ -392,7 +493,17 @@ func _impact(s: Dictionary) -> void:
 	var side := 1.0 if s.actor == 0 else -1.0
 	var heading := 0.0 if side > 0 else PI
 	message.text = s.text
-	if s.effect == "hit":
+	if s.effect == "rally":
+		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
+		effects.burst(fighters[s.actor].position + Vector2(0, -150) * Fighter.SIZE, 14, Color("ffcf5e"), 300, -PI / 2, 3.0)
+		return
+	if s.effect == "hit" and s.has("shove"):
+		freeze = 0.05
+		shake = 5.0
+		effects.burst(s.contact, 9, Color("ffe2ad"), 420, heading, 0.9)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Shoved", Color("ffd98a"), 28)
+		sound.play("block")
+	elif s.effect == "hit":
 		hp[b] = s.hp[b]
 		var final: bool = s.hp[b] <= 0
 		var strong: bool = final or s.blow >= 7 or s.skill != ""
@@ -407,7 +518,7 @@ func _impact(s: Dictionary) -> void:
 		freeze = 0.04
 		shake = 2.5
 		effects.burst(s.contact, 13, Color("fff3c4"), 520, heading + PI, 1.3)
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Block", Color("cfe3ea"), 28)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Hold the Line" if s.has("defense") else "Block", Color("ffcf5e") if s.has("defense") else Color("cfe3ea"), 34 if s.has("defense") else 28)
 		sound.play("block")
 	else:
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge", Color("d8e8b0"), 28)
@@ -421,20 +532,22 @@ func _impact(s: Dictionary) -> void:
 ## The live game's pose picker (roster/playback.js) for the same moment.
 func _original_pose(i: int, action: Array) -> int:
 	var ms: float = action[1]
-	var blade := fighters[i].type == "blade"
 	match action[0]:
 		"":
 			if fighters[i].velocity.length() > 30:
 				var forward := fighters[i].velocity.x * fighters[i].facing >= 0
 				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / (26 * Fighter.SIZE)) % 4]
 			return 0
-		"victory": return 0
+		"victory", "salute": return 0
+		"rally": return 5 if ms < -100 else 24
 		"fall", "yield": return 17 if ms < 160 else (20 if ms < 450 else 21)
 		"hurt", "gut", "buckle", "stagger": return 16 if ms < 90 else (17 if ms < 220 else 0)
-		"block", "lowBlock", "parry": return 5 if ms < 0 else (12 if ms < 110 else (19 if ms < 260 else 0))
+		"block", "lowBlock", "parry", "hold": return 5 if ms < 0 else (12 if ms < 110 else (19 if ms < 260 else 0))
 		"dodge", "slip", "duck", "hop", "backflip": return 5 if ms < -60 else (14 if ms < 110 else (15 if ms < 260 else 0))
-	var hit: int = {"bladeCut": 7, "bladeSweep": 8, "bladeThrust": 7, "bladeLunge": 7, "skill": 11, "spearThrust": 7, "spearSweep": 9, "spearJab": 7, "spearCloseJab": 7}[strikes[int(action[2])].base]
+	var hit: int = {"shieldBash": 8, "shieldCut": 7, "knifeJab": 6, "knifeCut": 7, "knifeLunge": 9, "bladeCut": 7, "bladeSweep": 8, "bladeThrust": 7, "bladeLunge": 7, "skill": 11, "spearThrust": 7, "spearSweep": 9, "spearJab": 7, "spearCloseJab": 7}[strikes[int(action[2])].base]
 	if ms < 0:
+		if fighters[i].type == "skirmisher":
+			return 5
 		return 5 if ms < -240 and action[0] != "skill" else (10 if action[0] == "skill" else 6)
 	return hit if ms < 90 else (18 if ms < 260 else 0)
 
@@ -485,8 +598,10 @@ func _build_hud() -> void:
 	for i in 2:
 		var x := 24.0 if i == 0 else 816.0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		var type: String = ["blade", "spear"][i]
-		_label(layer, Rect2(x, 14, 440, 30), 24, align).text = "%s, %s" % [NAMES[type], TITLES[type]]
+		titles.append(_label(layer, Rect2(x, 14, 440, 30), 24, align))
+		var swap := _button(layer, "swap%d" % i, "Change fighter", _open_picker.bind(i))
+		swap.position = Vector2(24 if i == 0 else 1096, 84)
+		swap.custom_minimum_size = Vector2(160, 44)
 		var back := Panel.new()
 		back.position = Vector2(x, 50)
 		back.size = Vector2(440, 26)
@@ -504,22 +619,24 @@ func _build_hud() -> void:
 	banner = _label(layer, Rect2(140, 84, 1000, 80), 58, HORIZONTAL_ALIGNMENT_CENTER)
 	banner.add_theme_constant_override("outline_size", 16)
 	var row := HBoxContainer.new()
-	row.position = Vector2(140, 648)
-	row.size = Vector2(1000, 52)
+	row.position = Vector2(100, 648)
+	row.size = Vector2(1080, 52)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	layer.add_child(row)
 	_button(row, "fight", "New fight", func(): new_fight(int(randi() % 100000)))
+	_button(row, "random", "Random pair", random_pair)
 	_button(row, "replay", "Replay", func(): new_fight(seed_value))
 	_button(row, "slow", "Slow motion: off", toggle_slow)
 	_button(row, "art", "Showing: new", toggle_art)
 	_button(row, "sound", "Sound: on", toggle_sound)
+	_build_picker(layer)
 
 
-func _button(row: Node, id: String, text: String, action: Callable) -> void:
+func _button(row: Node, id: String, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(150, 52)
+	b.custom_minimum_size = Vector2(146, 52)
 	b.add_theme_font_size_override("font_size", 19)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, IVORY)
@@ -530,6 +647,64 @@ func _button(row: Node, id: String, text: String, action: Callable) -> void:
 	b.pressed.connect(action)
 	row.add_child(b)
 	buttons[id] = b
+	return b
+
+
+func random_pair() -> void:
+	var all: Array = NAMES.keys()
+	all.shuffle()
+	picked = [all[0], all[1]]
+	new_fight(int(randi() % 100000))
+
+
+## All fighters on one page: a row for each faction, its Datu last.
+func _build_picker(layer: CanvasLayer) -> void:
+	picker = Panel.new()
+	picker.size = Vector2(1280, 720)
+	picker.add_theme_stylebox_override("panel", _box(Color("1d100bf5"), Color(0, 0, 0, 0), 0))
+	layer.add_child(picker)
+	var heading := _label(picker, Rect2(140, 14, 1000, 44), 30, HORIZONTAL_ALIGNMENT_CENTER)
+	heading.name = "Heading"
+	var sheet: Texture2D = load("res://art/portraits.png")
+	var order: Array = Fighter.data.order
+	for k in order.size():
+		var id: String = order[k]
+		var cell := Button.new()
+		cell.position = Vector2(20 + (k % 9) * 138, 70 + (k / 9) * 192)
+		cell.size = Vector2(134, 184)
+		var faction := k / 9
+		cell.add_theme_stylebox_override("normal", _box([Color("5d6b33"), Color("4a4768"), Color("7d3f2a")][faction]))
+		cell.add_theme_stylebox_override("hover", _box([Color("76883f"), Color("5f5b85"), Color("a05136")][faction], Color("f3cf86")))
+		cell.add_theme_stylebox_override("pressed", _box(Color("24130d"), Color("f3cf86")))
+		cell.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color("fff0c8")))
+		cell.pressed.connect(_choose.bind(id))
+		picker.add_child(cell)
+		var face := Sprite2D.new()
+		face.texture = sheet
+		face.region_enabled = true
+		face.region_rect = Rect2(k % 9 * 112, k / 9 * 112, 112, 112)
+		face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		face.position = Vector2(67, 66)
+		face.scale = Vector2.ONE * 1.14
+		cell.add_child(face)
+		_label(cell, Rect2(0, 128, 134, 26), 17, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
+		var style: String = Fighter.data.bodies[id].style
+		_label(cell, Rect2(0, 152, 134, 24), 13, HORIZONTAL_ALIGNMENT_CENTER).text = "Leader" if id in DATU_FACTION else TITLES[style]
+	_button(picker, "close", "Back to the fight", func(): picker.hide()).position = Vector2(540, 656)
+	buttons.close.custom_minimum_size = Vector2(200, 48)
+	picker.hide()
+
+
+func _open_picker(i: int) -> void:
+	choosing = i
+	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
+	picker.show()
+
+
+func _choose(id: String) -> void:
+	picked[choosing] = id
+	picker.hide()
+	new_fight(int(randi() % 100000))
 
 
 func toggle_slow() -> void:

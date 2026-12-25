@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d4g41k6vrmjf0"
-path="res://.godot/imported/spear_original.png-fb2a8dd79964a5daef9ff0288a015ba2.ctex"
+uid="uid://bql1fnjrjrs7e"
+path="res://.godot/imported/indigo-clay-blade-b_original.png-00617953cef3a9e1c276e6a1ebc27a12.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear_original.png"
-dest_files=["res://.godot/imported/spear_original.png-fb2a8dd79964a5daef9ff0288a015ba2.ctex"]
+source_file="res://art/indigo-clay-blade-b_original.png"
+dest_files=["res://.godot/imported/indigo-clay-blade-b_original.png-00617953cef3a9e1c276e6a1ebc27a12.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1gmioordblh3"
-path="res://.godot/imported/blade_original.png-851d6cf404d18525e1fed41d4f68cd4c.ctex"
+uid="uid://i34v06t8owj4"
+path="res://.godot/imported/olive-rattan-shield-a_parts.png-ca0efed1279d67edbc7b029457d01992.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/blade_original.png"
-dest_files=["res://.godot/imported/blade_original.png-851d6cf404d18525e1fed41d4f68cd4c.ctex"]
+source_file="res://art/olive-rattan-shield-a_parts.png"
+dest_files=["res://.godot/imported/olive-rattan-shield-a_parts.png-ca0efed1279d67edbc7b029457d01992.ctex"]
 
 [params]
 

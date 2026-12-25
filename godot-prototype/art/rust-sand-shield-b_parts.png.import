@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bu4qgmaq8u3mp"
-path="res://.godot/imported/blade_parts.png-89149d03e72f9779d58cf372487685e6.ctex"
+uid="uid://bq3wxjornuyjo"
+path="res://.godot/imported/rust-sand-shield-b_parts.png-eaa1b5de003c99c5a8636e5fb9e8eaa8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/blade_parts.png"
-dest_files=["res://.godot/imported/blade_parts.png-89149d03e72f9779d58cf372487685e6.ctex"]
+source_file="res://art/rust-sand-shield-b_parts.png"
+dest_files=["res://.godot/imported/rust-sand-shield-b_parts.png-eaa1b5de003c99c5a8636e5fb9e8eaa8.ctex"]
 
 [params]
 

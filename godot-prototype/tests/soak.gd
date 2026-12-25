@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays many whole fights at 60 fps and checks what the player would see.
-## godot --headless --path . --script tests/soak.gd -- first_seed last_seed
+## godot --headless --path . --script tests/soak.gd -- first_seed last_seed [same]
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -17,6 +17,9 @@ func _init() -> void:
 	var seconds := 0.0
 	var seen := {}
 	for seed_value in range(int(a[0]), int(a[1]) + 1):
+		if a.size() < 3: # every fighter in turn against changing opponents
+			var ids: Array = main.NAMES.keys()
+			main.picked = [ids[seed_value % 27], ids[(seed_value * 7 + seed_value / 27 + 3) % 27]]
 		main.new_fight(seed_value)
 		var steps := 0
 		var before := [null, null]
@@ -39,7 +42,7 @@ func _init() -> void:
 					var moved: float = f.position.distance_to(before[i][0])
 					if moved > 13:
 						bad += 1
-						print("seed ", seed_value, " fighter ", i, " jumps ", int(moved), " px at ", int(main.time))
+						print("seed ", seed_value, " ", main.picked, " fighter ", i, " jumps ", int(moved), " px at ", int(main.time))
 					jump = maxf(jump, moved)
 					for k in 2:
 						if f.swing[k] == null and before[i][2][k] and f.feet[k].distance_to(before[i][1][k]) > 0.01:

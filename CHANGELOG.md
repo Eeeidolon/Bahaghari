@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: all 27 current fighters rebuilt
+
+- Rebuild the other 25 fighters used by the live game as jointed characters: Blade, Spear, Shield and Skirmisher for all three factions, and the three Datus. Add Change fighter (portrait page) and Random pair. Names are placeholders.
+- Repair missing pixels in each fighter's own colours: erased indigo cloth, pinholes, areas hidden behind arms and shields, and a missing upper chest on Rust Sand Shield B. Each fighter is built from one set of parts, so extra arms, missing hands and doubled shields or weapons from the source sheets cannot appear.
+- Shield Fighters get seven attacks (bash, ram, rising rim, cut, stab, shin cut, turning cut), shield blocks and a Hold the Line stance. Skirmishers get eight two-knife attacks, crossed-knife blocks and Slip and Strike. Datus rally with a raised weapon.
+- Improve older animation for everyone: caught weapons spring back, missed blows carry on forward, fighters salute before the bout, and long skirts follow the knees. Fix legs that stuck out below kneeling fighters.
+- Port the Shield, Skirmisher and Datu rules to the prototype. Rules are unchanged from game-model.js. The source sprites and the live browser game are unchanged.
+- Not done: the five queued classes (30 characters). Sound was not listened to.
+- Validation: 3,200 seeded bouts over every class pairing and Datus (110,751 events) match game-model.js; 108 full fights at 60 fps covering all 27 fighters with no planted-foot slides, hidden attacks or position jumps; every fighter reviewed in guard, defence, hit, kneeling and fallen poses; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: more attacks, dodges and reactions
 
 - Show each attack in two or three different ways: 10 regular attacks for the Blade Fighter and 11 for the Spearfighter (4 each before), plus each one's skill. New ones include a leaping cut, turning cut, low cut, feint, spear twirl, overhead slam and butt strike. A fighter never repeats the same version twice in a row when there is another.
