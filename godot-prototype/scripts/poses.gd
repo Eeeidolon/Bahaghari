@@ -299,21 +299,21 @@ const MOVES := {
 	"shield": {
 		# Straight punch with the shield face.
 		"shieldBash": [[-420, {}, "io"],
-			[-150, {"hip": Vector2(-7, -41), "lean": -5.0, "off": Vector2(0, 15), "hand": Vector2(4, 15), "aim": 25.0, "twist": -3.0}, "io"],
-			[0, {"hip": Vector2(13, -40), "lean": 13.0, "head": -7.0, "off": Vector2(31, 4), "lead": 1.0, "twist": 10.0, "hand": Vector2(-6, 17), "aim": 48.0, "feet": Vector2(28, -17)}, "in"],
-			[110, {"hip": Vector2(13, -40), "lean": 12.0, "head": -7.0, "off": Vector2(30, 5), "lead": 1.0, "twist": 10.0, "hand": Vector2(-8, 18), "aim": 54.0, "feet": Vector2(28, -17)}, "out"],
+			[-150, {"hip": Vector2(-7, -41), "lean": -5.0, "off": Vector2(0, 15), "hand": Vector2(24, 7), "aim": -14.0, "twist": -3.0}, "io"],
+			[0, {"hip": Vector2(13, -40), "lean": 13.0, "head": -7.0, "off": Vector2(31, 4), "lead": 1.0, "twist": 10.0, "hand": Vector2(-26, 9), "aim": 150.0, "feet": Vector2(28, -17)}, "in"],
+			[110, {"hip": Vector2(13, -40), "lean": 12.0, "head": -7.0, "off": Vector2(30, 5), "lead": 1.0, "twist": 10.0, "hand": Vector2(-27, 8), "aim": 154.0, "feet": Vector2(28, -17)}, "out"],
 			[470, {}, "io"]],
 		# Drop behind the shield and charge.
 		"shieldRam": [[-460, {}, "io"],
-			[-220, {"hip": Vector2(-9, -33), "lean": 16.0, "head": -8.0, "off": Vector2(12, 10), "hand": Vector2(0, 16), "aim": 40.0}, "out"],
-			[0, {"hip": Vector2(17, -36), "lean": 25.0, "head": -14.0, "off": Vector2(27, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-10, 14), "aim": 70.0, "feet": Vector2(34, -20)}, "in"],
-			[130, {"hip": Vector2(18, -36), "lean": 22.0, "head": -12.0, "off": Vector2(28, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-10, 14), "aim": 74.0, "feet": Vector2(34, -20)}, "out"],
+			[-220, {"hip": Vector2(-9, -33), "lean": 16.0, "head": -8.0, "off": Vector2(12, 10), "hand": Vector2(25, 6), "aim": -10.0}, "out"],
+			[0, {"hip": Vector2(17, -36), "lean": 25.0, "head": -14.0, "off": Vector2(27, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-28, 4), "aim": 160.0, "feet": Vector2(34, -20)}, "in"],
+			[130, {"hip": Vector2(18, -36), "lean": 22.0, "head": -12.0, "off": Vector2(28, 2), "lead": 1.0, "twist": 12.0, "hand": Vector2(-28, 5), "aim": 158.0, "feet": Vector2(34, -20)}, "out"],
 			[560, {}, "io"]],
 		# Drive the rim up under the guard.
 		"shieldRise": [[-430, {}, "io"],
-			[-150, {"hip": Vector2(-1, -33), "lean": 20.0, "head": -12.0, "off": Vector2(10, 24), "hand": Vector2(6, 16), "aim": 30.0, "tilt": 10.0, "feet": Vector2(17, -17)}, "io"],
-			[0, {"hip": Vector2(11, -42), "lean": 5.0, "head": -2.0, "off": Vector2(30, -3), "lead": 1.0, "twist": 11.0, "tilt": -20.0, "hand": Vector2(-4, 19), "aim": 58.0, "feet": Vector2(25, -15)}, "in"],
-			[120, {"hip": Vector2(10, -46), "lean": -4.0, "head": 3.0, "off": Vector2(25, -19), "lead": 1.0, "twist": 9.0, "tilt": -38.0, "hand": Vector2(-6, 20), "aim": 64.0, "feet": Vector2(25, -13)}, "out"],
+			[-150, {"hip": Vector2(-1, -33), "lean": 20.0, "head": -12.0, "off": Vector2(10, 24), "hand": Vector2(24, 8), "aim": -10.0, "tilt": 10.0, "feet": Vector2(17, -17)}, "io"],
+			[0, {"hip": Vector2(11, -42), "lean": 5.0, "head": -2.0, "off": Vector2(30, -3), "lead": 1.0, "twist": 11.0, "tilt": -20.0, "hand": Vector2(-25, 12), "aim": 140.0, "feet": Vector2(25, -15)}, "in"],
+			[120, {"hip": Vector2(10, -46), "lean": -4.0, "head": 3.0, "off": Vector2(25, -19), "lead": 1.0, "twist": 9.0, "tilt": -38.0, "hand": Vector2(-25, 13), "aim": 136.0, "feet": Vector2(25, -13)}, "out"],
 			[500, {}, "io"]],
 		# Short cut over the rim.
 		"shieldCut": [[-410, {}, "io"],
@@ -329,9 +329,9 @@ const MOVES := {
 			[480, {}, "io"]],
 		# Crouch behind the shield and cut the shins.
 		"shinCut": [[-430, {}, "io"],
-			[-150, {"hip": Vector2(-4, -33), "lean": 20.0, "head": -12.0, "hand": Vector2(-7, 16), "aim": 155.0, "off": Vector2(16, 4), "feet": Vector2(17, -18)}, "io"],
-			[0, {"hip": Vector2(9, -28), "lean": 29.0, "head": -19.0, "hand": Vector2(27, 15), "aim": 13.0, "off": Vector2(16, 2), "feet": Vector2(27, -21)}, "in"],
-			[110, {"hip": Vector2(10, -29), "lean": 24.0, "head": -15.0, "hand": Vector2(29, 4), "aim": -22.0, "off": Vector2(14, 5), "feet": Vector2(27, -21)}, "out"],
+			[-150, {"hip": Vector2(-4, -33), "lean": 20.0, "head": -12.0, "hand": Vector2(-7, 16), "aim": 155.0, "off": Vector2(15, 11), "feet": Vector2(17, -18)}, "io"],
+			[0, {"hip": Vector2(9, -28), "lean": 29.0, "head": -19.0, "hand": Vector2(27, 15), "aim": 13.0, "off": Vector2(14, 13), "feet": Vector2(27, -21)}, "in"],
+			[110, {"hip": Vector2(10, -29), "lean": 24.0, "head": -15.0, "hand": Vector2(29, 4), "aim": -22.0, "off": Vector2(12, 14), "feet": Vector2(27, -21)}, "out"],
 			[520, {}, "io"]],
 		# Turn behind the shield into a backhand.
 		"turnCut": [[-470, {}, "io"],
@@ -342,27 +342,27 @@ const MOVES := {
 			[540, {"spin": 1.0}, "io"]],
 		# Hold the Line: plant behind the shield and let it break on you.
 		"hold": [[-240, {}, "io"],
-			[-40, {"hip": Vector2(-2, -34), "lean": 20.0, "head": -10.0, "off": Vector2(28, 2), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 40.0, "feet": Vector2(20, -22)}, "out"],
-			[60, {"hip": Vector2(-5, -33), "lean": 16.0, "head": -8.0, "off": Vector2(25, 3), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 44.0, "feet": Vector2(20, -23)}, "out"],
-			[300, {"hip": Vector2(1, -34), "lean": 22.0, "head": -11.0, "off": Vector2(28, 1), "twist": 8.0, "hand": Vector2(-4, 16), "aim": 40.0, "feet": Vector2(20, -22)}, "io"],
+			[-40, {"hip": Vector2(-2, -34), "lean": 20.0, "head": -10.0, "off": Vector2(28, 2), "twist": 8.0, "hand": Vector2(-27, 7), "aim": 152.0, "feet": Vector2(20, -22)}, "out"],
+			[60, {"hip": Vector2(-5, -33), "lean": 16.0, "head": -8.0, "off": Vector2(25, 3), "twist": 8.0, "hand": Vector2(-27, 7), "aim": 152.0, "feet": Vector2(20, -23)}, "out"],
+			[300, {"hip": Vector2(1, -34), "lean": 22.0, "head": -11.0, "off": Vector2(28, 1), "twist": 8.0, "hand": Vector2(-27, 7), "aim": 152.0, "feet": Vector2(20, -22)}, "io"],
 			[560, {}, "io"]],
 		# Catch it on the shield face.
 		"block": [[-170, {}, "io"],
-			[-20, {"hip": Vector2(-2, -41), "lean": 5.0, "head": -3.0, "off": Vector2(27, 3), "twist": 6.0, "hand": Vector2(4, 14), "aim": 20.0}, "out"],
-			[60, {"hip": Vector2(-8, -39), "lean": -4.0, "off": Vector2(20, 5), "twist": 5.0, "hand": Vector2(2, 15), "aim": 26.0, "feet": Vector2(13, -19)}, "out"],
-			[230, {"hip": Vector2(-4, -41), "lean": 3.0, "off": Vector2(24, 5), "twist": 5.0, "hand": Vector2(6, 14), "aim": 12.0}, "io"],
+			[-20, {"hip": Vector2(-2, -41), "lean": 5.0, "head": -3.0, "off": Vector2(27, 3), "twist": 6.0, "hand": Vector2(20, -20), "aim": -30.0}, "out"],
+			[60, {"hip": Vector2(-8, -39), "lean": -4.0, "off": Vector2(20, 5), "twist": 5.0, "hand": Vector2(18, -21), "aim": -38.0, "feet": Vector2(13, -19)}, "out"],
+			[230, {"hip": Vector2(-4, -41), "lean": 3.0, "off": Vector2(24, 5), "twist": 5.0, "hand": Vector2(21, -13), "aim": -32.0}, "io"],
 			[430, {}, "io"]],
 		# Drop the shield to guard the legs.
 		"lowBlock": [[-170, {}, "io"],
-			[-20, {"hip": Vector2(-2, -32), "lean": 18.0, "head": -11.0, "off": Vector2(25, 17), "twist": 6.0, "hand": Vector2(2, 10), "aim": 10.0, "feet": Vector2(17, -19)}, "out"],
-			[70, {"hip": Vector2(-7, -31), "lean": 12.0, "head": -7.0, "off": Vector2(20, 19), "twist": 5.0, "hand": Vector2(2, 10), "aim": 16.0, "feet": Vector2(15, -21)}, "out"],
-			[240, {"hip": Vector2(-3, -36), "lean": 9.0, "off": Vector2(18, 17), "hand": Vector2(8, 12)}, "io"],
+			[-20, {"hip": Vector2(-2, -32), "lean": 18.0, "head": -11.0, "off": Vector2(25, 17), "twist": 6.0, "hand": Vector2(25, -10), "aim": -24.0, "feet": Vector2(17, -19)}, "out"],
+			[70, {"hip": Vector2(-7, -31), "lean": 12.0, "head": -7.0, "off": Vector2(20, 19), "twist": 5.0, "hand": Vector2(23, -11), "aim": -30.0, "feet": Vector2(15, -21)}, "out"],
+			[240, {"hip": Vector2(-3, -36), "lean": 9.0, "off": Vector2(18, 17), "hand": Vector2(23, -2)}, "io"],
 			[440, {}, "io"]],
 		# Swat the weapon up with the rim.
 		"parry": [[-180, {}, "io"],
 			[-50, {"hip": Vector2(-4, -42), "lean": 2.0, "off": Vector2(18, 12), "tilt": 8.0}, "out"],
-			[15, {"hip": Vector2(1, -43), "lean": 5.0, "off": Vector2(29, -4), "twist": 8.0, "tilt": -18.0, "hand": Vector2(2, 14), "aim": 20.0}, "in"],
-			[110, {"hip": Vector2(1, -44), "lean": -3.0, "off": Vector2(24, -18), "twist": 6.0, "tilt": -34.0, "hand": Vector2(0, 15), "aim": 24.0}, "out"],
+			[15, {"hip": Vector2(1, -43), "lean": 5.0, "off": Vector2(29, -4), "twist": 8.0, "tilt": -18.0, "hand": Vector2(-25, 10), "aim": 145.0}, "in"],
+			[110, {"hip": Vector2(1, -44), "lean": -3.0, "off": Vector2(24, -18), "twist": 6.0, "tilt": -34.0, "hand": Vector2(-25, 11), "aim": 142.0}, "out"],
 			[450, {}, "io"]],
 		# The Datu calls the order.
 		"rally": [[-420, {}, "io"],
@@ -930,6 +930,8 @@ static func sample(type: String, move: String, ms: float) -> Dictionary:
 		var bow: float = 1 - pose.drop
 		pose.aim = lerpf(pose.aim, stance.aim + (pose.aim - stance.aim) * 0.15, bow)
 		pose.hand = (pose.hand as Vector2).lerp((pose.hand as Vector2).lerp(stance.hand, 0.8), bow)
+	if type == "shield" and REACTIONS.has(move): # the shield stays below the eyes
+		pose.off.y = lerpf(maxf(pose.off.y, 13 - maxf(0, pose.hip.y + 38)), pose.off.y, pose.drop)
 	return pose
 
 

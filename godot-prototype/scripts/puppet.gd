@@ -50,7 +50,10 @@ static func near_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vect
 
 
 static func far_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
-	return p.hip + (frame.far - Vector2(p.twist * 0.6, 0)).rotated(turn)
+	var at: Vector2 = frame.far
+	if frame.style == "shield": # broad fighters turn further to swing the sword arm back
+		at.x -= maxf(0, at.x - 5) * clampf(-p.hand.x / 20.0, 0, 1)
+	return p.hip + (at - Vector2(p.twist * 0.6, 0)).rotated(turn)
 
 
 ## Weapon hand. With both hands on the grip it stays where the second can follow.

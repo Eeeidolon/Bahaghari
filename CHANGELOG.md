@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Shield Fighters' hands
+
+- The sword hand stays in sight. It swings back past the hips in the bash, ram, rise, parry and Hold the Line, and waits by the rim in the blocks. Before, it vanished and part of the blade showed under the skirt or behind the shield with no hand on it.
+- Broad fighters turn their shoulders further so the arm clears the body.
+- The shield no longer covers the whole face in dodges, staggers and the shin cut.
+- The olive Datu shares these moves. Rules, damage and results are unchanged. Sound was not listened to.
+- Validation: all six and the Datu reviewed in their moves; 171 full fights at 60 fps with no problems, planted-foot slides or hidden attacks; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: Skirmishers' hands and Archers' bow strings
 
 - indigo-clay-skirmisher-b has real fists. The original sheet draws ring guards where the hands should be.
