@@ -9,7 +9,12 @@ const THIGH := 19.0
 const SHIN := 17.0
 const ANKLE := 7.0
 
-var type := "blade" ## fighting style: blade, spear, shield or skirmisher
+## Styles that keep both hands on a long shaft.
+const SHAFTS := ["spear", "heavy", "staff"]
+
+var type := "blade" ## fighting style
+var held := "weapon" ## what the front hand holds: weapon, sidearm or nothing
+var carried := 9 ## arrows in the quiver or javelins on the back
 var parts: Dictionary
 var body: Dictionary
 var atlas: Texture2D
@@ -36,7 +41,8 @@ const GRIP := 10.5 ## distance between the fists on a two-handed grip
 
 ## Near shoulder: the chest turns a little when both hands hold the blade.
 static func near_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
-	return p.hip + (frame.near + Vector2(6 * p.two + p.twist, 0)).rotated(turn)
+	var out: float = lerpf(frame.near.x, maxf(frame.near.x, -16), p.flat) # a wide shoulder tucks in when lying down
+	return p.hip + Vector2(out + 6 * p.two + p.twist, frame.near.y).rotated(turn)
 
 
 static func far_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
@@ -46,7 +52,7 @@ static func far_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vecto
 ## Weapon hand. With both hands on the grip it stays where the second can follow.
 static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
 	var hand: Vector2 = far_shoulder(p, frame, turn) + (p.hand as Vector2).limit_length(frame.upper + frame.fore - 0.4)
-	if p.two > 0:
+	if p.two > 0 and frame.style == "blade":
 		var near := near_shoulder(p, frame, turn)
 		var back := Vector2.from_angle(deg_to_rad(p.aim)) * GRIP
 		var held := near + (hand - back - near).limit_length((frame.upper + frame.fore) * 1.12) + back
@@ -55,6 +61,11 @@ static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector
 
 
 ## Whole-pixel positions and small fixed turns keep big shapes from shimmering.
+static func kicking(p: Dictionary, hip: Vector2, turn: float) -> Vector2:
+	var joint := hip + Vector2(3.5, 5).rotated(turn * p.flat)
+	return joint + ((p.foot_far as Vector2) - joint).limit_length(THIGH + SHIN - 0.6)
+
+
 static func snap_turn(direction: Vector2) -> Vector2:
 	return Vector2.from_angle(snappedf(direction.angle(), deg_to_rad(3.0)))
 
@@ -90,7 +101,7 @@ func _draw() -> void:
 	var leg := THIGH + SHIN - 0.6
 	var foot := [ankles[0], ankles[1]]
 	for i in 2:
-		foot[i] = (foot[i] as Vector2).lerp(p.foot_far if i == 0 else p.foot_near, down)
+		foot[i] = (foot[i] as Vector2).lerp(p.foot_far if i == 0 else p.foot_near, maxf(down, p.kick * (1 - i)))
 		var joint: float = hip.x + (3.5 if i == 0 else -3.5)
 		var dx: float = clampf(absf(foot[i].x - joint), 0, leg - 4)
 		if down < 0.5:
@@ -99,6 +110,7 @@ func _draw() -> void:
 	var turn := snappedf(deg_to_rad(p.lean), deg_to_rad(3.0))
 
 	var knees := []
+	var legs := []
 	for i in 2:
 		var joint: Vector2 = hip + Vector2(3.5 if i == 0 else -3.5, 5).rotated(turn * p.flat)
 		var gap: Vector2 = foot[i] - joint
@@ -107,25 +119,46 @@ func _draw() -> void:
 		if p.flat < 0.5:
 			bend.y = minf(bend.y, -5.0) # a bent knee rests on the ground
 		knees.append(bend)
-		var tilt: float = lerpf(-0.07 * lifts[i] * walk, deg_to_rad(p.toe), down)
-		_group([["thigh", joint, bend, true], ["shin", bend, ankle, true], ["foot", ankle, ankle + Vector2.from_angle(tilt) * 10, false]], far if i == 0 else lit)
+		var tilt: float = lerpf(-0.07 * lifts[i] * walk, deg_to_rad(p.toe), maxf(down, p.kick * (1 - i)))
+		legs.append([["thigh", joint, bend, true], ["shin", bend, ankle, true], ["foot", ankle, ankle + Vector2.from_angle(tilt) * 10, false]])
 
 	var shoulder: Vector2 = far_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var reach: float = body.upper + body.fore - 0.4
 	var hand: Vector2 = weapon_hand(p.merged({"hip": hip}, true), body, turn).round()
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
-	var weapon_at: Vector2 = hand - dir * p.slide
+	var long: bool = type in SHAFTS
+	var along := dir
+	if type == "archer" and p.drop > 0: # a dropped bow lies down along the ground
+		along = Vector2.from_angle(lerp_angle(dir.angle(), PI / 2, p.drop))
+	var weapon_at: Vector2 = hand - dir * (p.slide if held == "weapon" else 0.0)
 	if p.drop > 0:
-		weapon_at = weapon_at.lerp(Vector2(p.rest, lerpf(3, 17, p.flat)), p.drop)
-	var weapon := ["weapon", weapon_at, weapon_at + dir * 10, false]
+		var spot := Vector2(p.rest, lerpf(3, 17, p.flat)) if held == "weapon" else Vector2(14, lerpf(3, 17, p.flat))
+		weapon_at = weapon_at.lerp(spot if type != "archer" else Vector2(20, lerpf(2, 14, p.flat)), p.drop)
+	var weapon := [held, weapon_at, weapon_at + along * 10, false]
+	var in_front: bool = long or (type == "javelin" and p.two > 0.5)
 	var elbow := knee(shoulder, hand, body.upper, body.fore, 1.0)
 	var both: bool = type == "blade" and p.two > 0.5
-	if type != "spear" and p.drop < 0.5 and not both:
+	if type == "archer" and p.drop < 0.5: # the bow is on the far side of everything
+		_group([weapon], lit)
+		if p.draw < 0.05:
+			_string(weapon_at, along, weapon_at)
+	if parts.has("back"):
+		_cape("back", hip, turn, lit)
+	for i in 2:
+		_group(legs[i], far if i == 0 else lit)
+	if held and type != "archer" and not in_front and p.drop < 0.5 and not both:
 		_group([weapon], lit)
 	var far_arm := [["far_upper", shoulder, elbow, true], ["far_fore", elbow, hand, true]]
 	_group(far_arm if p.flat < 0.5 else [far_arm[0]], far)
 
 	var chest_top: Vector2 = hip + Vector2.UP.rotated(turn) * 20
+	var pack := ""
+	if type == "archer":
+		pack = "quiver" if carried > 0 else "quiver_empty"
+	elif type == "javelin" and carried > 0:
+		pack = "spare2" if carried > 1 else "spare1"
+	if pack:
+		_group([[pack, hip, chest_top, false]], lit)
 	_skirt("ink", hip, turn, knees, Color.WHITE)
 	_part("chest", "ink", hip, chest_top, Color.WHITE, false)
 	_part("chest", "fill", hip, chest_top, lit, false)
@@ -134,6 +167,16 @@ func _draw() -> void:
 		_group([far_arm[1]], far)
 	if both and p.drop < 0.5: # held in front of the body
 		_group([weapon], lit)
+	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
+	var near_hand: Vector2 = near + p.off
+	if type == "archer": # string and arrow pass behind the cheek
+		var pulled := (near + (near_hand - near).limit_length(reach)).round()
+		if p.draw >= 0.05 and p.drop < 0.5:
+			_string(weapon_at, along, pulled)
+		if p.arrow >= 0.5:
+			var line := (hand + Vector2(0, -5) - pulled).angle()
+			var point := Vector2.from_angle(lerp_angle(deg_to_rad(p.aim2), line, smoothstep(0, 0.2, p.draw)))
+			_group([["arrow", pulled, pulled + point * 10, false]], lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
@@ -146,25 +189,25 @@ func _draw() -> void:
 			_ribbon("tails", at, tilt, 0.6)
 	_group([["head_" + face, neck, neck + look * 20, false]], lit)
 
-	if type == "spear" and p.drop < 0.5:
+	if held and in_front and p.drop < 0.5:
 		_group([weapon], lit)
-	if p.drop >= 0.5:
+	if held and p.drop >= 0.5:
+		squash = 0.5 if type == "archer" else 1.0
 		_group([weapon], lit)
-	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
-	var near_hand: Vector2 = near + p.off
-	if type == "spear" and p.drop < 1:
+		squash = 1.0
+	if (long and p.drop < 1) or (in_front and p.drop < 0.5):
 		# The rear hand slides along the shaft to wherever it can reach.
 		var best := INF
-		var held := near_hand
+		var grasp := near_hand
 		for k in 21:
 			var spot: Vector2 = hand - dir * (p.grip * (1.0 - k / 20.0) + 5)
 			var over: float = maxf(0, spot.distance_to(near) - reach) * 100 + k
 			if over < best:
 				best = over
-				held = spot
-		near_hand = held.lerp(near_hand, p.drop)
+				grasp = spot
+		near_hand = grasp.lerp(near_hand, p.drop if long else 1.0 - smoothstep(0.5, 1.0, p.two))
 	near_hand = near + (near_hand - near).limit_length(reach)
-	if p.two > 0:
+	if p.two > 0 and type == "blade":
 		near_hand = near_hand.lerp(hand - dir * GRIP, p.two)
 	near_hand = near_hand.round()
 	var near_elbow := knee(near, near_hand, body.upper, body.fore, 1.0)
@@ -174,10 +217,7 @@ func _draw() -> void:
 		_group([["weapon", second_at, second_at + second * 10, false]], lit)
 	if parts.has("mantle"): # shawls and capes lie over the shoulder
 		_group([["near_upper", near, near_elbow, true]], lit)
-		var sway: float = turn + deg_to_rad(cloth) * 0.18 * (1 - p.flat)
-		squash = lerpf(1.0, 0.5, p.flat) # a long cape spreads out on the ground
-		_group([["mantle", hip, hip + Vector2.UP.rotated(sway) * 20, false]], lit)
-		squash = 1.0
+		_cape("mantle", hip, turn, lit)
 		_group([["near_fore", near_elbow, near_hand, true]], lit)
 	else:
 		_group([["near_upper", near, near_elbow, true], ["near_fore", near_elbow, near_hand, true]], lit)
@@ -188,6 +228,33 @@ func _draw() -> void:
 		_group([["shield", shield_at, shield_at + Vector2.UP.rotated(deg_to_rad(p.tilt) + turn * 0.5 * (1 - lying)) * 20, false]], lit)
 		squash = 1.0
 	_slash()
+
+
+## Short shawls follow the chest. Long capes hang down from the shoulder however
+## far the body leans.
+func _cape(part: String, hip: Vector2, turn: float, tint: Color) -> void:
+	var up: float = 1 - pose.flat
+	var sway: float = turn + deg_to_rad(cloth) * 0.18 * up
+	var at := hip
+	if body.has("hang"):
+		sway += (deg_to_rad(body.hang) - turn * 0.6) * up
+		var shoulder := Vector2(body.near[0], body.near[1])
+		at = (hip + shoulder.rotated(turn) - shoulder.rotated(sway)).round()
+	squash = lerpf(1.0, 0.5, pose.flat) # a long cape spreads out on the ground
+	_group([[part, at, at + Vector2.UP.rotated(sway) * 20, false]], tint)
+	squash = 1.0
+
+
+## Bow string from end to end through the pulling hand.
+func _string(grip: Vector2, along: Vector2, pulled: Vector2) -> void:
+	draw_set_transform_matrix(Transform2D())
+	var ends := []
+	for at in body.string:
+		ends.append(grip + Vector2(at[0], at[1] * (0.5 if pose.drop >= 0.5 else 1.0)).rotated(along.angle()))
+	var middle: Vector2 = pulled if pulled != grip else (ends[0] + ends[1]) / 2
+	for tone in [[3.0, Color("1a0f0d")], [1.0, Color("efe3c8")]]:
+		draw_line(ends[0], middle, tone[1], tone[0])
+		draw_line(middle, ends[1], tone[1], tone[0])
 
 
 ## A cloth strip that bends more towards its loose end.

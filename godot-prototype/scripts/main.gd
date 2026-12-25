@@ -28,11 +28,44 @@ const NAMES := { ## placeholders
 	"rust-sand-shield-b": "Magiting",
 	"rust-sand-skirmisher-a": "Alab",
 	"rust-sand-skirmisher-b": "Habagat",
+	"olive-rattan-heavy-a": "Matapang",
+	"olive-rattan-heavy-b": "Malaya",
+	"olive-rattan-brawler-a": "Tibay",
+	"olive-rattan-brawler-b": "Lakas",
+	"olive-rattan-staff-a": "Gabay",
+	"olive-rattan-staff-b": "Dilag",
+	"olive-rattan-archer-a": "Mutya",
+	"olive-rattan-archer-b": "Tanod",
+	"olive-rattan-javelin-a": "Sibol",
+	"olive-rattan-javelin-b": "Bagwis",
+	"indigo-clay-heavy-a": "Tagumpay",
+	"indigo-clay-heavy-b": "Hamog",
+	"indigo-clay-brawler-a": "Agimat",
+	"indigo-clay-brawler-b": "Kalasag",
+	"indigo-clay-staff-a": "Himala",
+	"indigo-clay-staff-b": "Pantas",
+	"indigo-clay-archer-a": "Mayari",
+	"indigo-clay-archer-b": "Hangin",
+	"indigo-clay-javelin-a": "Dalit",
+	"indigo-clay-javelin-b": "Sidlak",
+	"rust-sand-heavy-a": "Bulkan",
+	"rust-sand-heavy-b": "Araw",
+	"rust-sand-brawler-a": "Alipato",
+	"rust-sand-brawler-b": "Siklab",
+	"rust-sand-staff-a": "Ginto",
+	"rust-sand-staff-b": "Bathaluman",
+	"rust-sand-archer-a": "Sibat",
+	"rust-sand-archer-b": "Hagibis",
+	"rust-sand-javelin-a": "Lagablab",
+	"rust-sand-javelin-b": "Buhawi",
 	"datu-0": "Datu Agos",
 	"datu-1": "Datu Sinag",
 	"datu-2": "Datu Talim",
 }
-const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter", "shield": "Shield Fighter", "skirmisher": "Skirmisher"}
+const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter", "shield": "Shield Fighter", "skirmisher": "Skirmisher",
+	"heavy": "Heavy Fighter", "brawler": "Brawler", "staff": "Staff Fighter", "archer": "Archer", "javelin": "Javelin Fighter"}
+const RANGED := {"archer": 6, "javelin": 3} ## shots each one starts with
+const FACTIONS := ["Olive Rattan", "Indigo Clay", "Rust Sand"]
 const DATU_FACTION := {"datu-0": "olive-rattan", "datu-1": "indigo-clay", "datu-2": "rust-sand"}
 const DATU_ATTACKS := { ## the rules give a Datu plain strikes: show ones that suit the weapon
 	"blade": ["bladeCut", "bladeThrust", "bladeSweep"], "spear": ["spearThrust", "spearSweep", "spearJab"], "shield": ["shieldCut", "shieldBash", "shieldCut"]}
@@ -59,15 +92,19 @@ var walked := [0.0, 0.0]
 var shake := 0.0
 var seed_value := 1
 var ended := false
+var ammo := [0, 0]
 var _aloft := [false, false]
 
 var camera := Camera2D.new()
 var actors := Node2D.new()
+var spent := Shots.new()
+var flying := Shots.new()
 var effects := Effects.new()
 var sound := CombatSound.new()
 var bars: Array = []
 var titles: Array = []
 var picker: Control
+var pages: Array = []
 var message: Label
 var banner: Label
 var buttons := {}
@@ -78,6 +115,10 @@ func _ready() -> void:
 	ring.texture = load("res://art/arena.webp")
 	ring.centered = false
 	add_child(ring)
+	spent.main = self
+	flying.main = self
+	flying.flying = true
+	add_child(spent)
 	actors.y_sort_enabled = true
 	add_child(actors)
 	for i in 2:
@@ -85,6 +126,7 @@ func _ready() -> void:
 		f.setup(picked[i], 1.0 if i == 0 else -1.0)
 		actors.add_child(f)
 		fighters.append(f)
+	add_child(flying)
 	add_child(effects)
 	add_child(sound)
 	camera.limit_left = 0
@@ -148,7 +190,9 @@ func _move_of(e: Dictionary, roll: int) -> String:
 	var type := fighters[e.actor].type
 	if e.effect == "rally":
 		return "rally"
-	if e.skill:
+	if e.effect == "pickup":
+		return "pickup"
+	if e.skill and (e.has("projectile") or not type in RANGED):
 		return "skill" if Poses.MOVES[type].has("skill") else "shieldCut"
 	return e.weapon if e.weapon else DATU_ATTACKS[type][roll % 3]
 
@@ -156,15 +200,17 @@ func _move_of(e: Dictionary, roll: int) -> String:
 ## The defender answers the attack that is really coming. `roll` only varies the look.
 func _reaction(s: Dictionary, defender: String, roll: int) -> String:
 	var low: bool = s.move in Poses.LOW
-	var high: bool = s.move in Poses.HIGH or s.skill in ["blade", "breakingArc", "skirmisher"]
-	if s.effect == "rally":
+	var high: bool = s.move in Poses.HIGH or s.get("skill", "") in ["blade", "breakingArc", "skirmisher"]
+	if s.effect in ["rally", "pickup"]:
 		return ""
-	if s.get("defense", "") == "shield":
+	if s.has("defense"):
 		return "hold"
 	if s.effect == "dodge":
+		if s.has("projectile"):
+			return ["duck", "slip", "dodge"][roll % 3]
 		if low:
 			return "hop"
-		if (defender == "blade" and roll % 6 == 0) or (defender == "skirmisher" and roll % 4 == 0):
+		if (defender == "blade" and roll % 6 == 0) or (defender in ["skirmisher", "brawler"] and roll % 4 == 0):
 			return "backflip"
 		if high:
 			return "duck" if roll % 3 else "dodge"
@@ -172,9 +218,11 @@ func _reaction(s: Dictionary, defender: String, roll: int) -> String:
 	if s.effect == "hit":
 		if low:
 			return "buckle"
-		if s.skill or s.has("shove") or s.get("damage", 0) >= 7:
+		if s.skill or s.has("shove") or s.get("pushback", 0) >= 12 or s.get("damage", 0) >= 7:
 			return "stagger"
 		return "hurt" if high or roll % 3 == 0 else "gut"
+	if defender == "brawler" and fighters[s.actor].type != "brawler" and not low:
+		return "parry" # bare arms turn a weapon aside, they never stop its edge
 	return "lowBlock" if low else ("parry" if roll % 2 else "block")
 
 
@@ -194,8 +242,13 @@ func _schedule() -> void:
 	var last := -INF
 	var used := ["", ""]
 	var shift := LEAD_IN
-	for e in result.events:
-		if e.effect in ["hit", "block", "dodge", "rally"]:
+	var walks := [] ## a fighter changing places between strikes
+	for n in result.events.size():
+		var e: Dictionary = result.events[n]
+		if e.effect == "reposition":
+			if not _goes_to_pick_up(n):
+				walks.append({"before": strikes.size(), "actor": e.actor, "t": e.at + shift, "travel": e.travel, "by": (e.end.x - e.start.x) * UNIT})
+		elif e.effect in ["hit", "block", "dodge", "rally", "pickup"]:
 			var s: Dictionary = e.duplicate()
 			var roll := absi(hash([seed_value, strikes.size()])) >> 3
 			s.base = _move_of(e, roll)
@@ -204,15 +257,17 @@ func _schedule() -> void:
 			s.reaction = _reaction(s, fighters[1 - e.actor].type, roll >> 5)
 			var windup := -Poses.start_of(fighters[e.actor].type, s.move)
 			s.windup = windup
+			s.flight = clampf(e.projectile.flight, 170, 410) if e.has("projectile") else 0.0
 			var t: float = e.at + shift
 			# Whoever was just hit must be seen reeling before striking back.
 			var reeling: bool = strikes.size() > 0 and strikes[-1].effect == "hit" and strikes[-1].actor != e.actor
-			var earliest := last + (windup + 70 if reeling else windup * 0.85)
+			var earliest: float = last + (windup + 70 if reeling else windup * 0.85) + s.flight
 			if t < earliest:
 				shift += earliest - t
 				t = earliest
 			s.t = t
 			s.blow = e.get("damage", 0)
+			s.cue = t - s.flight
 			strikes.append(s)
 			last = t
 		elif e.effect == "decision":
@@ -228,9 +283,20 @@ func _schedule() -> void:
 	var centre := Vector2(768, 560)
 	tracks[0].append([0.0, centre + Vector2(-330, -10), true])
 	tracks[1].append([0.0, centre + Vector2(330, 10), true])
+	var ranged: bool = fighters[0].type in RANGED or fighters[1].type in RANGED
+	var extra := 0.0 ## time added so that nobody has to run faster than they can
+	var lying := {} ## strikes whose arrow or javelin is still on the ground
 	for k in strikes.size():
+		for w in walks:
+			if w.before == k:
+				_walk(w, extra)
 		var s: Dictionary = strikes[k]
+		s.t += extra
+		s.cue += extra
 		if s.effect == "rally":
+			continue
+		if s.effect == "pickup":
+			extra += _plan_pickup(s, lying)
 			continue
 		var a: int = s.actor
 		var b := 1 - a
@@ -239,15 +305,36 @@ func _schedule() -> void:
 		var tip: Vector2 = actor.arm_points(Poses.sample(actor.type, s.move, 0)).tip
 		var room := 7.0 if s.effect == "hit" else 15.0
 		var gap := (tip.x + room) * Fighter.ART
+		var shot: bool = s.has("projectile")
+		if shot:
+			gap = clampf(Vector2(s.positions[0].x - s.positions[1].x, s.positions[0].y - s.positions[1].y).length() * UNIT, 240, 540)
 		var middle: float = (s.positions[0].x + s.positions[1].x) / 2 * UNIT
 		middle = clampf(middle, 330 + gap / 2, 1206 - gap / 2)
+		if ranged:
+			middle = _middle(s.positions, gap)
 		var y := 575 + 62 * sin(k * 0.55 + wander)
 		var at_a := Vector2(middle - side * gap / 2, y + 2)
 		var at_b := Vector2(middle + side * gap / 2, y)
 		s.contact = Vector2(at_a.x + side * tip.x * Fighter.ART, y + tip.y * Fighter.ART)
+		if shot:
+			s.contact = at_b + Vector2(-side * (22 if s.effect == "block" else 4), -58) * Fighter.ART
+		if ranged:
+			var late := maxf(_arrival(a, at_a) - (s.cue - (s.windup * 0.8 if shot else 15.0)), _arrival(b, at_b) - s.t)
+			if late > 0:
+				extra += late
+				s.t += late
+				s.cue += late
 		var t: float = s.t
-		_stop(a, t - s.windup * 0.45, at_a - Vector2(side * 34 * Fighter.SIZE, 0))
-		_stop(a, t - 15, at_a, true)
+		if shot:
+			s.side = side
+			_stop(a, s.cue - s.windup * 0.8, at_a, true)
+			_stop(a, s.cue, at_a, true)
+			_plan_shot(s, at_a, at_b, k)
+			if s.effect != "hit":
+				lying[int(s.projectile.id)] = s
+		else:
+			_stop(a, t - s.windup * 0.45, at_a - Vector2(side * 34 * Fighter.SIZE, 0))
+			_stop(a, t - 15, at_a, true)
 		_stop(b, t - s.windup * 0.45, at_b)
 		if s.effect == "dodge":
 			if s.reaction == "hop":
@@ -283,8 +370,90 @@ func _schedule() -> void:
 				var out := minf(46, pause * 0.035)
 				_stop(a, t + pause * 0.62, at_a - Vector2(side * out, -10))
 				_stop(b, t + pause * 0.62, at_b + Vector2(side * out, 8))
-		elif ending and ending.loser >= 0: # draw the weapon clear of the beaten fighter
+		elif ending and ending.loser >= 0 and not shot: # draw the weapon clear of the beaten fighter
 			_stop(a, t + 470, at_a - Vector2(side * 110 * Fighter.SIZE, 0))
+	for w in walks:
+		if w.before == strikes.size():
+			_walk(w, extra)
+	if ending:
+		ending.t += extra
+
+
+func _goes_to_pick_up(n: int) -> bool:
+	for k in range(n + 1, result.events.size()):
+		if result.events[k].actor == result.events[n].actor:
+			return result.events[k].effect == "pickup"
+	return false
+
+
+## Archers hold their ground, so a bout with one is laid out around them.
+func _middle(places: Array, gap: float) -> float:
+	var x: float = (places[0].x + places[1].x) / 2 * UNIT
+	if (fighters[0].type == "archer") != (fighters[1].type == "archer") and places[1].x > places[0].x:
+		x = places[0].x * UNIT + gap / 2 if fighters[0].type == "archer" else places[1].x * UNIT - gap / 2
+	return clampf(x, 270 + gap / 2, 1266 - gap / 2)
+
+
+## The earliest time a fighter can be somewhere at a believable run.
+func _arrival(i: int, where: Vector2) -> float:
+	var k: int = tracks[i].size() - 1
+	while k > 0 and not tracks[i][k][2]:
+		k -= 1
+	return tracks[i][k][0] + (tracks[i][k][1] as Vector2).distance_to(where) * 2.7
+
+
+## Where a shot leaves the hand and where it ends up if it does not hit.
+func _plan_shot(s: Dictionary, at_a: Vector2, at_b: Vector2, k: int) -> void:
+	var actor := fighters[s.actor]
+	var p := Poses.sample(actor.type, s.move, 0)
+	var pts := actor.arm_points(p)
+	var point: Vector2 = pts.tip
+	if actor.type == "archer":
+		point = pts.hand + Vector2(8, -5)
+	s.muzzle = at_a + point * Vector2(s.side, 1) * Fighter.ART
+	var caught: bool = s.effect == "block"
+	s.settle = Shots.FALL if caught else 150.0
+	var x: float = at_b.x - s.side * minf(150, absf(at_b.x - at_a.x) * 0.45) if caught else at_b.x + s.side * (105 if actor.type == "archer" else 195)
+	s.lie = Vector2(clampf(x, 305, 1231), at_b.y + (k * 37 % 44) - (12 if caught else 26))
+	var slope := 0.07 if caught else 0.42 # knocked flat, or stuck in the sand
+	s.rest = slope if s.side > 0 else PI - slope
+
+
+## Kneel beside a spent shot. The opponent gives ground so nobody walks through them.
+func _plan_pickup(s: Dictionary, lying: Dictionary) -> float:
+	var i: int = s.actor
+	var item: Dictionary = lying[int(s.pickup)]
+	var side := 1.0 if i == 0 else -1.0
+	var p := Poses.sample(fighters[i].type, "pickup", 0)
+	var hand: Vector2 = fighters[i].arm_points(p).near + p.off
+	var middle: Vector2 = item.lie - Vector2.from_angle(item.rest) * (18 if fighters[item.actor].type == "archer" else 45) * Fighter.ART
+	var spot := Vector2(clampf(middle.x - side * hand.x * Fighter.ART, 195, 1341), item.lie.y + 4)
+	var other: Vector2 = tracks[1 - i][-1][1]
+	var clear := spot + Vector2(side * 175, 0)
+	var moves := (other.x - clear.x) * side < 0
+	if moves:
+		other = Vector2(clear.x, other.y)
+	var late := maxf(0, _arrival(i, spot) - (s.t - 260))
+	if moves:
+		late = maxf(late, _arrival(1 - i, other) - (s.t - 200))
+	s.t += late
+	s.cue += late
+	if moves:
+		_stop(1 - i, s.t - 200, other, true)
+	_stop(i, s.t - 260, spot, true)
+	_stop(i, s.t + 200, spot, true)
+	item.taken = s.t
+	return late
+
+
+func _walk(w: Dictionary, extra: float) -> void:
+	var from: Vector2 = tracks[w.actor][-1][1]
+	var side := 1.0 if w.actor == 0 else -1.0
+	var x: float = from.x + w.by
+	var limit: float = tracks[1 - w.actor][-1][1].x - side * 150
+	x = minf(x, maxf(limit, from.x)) if side > 0 else maxf(x, minf(limit, from.x))
+	_stop(w.actor, w.t + extra, from)
+	_stop(w.actor, w.t + extra + w.travel, Vector2(x, from.y))
 
 
 ## Contact stops are exact. The optional ones around them give way when an
@@ -329,8 +498,14 @@ func step(delta: float) -> void:
 	while next_strike < strikes.size() and strikes[next_strike].t <= time:
 		_impact(strikes[next_strike])
 		next_strike += 1
+	for s in strikes:
+		if s.flight > 0 and s.cue <= time and s.cue > time - delta * 1000.0:
+			sound.play("dodge")
 	for i in 2:
+		_arm(i)
 		_animate(i, delta)
+	spent.queue_redraw()
+	flying.queue_redraw()
 	effects.advance(delta)
 	_camera(real)
 	_hud(real)
@@ -340,6 +515,30 @@ func step(delta: float) -> void:
 		banner.text = "%s wins" % winner
 		banner.show()
 		message.text = result.events[-1].text
+
+
+## Shots left, and what the front hand is holding right now.
+func _arm(i: int) -> void:
+	var f := fighters[i]
+	if not f.type in RANGED:
+		return
+	var left: int = RANGED[f.type]
+	var thrown := INF
+	for s in strikes:
+		if s.actor != i:
+			continue
+		if s.has("projectile") and time >= s.cue - (350 if f.type == "archer" else 0):
+			left = s.projectile.ammo
+			thrown = time - s.cue - (420 if s.move == "skill" else 330)
+		elif s.effect == "pickup" and time >= s.t:
+			left = s.ammo
+			thrown = INF
+	ammo[i] = left
+	f.carried = left
+	if f.type == "javelin":
+		f.held = "" if thrown < 0 else ("weapon" if left > 0 else "sidearm")
+		if f.held == "weapon":
+			f.carried = left - 1
 
 
 ## The newest thing that has started happening to this fighter wins.
@@ -360,12 +559,13 @@ func _action(i: int) -> Array:
 		if move == "":
 			continue
 		var type := fighters[i].type
-		var from: float = s.t + Poses.start_of(type, move)
-		if s.actor == i and time >= from and time <= s.t + 50:
-			return [move, time - s.t, "%d%s" % [k, move]] # an attack is always seen to land
-		if time >= from and time <= s.t + Poses.end_of(type, move) and from >= newest:
+		var cue: float = s.cue if s.actor == i else s.t
+		var from: float = cue + Poses.start_of(type, move)
+		if s.actor == i and time >= from and time <= cue + 50:
+			return [move, time - cue, "%d%s" % [k, move]] # an attack is always seen to land
+		if time >= from and time <= cue + Poses.end_of(type, move) and from >= newest:
 			newest = from
-			best = [move, time - s.t, "%d%s" % [k, move]]
+			best = [move, time - cue, "%d%s" % [k, move]]
 	return best
 
 
@@ -426,7 +626,7 @@ func _answer(i: int, action: Array, target: Dictionary) -> void:
 		return
 	var s: Dictionary = strikes[int(action[2])]
 	var ms: float = action[1]
-	if s.actor != i or ms < 0 or ms > 380:
+	if s.actor != i or ms < 0 or ms > 380 or s.flight > 0:
 		return
 	var amount := sin(PI * smoothstep(0, 380, ms))
 	if s.effect == "block":
@@ -468,22 +668,24 @@ func _face(i: int, action: Array) -> String:
 func _trail(i: int, action: Array) -> void:
 	var f := fighters[i]
 	f.trail_alpha = 0.0
-	if not action[0] or action[2] in ["end", "salute"] or action[0] == "rally" or strikes[int(action[2])].actor != i:
+	if not action[0] or action[2] in ["end", "salute"] or action[0] in ["rally", "pickup"] or strikes[int(action[2])].actor != i or strikes[int(action[2])].flight > 0:
 		return
 	var ms: float = action[1]
 	if ms < -110 or ms > 170:
 		return
-	if f.type == "shield" and Poses.sample(f.type, action[0], 0).lead > 0.5:
+	var landing := Poses.sample(f.type, action[0], 0)
+	if f.type == "shield" and landing.lead > 0.5:
 		return # a shield leaves no edge behind it
 	f.trail_alpha = 1.0 - smoothstep(20, 150, ms)
 	f.trail = []
 	for k in 13:
 		var at := maxf(-110, ms - 85 + k * 85 / 12.0)
 		var swung := Poses.sample(f.type, action[0], at)
-		swung.lead = Poses.sample(f.type, action[0], 0).lead
+		for flag in ["lead", "short", "kick", "butt"]:
+			swung[flag] = landing[flag]
 		var pts := f.arm_points(swung)
 		var root := _place(i, time - ms + at)
-		var inner: Vector2 = pts.tip - pts.dir * {"blade": 22, "shield": 17, "skirmisher": 14, "spear": 9}[f.type] * (1.0 if ms < -60 or action[0] != "buttStrike" else -1.0)
+		var inner: Vector2 = pts.tip - pts.dir * {"blade": 22, "shield": 17, "skirmisher": 14, "spear": 9, "heavy": 16, "brawler": 9, "staff": 12, "archer": 12, "javelin": 12}[f.type] * (-1.0 if landing.butt > 0.5 else 1.0)
 		var flip := Vector2(f.facing, 1) * Fighter.ART
 		f.trail.append([root + pts.tip * flip, root + inner * flip])
 
@@ -493,6 +695,8 @@ func _impact(s: Dictionary) -> void:
 	var side := 1.0 if s.actor == 0 else -1.0
 	var heading := 0.0 if side > 0 else PI
 	message.text = s.text
+	if s.effect == "pickup":
+		return
 	if s.effect == "rally":
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 		effects.burst(fighters[s.actor].position + Vector2(0, -150) * Fighter.SIZE, 14, Color("ffcf5e"), 300, -PI / 2, 3.0)
@@ -518,12 +722,12 @@ func _impact(s: Dictionary) -> void:
 		freeze = 0.04
 		shake = 2.5
 		effects.burst(s.contact, 13, Color("fff3c4"), 520, heading + PI, 1.3)
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Hold the Line" if s.has("defense") else "Block", Color("ffcf5e") if s.has("defense") else Color("cfe3ea"), 34 if s.has("defense") else 28)
+		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.defense] if s.has("defense") else "Block", Color("ffcf5e") if s.has("defense") else Color("cfe3ea"), 34 if s.has("defense") else 28)
 		sound.play("block")
 	else:
 		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge", Color("d8e8b0"), 28)
 		sound.play("dodge")
-	if s.skill:
+	if s.skill and s.skill != "staff": # Turning Guard was named when it caught the blow
 		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 	for i in 2:
 		effects.burst(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, Color(0.93, 0.72, 0.52, 0.2), 60 * Fighter.SIZE, -PI / 2, 1.4, -10)
@@ -539,12 +743,12 @@ func _original_pose(i: int, action: Array) -> int:
 				return ([1, 2, 1, 0] if forward else [3, 4, 3, 0])[int(walked[i] / (26 * Fighter.SIZE)) % 4]
 			return 0
 		"victory", "salute": return 0
-		"rally": return 5 if ms < -100 else 24
+		"rally", "pickup": return 5
 		"fall", "yield": return 17 if ms < 160 else (20 if ms < 450 else 21)
 		"hurt", "gut", "buckle", "stagger": return 16 if ms < 90 else (17 if ms < 220 else 0)
 		"block", "lowBlock", "parry", "hold": return 5 if ms < 0 else (12 if ms < 110 else (19 if ms < 260 else 0))
 		"dodge", "slip", "duck", "hop", "backflip": return 5 if ms < -60 else (14 if ms < 110 else (15 if ms < 260 else 0))
-	var hit: int = {"shieldBash": 8, "shieldCut": 7, "knifeJab": 6, "knifeCut": 7, "knifeLunge": 9, "bladeCut": 7, "bladeSweep": 8, "bladeThrust": 7, "bladeLunge": 7, "skill": 11, "spearThrust": 7, "spearSweep": 9, "spearJab": 7, "spearCloseJab": 7}[strikes[int(action[2])].base]
+	var hit: int = {"shieldBash": 8, "shieldCut": 7, "knifeJab": 6, "knifeCut": 7, "knifeLunge": 9, "bladeCut": 7, "bladeSweep": 8, "bladeThrust": 7, "bladeLunge": 7, "skill": 11, "spearThrust": 7, "spearSweep": 9, "spearJab": 7, "spearCloseJab": 7}.get(strikes[int(action[2])].base, 7)
 	if ms < 0:
 		if fighters[i].type == "skirmisher":
 			return 5
@@ -657,7 +861,7 @@ func random_pair() -> void:
 	new_fight(int(randi() % 100000))
 
 
-## All fighters on one page: a row for each faction, its Datu last.
+## One page for each faction, its Datu last.
 func _build_picker(layer: CanvasLayer) -> void:
 	picker = Panel.new()
 	picker.size = Vector2(1280, 720)
@@ -667,37 +871,51 @@ func _build_picker(layer: CanvasLayer) -> void:
 	heading.name = "Heading"
 	var sheet: Texture2D = load("res://art/portraits.png")
 	var order: Array = Fighter.data.order
+	for faction in 3:
+		var page := Control.new()
+		picker.add_child(page)
+		pages.append(page)
+		var tab := _button(picker, "tab%d" % faction, FACTIONS[faction], _show_page.bind(faction))
+		tab.position = Vector2(343 + faction * 202, 64)
+		tab.custom_minimum_size = Vector2(190, 48)
 	for k in order.size():
 		var id: String = order[k]
 		var cell := Button.new()
-		cell.position = Vector2(20 + (k % 9) * 138, 70 + (k / 9) * 192)
-		cell.size = Vector2(134, 184)
-		var faction := k / 9
+		cell.position = Vector2(14 + (k % 19 % 10) * 126, 132 + (k % 19 / 10) * 256)
+		cell.size = Vector2(120, 246)
+		var faction := k / 19
 		cell.add_theme_stylebox_override("normal", _box([Color("5d6b33"), Color("4a4768"), Color("7d3f2a")][faction]))
 		cell.add_theme_stylebox_override("hover", _box([Color("76883f"), Color("5f5b85"), Color("a05136")][faction], Color("f3cf86")))
 		cell.add_theme_stylebox_override("pressed", _box(Color("24130d"), Color("f3cf86")))
 		cell.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color("fff0c8")))
 		cell.pressed.connect(_choose.bind(id))
-		picker.add_child(cell)
+		pages[faction].add_child(cell)
 		var face := Sprite2D.new()
 		face.texture = sheet
 		face.region_enabled = true
-		face.region_rect = Rect2(k % 9 * 112, k / 9 * 112, 112, 112)
+		face.region_rect = Rect2(k % 19 % 10 * 112, (faction * 2 + k % 19 / 10) * 112, 112, 112)
 		face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		face.position = Vector2(67, 66)
-		face.scale = Vector2.ONE * 1.14
+		face.position = Vector2(60, 84)
+		face.scale = Vector2.ONE * 1.04
 		cell.add_child(face)
-		_label(cell, Rect2(0, 128, 134, 26), 17, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
+		_label(cell, Rect2(0, 166, 120, 26), 16, HORIZONTAL_ALIGNMENT_CENTER).text = NAMES[id]
 		var style: String = Fighter.data.bodies[id].style
-		_label(cell, Rect2(0, 152, 134, 24), 13, HORIZONTAL_ALIGNMENT_CENTER).text = "Leader" if id in DATU_FACTION else TITLES[style]
+		_label(cell, Rect2(0, 194, 120, 24), 13, HORIZONTAL_ALIGNMENT_CENTER).text = "Leader" if id in DATU_FACTION else TITLES[style]
 	_button(picker, "close", "Back to the fight", func(): picker.hide()).position = Vector2(540, 656)
 	buttons.close.custom_minimum_size = Vector2(200, 48)
 	picker.hide()
 
 
+func _show_page(faction: int) -> void:
+	for k in 3:
+		pages[k].visible = k == faction
+		buttons["tab%d" % k].modulate = Color.WHITE if k == faction else Color(1, 1, 1, 0.55)
+
+
 func _open_picker(i: int) -> void:
 	choosing = i
 	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
+	_show_page(Fighter.data.order.find(picked[i]) / 19)
 	picker.show()
 
 
@@ -733,3 +951,5 @@ func _hud(delta: float) -> void:
 			bar.size = Vector2(width, 20)
 			bar.position = Vector2(3 if i == 0 else 437 - width, 3)
 		bars[i][2].text = "%d / %d" % [hp[i], full]
+		if fighters[i].type in RANGED:
+			titles[i].text = "%s, %s (%d %s)" % [_name(i), TITLES[fighters[i].type], ammo[i], ("arrow" if fighters[i].type == "archer" else "javelin") + ("" if ammo[i] == 1 else "s")]

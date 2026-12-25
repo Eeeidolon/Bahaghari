@@ -5,14 +5,16 @@ extends Node2D
 
 const ART := 1.6 ## arena pixels per art pixel: change this to resize the fighters
 const SIZE := ART / 2.56 ## footwork, effects and labels were tuned at 2.56
-const GRID := Vector2i(256, 188) ## pixel picture size
-const GROUND := Vector2(98, 148) ## where the feet are in it
+const GRID := Vector2i(256, 236) ## pixel picture size
+const GROUND := Vector2(98, 176) ## where the feet are in it
 
 static var data: Dictionary = {}
 
 var id := ""
 var type := "blade" ## fighting style
 var facing := 1.0
+var held := "weapon" ## weapon, sidearm or nothing
+var carried := 9
 var puppet := Puppet.new()
 var picture := Sprite2D.new()
 var face := "calm"
@@ -53,6 +55,8 @@ func setup(who: String, side: float) -> void:
 		_build_picture()
 	original = load("res://art/%s_original.png" % id)
 	pose = Poses.guard(type)
+	held = "" if type == "brawler" else "weapon"
+	carried = {"archer": 6, "javelin": 2}.get(type, 0)
 
 
 func _build_picture() -> void:
@@ -157,7 +161,17 @@ func arm_points(p: Dictionary) -> Dictionary:
 	var dir := Vector2.from_angle(deg_to_rad(p.aim))
 	var near := Puppet.near_shoulder(p, body, turn)
 	var tip := hand + dir * lerpf(body.tip - p.slide, -p.slide, p.butt)
-	if p.lead > 0.5: # the shield or the second knife lands this one
+	if not p.butt and body.has("edge"): # an axe bites below its shaft
+		tip += dir.rotated(PI / 2) * body.edge
+	if p.short > 0.5:
+		tip = hand + dir * body.short
+	if p.kick > 0.5:
+		tip = Puppet.kicking(p, p.hip, turn) + Vector2(5, 0)
+		return {"shoulder": shoulder, "hand": hand, "dir": Vector2.RIGHT, "tip": tip, "near": near}
+	if p.lead > 1.5: # the point of the elbow
+		var folded: Vector2 = near + (p.off as Vector2).limit_length(body.upper + body.fore - 0.4)
+		tip = Puppet.knee(near, folded, body.upper, body.fore, 1.0) + Vector2(5, 0)
+	elif p.lead > 0.5: # the shield or the second knife lands this one
 		hand = near + (p.off as Vector2).limit_length(body.upper + body.fore - 0.4)
 		dir = Vector2.RIGHT if type == "shield" else Vector2.from_angle(deg_to_rad(p.aim2))
 		tip = hand + dir * (body.shield if type == "shield" else body.tip)
@@ -168,6 +182,8 @@ func arm_points(p: Dictionary) -> Dictionary:
 func refresh() -> void:
 	picture.visible = not show_original
 	puppet.pose = pose
+	puppet.held = held
+	puppet.carried = carried
 	puppet.face = face
 	puppet.cloth = cloth
 	puppet.clock = clock

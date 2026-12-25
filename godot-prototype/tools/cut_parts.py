@@ -3,11 +3,12 @@ Repairs pixels that were erased from the sprites, paints what was hidden behind
 arms and clothes, and draws extra mouths and eyes into the original faces.
 Needs pillow, numpy, scipy. Run from the repository root:
     python3 godot-prototype/tools/cut_parts.py"""
+from multiprocessing import Pool
 import json, re
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-from roster import R as MORE
+from roster import R as MORE, ARROWS
 
 ROSTER, OUT, SCALE, PAD = "art/sprites/unified/roster/", "godot-prototype/art/", 6, 14
 INK = (6, 4, 6)
@@ -55,10 +56,10 @@ def cut(im, shape, extend=(), depth=2):
         nearest(im, area, solid & (lum(im) > 48))
     return im
 
-def disc(im, at, r):
+def disc(im, at, r, dark=60):
     y, x = np.mgrid[:im.shape[0], :im.shape[1]]
     area = ((x + .5 - PAD - at[0]) ** 2 + (y + .5 - PAD - at[1]) ** 2 <= r * r) & (im[..., 3] == 0)
-    nearest(im, area, (im[..., 3] > 0) & (lum(im) > 60))
+    nearest(im, area, (im[..., 3] > 0) & (lum(im) > dark))
     return im
 
 def put(im, x, y, w, h, c):
@@ -194,6 +195,47 @@ def frame(name, index, gaps=(), paint=()):
         whole[cloth, :3] = np.array(INDIGO)[np.clip(np.floor(fold + 1.7), 0, 3).astype(int)][cloth]
     return whole, nicks
 
+def crisp(name, index, paint=()):
+    """The same pose with its true outline: only pinholes are closed, so loose
+    hair keeps the gaps between its locks."""
+    im = frame(name, index, (), paint)[1]
+    x, y, w, h, _ = SHEETS[name]["frames"][index]
+    raw = np.pad(np.array(Image.open(ROSTER + name + ".png").convert("RGBA").crop((x, y, x + w, y + h)))[..., 3] > 127, PAD)
+    for shape, _ in paint: raw |= inside(im.shape, shape) & (im[..., 3] > 0)
+    solid = raw.copy()
+    for _ in range(3): solid |= nd.convolve(solid.astype(int), np.ones((3, 3), int), mode="constant") >= 6
+    zones, n = nd.label(~solid)
+    sizes = np.concatenate([[0], nd.sum(~solid, zones, range(1, n + 1))])
+    solid |= sizes[zones] <= 30
+    im[~solid] = 0
+    return im
+
+FOLDS = {"olive": ("#6b6331", "#565026", "#40391b"), "indigo": ("#574f60", "#494253", "#3d3747"), "rust": ("#7c3528", "#64281f", "#4a1c18"),
+         "brown": ("#6d4630", "#573524", "#40261b"), "tan": ("#d3a05a", "#b17f41", "#835a2c"), "skin": ("#c77d46", "#b26d3b", "#925630")}
+
+def folds(im, area, tones):
+    yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+    step = np.clip(np.floor(np.sin(xx * .8 + yy * .12) + .35 * np.sin(yy * .5) + 1.6), 0, 2).astype(int)
+    im[area, :3] = np.array([rgb(c) for c in FOLDS.get(tones, tones)])[step][area]; im[area, 3] = 255
+    return im
+
+def garment(im, shape, fill, tones):
+    """A piece of clothing. What an arm or shield had covered becomes plain folds."""
+    out = cut(im, shape, fill)
+    return folds(out, (out[..., 3] > 0) & (cut(im, shape)[..., 3] == 0), tones) if tones else out
+
+def rod(im, a, along, long, half, tones, end=0.0):
+    """A round shaft or tube painted behind whatever is already there."""
+    along = np.array(along, float) / np.hypot(*along)
+    yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+    rel = np.stack([xx + .5 - PAD - a[0], yy + .5 - PAD - a[1]], -1)
+    t, u = rel @ along, rel @ np.array([-along[1], along[0]])
+    wide = half - end * np.clip(t / long, 0, 1)
+    wide = np.where(t > long - wide * .5, wide * .7, wide)
+    area = (t >= 0) & (t <= long) & (abs(u) <= wide) & (im[..., 3] == 0)
+    im[area, :3] = np.array([rgb(c) for c in tones])[np.where(u > wide * .35, 0, np.where(u > -wide * .4, 1, 2))[area]]; im[area, 3] = 255
+    return t, u
+
 def hull(points):
     pts = sorted(set(points)); out = []
     for order in (pts, pts[::-1]):
@@ -225,21 +267,42 @@ def lids(box):
         if kind == "wince": put(f, x + w - 1, y + 1, 1, 1, "#1b0d0a")
     return draw
 
+def knife(nicks, d, style):
+    """A drawn blade with a new grip where the fist was."""
+    root, end = (np.array(v, float) for v in d["blade"])
+    im = cut(nicks, d["weapon"], (), 1)
+    along = (end - root) / np.linalg.norm(end - root); across = np.array([-along[1], along[0]])
+    long = 25 if style == "blade" else 11 # room for one fist or two
+    yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+    rel = np.stack([xx + .5 - PAD - root[0], yy + .5 - PAD - root[1]], -1)
+    t, u = rel @ along, rel @ across
+    grip = (t <= 0) & (t >= -long) & (abs(u) <= 2.4)
+    im[grip] = (*rgb("#6e3d22"), 255)
+    im[grip & (u < -1.2)] = (*rgb("#94592f"), 255); im[grip & ((u > 1.3) | (np.floor(t) % 4 == 0))] = (*rgb("#472413"), 255)
+    im[(abs(t + .5) <= 1.3) & (abs(u) <= 4.4)] = (*rgb("#d9a558"), 255); im[(abs(t + long) <= 1) & (abs(u) <= 3.3)] = (*rgb("#d9a558"), 255)
+    hand = root - along * (7.5 if style == "blade" else 5.5)
+    return (im, tuple(hand), tuple(end)), np.linalg.norm(end - hand)
+
 def other(name, d):
     whole, nicks = frame(name, 0, d.get("gaps", ()), d.get("paint", ()))
     W, p, style = d["W"], {}, d["style"]
     turned, turned_nicks = (frame(name, d["torso"][0]) if "torso" in d else (whole, nicks))
     TW = d["torso"][1] if "torso" in d else W
+    for shape, tones in d.get("cloth", ()): # garment that a hand or beard covered
+        turned = folds(turned.copy(), inside(turned.shape, shape), tones)
     up = lambda q, n: (q[0], q[1] - n)
     x0, x1, lip = d["mouth"]
-    head = cut(nicks, d["head"], (), 1)
+    hair = crisp(name, 0, d.get("paint", ()))
+    head = cut(hair, d["head"], (), 1)
+    for at, r in d.get("round", ()): disc(head, at, r, 26) # hair that rested on the shoulders
     for k, v in faces(head, lip, d["jaw"][0], (x0, x1), lids(d["eye"])).items():
         beyond = d["jaw"][1] + PAD # hair hanging past the jaw stays where it is
         v[:, beyond:] = head[:, beyond:]
         p[k] = v, d["N"], up(d["N"], 20)
     if "tails" in d:
         shape, a, on, hangs = d["tails"]
-        im = cut(nicks, shape, (), 1)
+        im = cut(hair, shape, (), 1)
+        if "tail_round" in d: disc(im, *d["tail_round"], 26)
         if hangs: # stored lying down so the same cloth code can swing it
             im = np.rot90(im, -1).copy(); a = (im.shape[1] - 2 * PAD - a[1], a[0])
         p["tails"] = im, a, (a[0] - 10, a[1])
@@ -247,8 +310,16 @@ def other(name, d):
     S, E, H = d.get("A", d["S"]), d["E"], d["H"]
     p["near_upper"] = capsule(disc(cut(limbs, d["upper"]), E, 5), S, E, 6, 5), S, E
     p["near_fore"] = disc(cut(limbs, d["fore"]), E, 5), E, H
-    p["chest"] = cut(turned, d["chest"], d.get("chest_fill") or inset(hull(d["chest"]), .97)), TW, up(TW, 20)
-    p["skirt"] = cut(turned, d["skirt"], inset(hull(d["skirt"]), .95)), TW, (TW[0], TW[1] + 20)
+    if "fist" in d: # a closed hand from another pose
+        index, at, end, shape = d["fist"]
+        p["near_fore"] = disc(cut(frame(name, index)[1], shape), at, 5), at, end
+    p["chest"] = garment(turned, d["chest"], d.get("chest_fill") or inset(hull(d["chest"]), .97), d.get("chest_folds")), TW, up(TW, 20)
+    p["skirt"] = garment(turned, d["skirt"], inset(hull(d["skirt"]), .95), d.get("skirt_folds")), TW, (TW[0], TW[1] + 20)
+    if "back" in d: # the end of a cape that hangs behind the arm
+        shape, covered = d["back"]
+        im = whole.copy()
+        for area, tones in covered: folds(im, inside(im.shape, area), tones)
+        p["back"] = cut(im, shape), W, up(W, 20)
     if "mantle" in d:
         own = d.get("mantle_frame")
         p["mantle"] = cut(turned if own else whole, d["mantle"], (), 1), TW if own else W, up(TW if own else W, 20)
@@ -256,37 +327,76 @@ def other(name, d):
     kx, ax = (l + r) / 2, (al + ar) / 2
     shin = cut(nicks, [(l, max(knee - 1, hem)), (r, max(knee - 1, hem)), (ar, ankle), (al, ankle)])
     p["shin"] = capsule(shin, (kx, knee), (ax, ankle), 6, 5.5), (kx, knee), (ax, ankle)
+    p["shin"][0][int(ankle) + 4 + PAD:] = 0 # the foot covers the rest
     thigh = cut(nicks, [(l, min(hem, knee - 2)), (r, min(hem, knee - 2)), (r, knee + 6), (l, knee + 6)]) if hem < knee + 1 else p["shin"][0].copy()
     thigh[int(knee) + 6 + PAD:] = 0 # nothing may stick out past a bent knee
     p["thigh"] = capsule(thigh, (kx, knee - 19), (kx, knee), 7.5, 6.5), (kx, knee - 19), (kx, knee)
     p["foot"] = cut(nicks, [(al - 1, ankle - 1), (ar, ankle - 1), (toe, ankle + 1), (toe, ground + 2), (al - 1, ground + 2)]), (ax, ankle), (ax + 10, ankle)
-    if "shaft" in d:
+    edge = 0.0
+    if "axe" in d: # drawn level in an attack pose: stand it up and lengthen the handle for two hands
+        index, shape, axis, start, stop, extra, (bite, middle) = d["axe"]
+        level = cut(frame(name, index)[1], shape, (), 1)
+        width = level.shape[1] - 2 * PAD
+        im = np.pad(np.rot90(level, 1), ((0, extra), (0, 0), (0, 0))).copy()
+        top, bottom = width - stop, width - start
+        for y in range(bottom, bottom + extra): im[y + PAD, int(axis) - 5 + PAD:int(axis) + 6 + PAD] = im[top + (y - top) % (bottom - top) + PAD, int(axis) - 5 + PAD:int(axis) + 6 + PAD]
+        bottom += extra - 1
+        p["weapon"] = im, (axis, bottom), (axis, 0)
+        tip, edge = bottom - (width - middle), bite - axis
+    elif "bow" in d:
+        upper, lower, grip, top, low = d["bow"]
+        im = cut(nicks, upper, (), 1); under = cut(nicks, lower, (), 1)
+        im[under[..., 3] > 0] = under[under[..., 3] > 0]
+        ys, xs = np.nonzero(im[..., 3] > 0) # the fist hid the grip: bind it again
+        ends = [np.array([xs[ys == y].mean() - PAD + .5, y - PAD + .5]) for y in (ys[ys < grip[1] + PAD].max(), ys[ys > grip[1] + PAD].min())]
+        yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
+        for y in range(int(ends[0][1]) - 2, int(ends[1][1]) + 3):
+            x = np.interp(y, [ends[0][1], grip[1], ends[1][1]], [ends[0][0], grip[0], ends[1][0]])
+            for dx in range(-3, 3): put(im, int(round(x)) + dx, y, 1, 1, "#472413" if dx == -3 or y % 4 == 0 else ("#94592f" if dx > 0 else "#6e3d22"))
+        p["weapon"] = im, grip, (grip[0] + 20, grip[1])
+        tip = 7.0
+    elif "shaft" in d:
         x, first, last, clean, bottom = d["shaft"]
         pole = nicks.copy() # the hands covered part of the shaft: repeat a clean stretch
         pole[first + PAD:last + PAD] = nicks[clean + PAD:clean + last - first + PAD]
         p["weapon"] = cut(pole, d["weapon"], (), 1), (x, bottom), (x, 0)
         tip = bottom
-    else:
-        root, end = (np.array(v, float) for v in d["blade"])
-        im = cut(nicks, d["weapon"], (), 1)
-        along = (end - root) / np.linalg.norm(end - root); across = np.array([-along[1], along[0]])
-        long = 25 if style == "blade" else 11 # room for one fist or two
-        yy, xx = np.mgrid[:im.shape[0], :im.shape[1]]
-        rel = np.stack([xx + .5 - PAD - root[0], yy + .5 - PAD - root[1]], -1)
-        t, u = rel @ along, rel @ across
-        grip = (t <= 0) & (t >= -long) & (abs(u) <= 2.4)
-        im[grip] = (*rgb("#6e3d22"), 255)
-        im[grip & (u < -1.2)] = (*rgb("#94592f"), 255); im[grip & ((u > 1.3) | (np.floor(t) % 4 == 0))] = (*rgb("#472413"), 255)
-        im[(abs(t + .5) <= 1.3) & (abs(u) <= 4.4)] = (*rgb("#d9a558"), 255); im[(abs(t + long) <= 1) & (abs(u) <= 3.3)] = (*rgb("#d9a558"), 255)
-        hand = root - along * (7.5 if style == "blade" else 5.5)
-        p["weapon"] = im, tuple(hand), tuple(end)
-        tip = np.linalg.norm(end - hand)
+        if "edge" in d: tip, edge = bottom - d["edge"][1], d["edge"][0] - x
+    elif "blade" in d:
+        p["weapon"], tip = knife(nicks, d, style)
+    else: tip = 8.0 # bare or wrapped fists
+    if style == "javelin": # the short blade for when no javelin is left
+        own = MORE[name.rsplit("-", 2)[0] + "-skirmisher-a"]
+        p["sidearm"], short = knife(frame(name.rsplit("-", 2)[0] + "-skirmisher-a", 0)[1], own, "skirmisher")
+        for key, shape in zip(("spare2", "spare1"), d["spares"]):
+            im = cut(nicks, shape, (), 1) # whole shafts, strapped together across the back
+            shafts = d["shafts"][:1 if key == "spare1" else 2]
+            for start, along in shafts: rod(im, start, along, 52, 2.2, d["wood"])
+            straps = im.copy()
+            for start, along in shafts:
+                for at in (24, 38):
+                    spot = np.array(start) + np.array(along) / np.hypot(*along) * at
+                    band = np.zeros_like(im); t, u = rod(band, spot, along, 4, 3.4, ("#7a4a2c", "#5d3520", "#3a1f13"))
+                    straps[band[..., 3] > 0] = band[band[..., 3] > 0]
+            p[key] = straps, W, up(W, 20)
+    if style == "archer":
+        full, bare = d["quiver"]
+        p["quiver"] = cut(nicks, full, inset(hull(full), .97), 1), W, up(W, 20)
+        p["quiver_empty"] = cut(nicks, bare, inset(hull(bare), .98), 1), W, up(W, 20)
+        for key in ("quiver", "quiver_empty"): # the shoulder hid its lower half
+            rod(p[key][0], *d["tube"], ("#6a4229", "#533121", "#38201a"), 1.6)
+        source, index, shape, nock, point, y = ARROWS[name.rsplit("-", 2)[0]]
+        p["arrow"] = cut(frame(source, index)[1], shape, (), 1), (nock, y), (point, y)
     if "shield" in d:
         shape, c = d["shield"]
         p["shield"] = cut(whole, shape, (), 1), c, (c[0], c[1] - 20)
     rel = lambda q: [q[0] - W[0], q[1] - W[1]]
     length = lambda a, b: float(np.clip(np.hypot(a[0] - b[0], a[1] - b[1]), 14.5, 17.5))
     body = {"style": style, "near": rel(d["S"]), "far": rel(d["F"]), "neck": rel(d["N"]), "upper": length(S, E), "fore": length(E, H), "tip": float(tip)}
+    if "hang" in d: body["hang"] = d["hang"]
+    if edge: body["edge"] = float(edge)
+    if style == "javelin": body["short"] = float(short)
+    if "bow" in d: body["string"] = [[d["bow"][k][i] - d["bow"][2][i] for i in (0, 1)] for k in (3, 4)]
     if "tails" in d:
         base = d["N"] if d["tails"][2] == "head" else W
         body["tail"] = {"on": d["tails"][2], "hangs": d["tails"][3], "at": [d["tails"][1][0] - base[0], d["tails"][1][1] - base[1]]}
@@ -301,42 +411,48 @@ FIRST = {
         "tail": {"on": "head", "hangs": 0, "at": [-10, -10]}})}
 SWAPS = {26: {6: 5, 8: 7, 10: 9}, 43: {12: 0}, 44: {8: 7}, 45: {8: 7}} # clean stand-ins used by the live game
 
-PICKER = [i for k, f in enumerate(("olive-rattan", "indigo-clay", "rust-sand")) for i in [f"{f}-{c}-{v}" for c in ("blade", "spear", "shield", "skirmisher") for v in "ab"] + [f"datu-{k}"]]
+PICKER = [i for k, f in enumerate(("olive-rattan", "indigo-clay", "rust-sand")) for i in [f"{f}-{c}-{v}" for c in ("blade", "spear", "shield", "skirmisher", "heavy", "brawler", "staff", "archer", "javelin") for v in "ab"] + [f"datu-{k}"]]
+
+def one(who):
+    parts, body = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
+    lender = MORE.get(who, {}).get("upper_from") # a whole bare arm, where the sheet only shows a covered one
+    if lender: parts["near_upper"] = other(lender, MORE[lender])[0]["near_upper"]
+    swap = SWAPS.get(SHEETS[who]["number"], {})
+    frames = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
+    Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, max(f[1] + f[3] for f in frames))).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
+    meta, layers = {}, []
+    for name, (im, a, b) in parts.items():
+        solid = im[..., 3] > 127
+        ys, xs = np.nonzero(solid); t, l = max(0, ys.min() - 3), max(0, xs.min() - 3)
+        im, solid = im[t:ys.max() + 4, l:xs.max() + 4], solid[t:ys.max() + 4, l:xs.max() + 4]
+        up = lambda v: v.repeat(SCALE, 0).repeat(SCALE, 1)
+        fill = up(im.copy())
+        edge = np.zeros_like(fill); edge[..., :3] = INK
+        edge[..., 3] = np.where(nd.distance_transform_edt(~up(solid)) <= 1.6 * SCALE, 255, 0)
+        at = lambda p: [(p[0] + PAD - l) * SCALE, (p[1] + PAD - t) * SCALE]
+        meta[name] = {"size": [fill.shape[1], fill.shape[0]], "a": at(a), "b": at(b)}
+        layers += [(name, "fill", fill), (name, "ink", edge)]
+    W = 2000; x = y = row = 0; spots = []
+    for name, kind, im in sorted(layers, key=lambda v: -v[2].shape[0]):
+        h, w = im.shape[:2]
+        if x + w > W: x, y, row = 0, y + row + 8, 0
+        meta[name][kind] = [x, y]; spots.append((im, x, y)); x += w + 8; row = max(row, h)
+    atlas = np.zeros((y + row, W, 4), np.uint8)
+    for im, x, y in spots: atlas[y:y + im.shape[0], x:x + im.shape[1]] = im
+    Image.fromarray(atlas).save(OUT + who + "_parts.png", optimize=True)
+    for limb in ("upper", "fore"): meta["far_" + limb] = meta["near_" + limb]
+    return meta, body, frames
 
 def main():
-    meta, bodies, frames = {}, {}, {}
-    for who in [*FIRST, *MORE]:
-        parts, bodies[who] = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
-        swap = SWAPS.get(SHEETS[who]["number"], {})
-        frames[who] = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
-        Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, 704)).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
-        meta[who], layers = {}, []
-        for name, (im, a, b) in parts.items():
-            solid = im[..., 3] > 127
-            ys, xs = np.nonzero(solid); t, l = max(0, ys.min() - 3), max(0, xs.min() - 3)
-            im, solid = im[t:ys.max() + 4, l:xs.max() + 4], solid[t:ys.max() + 4, l:xs.max() + 4]
-            up = lambda v: v.repeat(SCALE, 0).repeat(SCALE, 1)
-            fill = up(im.copy())
-            edge = np.zeros_like(fill); edge[..., :3] = INK
-            edge[..., 3] = np.where(nd.distance_transform_edt(~up(solid)) <= 1.6 * SCALE, 255, 0)
-            at = lambda p: [(p[0] + PAD - l) * SCALE, (p[1] + PAD - t) * SCALE]
-            meta[who][name] = {"size": [fill.shape[1], fill.shape[0]], "a": at(a), "b": at(b)}
-            layers += [(name, "fill", fill), (name, "ink", edge)]
-        W = 2000; x = y = row = 0; spots = []
-        for name, kind, im in sorted(layers, key=lambda v: -v[2].shape[0]):
-            h, w = im.shape[:2]
-            if x + w > W: x, y, row = 0, y + row + 8, 0
-            meta[who][name][kind] = [x, y]; spots.append((im, x, y)); x += w + 8; row = max(row, h)
-        atlas = np.zeros((y + row, W, 4), np.uint8)
-        for im, x, y in spots: atlas[y:y + im.shape[0], x:x + im.shape[1]] = im
-        Image.fromarray(atlas).save(OUT + who + "_parts.png", optimize=True)
-        for limb in ("upper", "fore"): meta[who]["far_" + limb] = meta[who]["near_" + limb]
-    faces_sheet = Image.new("RGBA", (9 * 112, 3 * 112))
+    names = [*FIRST, *MORE]
+    with Pool() as pool: done = dict(zip(names, pool.map(one, names)))
+    meta, bodies, frames = ({who: done[who][k] for who in names} for k in range(3))
+    faces_sheet = Image.new("RGBA", (10 * 112, 6 * 112))
     for i, who in enumerate(PICKER):
         x, y, w, h, _ = SHEETS[who]["frames"][0]
         whole, _ = frame(who, 0, MORE.get(who, {}).get("gaps", ()), MORE.get(who, {}).get("paint", ()))
         face = Image.fromarray(whole).crop((PAD, PAD, PAD + min(w, 110), PAD + h))
-        faces_sheet.paste(face, (i % 9 * 112 + (112 - face.width) // 2, i // 9 * 112 + 110 - h), face)
+        faces_sheet.paste(face, (i % 19 % 10 * 112 + (112 - face.width) // 2, (i // 19 * 2 + i % 19 // 10) * 112 + 110 - h), face)
     faces_sheet.quantize(250, Image.Quantize.FASTOCTREE).save(OUT + "portraits.png", optimize=True)
     json.dump({"order": PICKER, "parts": meta, "bodies": bodies, "original_frames": frames}, open(OUT + "parts.json", "w"), separators=(",", ":"), default=float)
 

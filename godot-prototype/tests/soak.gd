@@ -19,9 +19,10 @@ func _init() -> void:
 	for seed_value in range(int(a[0]), int(a[1]) + 1):
 		if a.size() < 3: # every fighter in turn against changing opponents
 			var ids: Array = main.NAMES.keys()
-			main.picked = [ids[seed_value % 27], ids[(seed_value * 7 + seed_value / 27 + 3) % 27]]
+			main.picked = [ids[seed_value % 57], ids[(seed_value * 7 + seed_value / 57 + 3) % 57]]
 		main.new_fight(seed_value)
 		var steps := 0
+		var next_cue := 0
 		var before := [null, null]
 		while not main.ended and steps < 12000:
 			var from: int = main.next_strike
@@ -32,6 +33,14 @@ func _init() -> void:
 				var s: Dictionary = main.strikes[k]
 				for shown in [s.move, s.reaction]:
 					seen[shown] = seen.get(shown, 0) + 1
+			while next_cue < main.strikes.size() and main.strikes[next_cue].cue <= main.time:
+				var k := next_cue
+				next_cue += 1
+				var s: Dictionary = main.strikes[k]
+				var f: Fighter = main.fighters[s.actor]
+				if f.type == "javelin" and not s.has("projectile") and s.effect != "pickup" and f.held != ("sidearm" if s.move.begins_with("side") else "weapon"):
+					bad += 1
+					print("seed ", seed_value, " ", s.move, " with '", f.held, "' in hand")
 				if main.shown_action[s.actor] != "%d%s" % [k, s.move] and not (main.ending and main.time >= main.ending.t):
 					hidden += 1
 			for i in 2:

@@ -38,6 +38,12 @@ func _ready() -> void:
 			f.pose = Poses.victory(f.type)
 		elif shot[1] != "guard":
 			f.pose = Poses.sample(f.type, shot[1], shot[2])
+		if f.type == "javelin":
+			if shot[1].begins_with("side"):
+				f.held = "sidearm"
+				f.carried = 0
+			elif shot[1] in ["cast", "hopCast", "skill"] and shot[2] > 0 and shot[2] < 400:
+				f.held = ""
 		f.plant()
 		f.refresh()
 		var tag := Label.new()

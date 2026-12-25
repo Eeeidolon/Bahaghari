@@ -1,6 +1,6 @@
 class_name BoutSim
 extends RefCounted
-## 1v1 port of simulate() in ../game-model.js for the four classes and the Datus.
+## 1v1 port of simulate() in ../game-model.js for all nine classes and the Datus.
 ## Rules only: nothing here draws or knows about animation. tests/ checks it
 ## event by event against the original JavaScript.
 
@@ -9,8 +9,15 @@ const CLASSES := {
 	"skirmisher": {"hp": 42, "attack": 8.0, "guard": 0.13, "dodge": 0.29, "interval": 1520, "reach": 15, "pressure": 0.16, "windup": 245, "recovery": 560},
 	"spear": {"hp": 45, "attack": 10.0, "guard": 0.18, "dodge": 0.16, "interval": 1960, "reach": 32, "pressure": 0.02, "windup": 500, "recovery": 965},
 	"blade": {"hp": 47, "attack": 11.0, "guard": 0.16, "dodge": 0.12, "interval": 1730, "reach": 21, "pressure": 0.09, "windup": 350, "recovery": 735},
+	"heavy": {"hp": 49, "attack": 13.0, "guard": 0.19, "dodge": 0.07, "interval": 2200, "reach": 23, "pressure": 0.02, "windup": 640, "recovery": 1020},
+	"brawler": {"hp": 46, "attack": 8.0, "guard": 0.14, "dodge": 0.22, "interval": 1560, "reach": 13, "pressure": 0.14, "windup": 270, "recovery": 580},
+	"staff": {"hp": 44, "attack": 9.0, "guard": 0.26, "dodge": 0.16, "interval": 1810, "reach": 27, "pressure": 0.07, "windup": 395, "recovery": 790},
+	"archer": {"hp": 39, "attack": 10.0, "guard": 0.08, "dodge": 0.2, "interval": 1860, "reach": 165, "pressure": 0.0, "windup": 485, "recovery": 720, "ammo": 6},
+	"javelin": {"hp": 43, "attack": 11.0, "guard": 0.13, "dodge": 0.17, "interval": 1930, "reach": 142, "pressure": 0.04, "windup": 490, "recovery": 750, "ammo": 3},
 }
-const BASELINES := {"blade": [3, 2, 4, 3, 4, 2], "spear": [4, 2, 2, 3, 4, 3], "shield": [2, 1, 3, 3, 4, 5], "skirmisher": [3, 5, 3, 4, 2, 1]}
+const MOVEMENT := {"shield": 0.78, "spear": 1.0, "blade": 1.0, "skirmisher": 1.2, "heavy": 0.8, "brawler": 1.12, "staff": 1.0, "archer": 1.0, "javelin": 1.0}
+const BASELINES := {"blade": [3, 2, 4, 3, 4, 2], "spear": [4, 2, 2, 3, 4, 3], "shield": [2, 1, 3, 3, 4, 5], "skirmisher": [3, 5, 3, 4, 2, 1],
+	"heavy": [2, 1, 4, 2, 5, 4], "brawler": [3, 3, 4, 2, 3, 3], "staff": [4, 2, 2, 5, 2, 3], "archer": [5, 2, 3, 4, 2, 2], "javelin": [4, 3, 4, 3, 3, 1]}
 const STANCES := {
 	"aggressive": {"force": 1.16, "defense": -0.075, "tempo": 0.96, "pressure": 0.16},
 	"balanced": {"force": 1.0, "defense": 0.0, "tempo": 1.0, "pressure": 0.07},
@@ -31,14 +38,39 @@ const WEAPONS := {
 	"bladeSweep": {"min": 0, "max": 20, "damage": 1.0},
 	"bladeLunge": {"min": 0, "max": 26, "lunge": 6, "miss": 480, "damage": 1.08},
 	"bladeThrust": {"min": 0, "max": 24, "lunge": 5, "miss": 400, "damage": 1.0},
+	"chop": {"min": 0, "max": 23, "damage": 1.10},
+	"haft": {"min": 0, "max": 16, "damage": 0.83},
+	"overhead": {"min": 0, "max": 24, "damage": 1.30},
+	"punch": {"min": 0, "max": 13, "damage": 1.0},
+	"body": {"min": 0, "max": 12, "damage": 1.0},
+	"elbow": {"min": 0, "max": 12, "damage": 1.28},
+	"kick": {"min": 0, "max": 15, "damage": 1.48},
+	"staffJab": {"min": 0, "max": 27, "damage": 0.94},
+	"staffSwing": {"min": 0, "max": 25, "damage": 1.0},
+	"staffSweep": {"min": 0, "max": 24, "damage": 1.30},
+	"butt": {"min": 0, "max": 16, "damage": 0.93},
+	"aim": {"min": 0, "max": 165, "damage": 1.72},
+	"quickShot": {"min": 0, "max": 165, "damage": 1.50},
+	"shove": {"min": 0, "max": 15, "damage": 0.63},
+	"cast": {"min": 0, "max": 142, "damage": 1.13},
+	"shortThrust": {"min": 0, "max": 24, "damage": 0.94},
+	"sidearm": {"min": 0, "max": 16, "damage": 0.76},
 }
 const CYCLES := {
 	"shield": ["shieldBash", "shieldCut"],
 	"skirmisher": ["knifeJab", "knifeCut", "knifeJab", "knifeLunge"],
 	"spear": ["spearThrust", "spearSweep", "spearThrust"],
 	"blade": ["bladeCut", "bladeLunge", "bladeThrust", "bladeSweep"],
+	"heavy": ["chop", "haft", "chop"],
+	"brawler": ["punch", "body"],
+	"staff": ["staffJab", "staffSwing", "butt"],
+	"archer": ["aim", "quickShot"],
+	"javelin": ["cast"],
 }
+## Follow-up strikes of the newer classes: second and third.
+const FINISHERS := {"heavy": ["chop", "overhead"], "staff": ["staffSwing", "staffSweep"], "brawler": ["elbow", "kick"]}
 const SKILL_NAMES := {"spear": "Keep at Bay", "blade": "Guard Break", "shield": "Hold the Line", "skirmisher": "Slip and Strike",
+	"heavy": "Crushing Blow", "brawler": "Inside Break", "staff": "Turning Guard", "archer": "Piercing Aim", "javelin": "Driving Cast",
 	"rally": "Rally Command", "measuredCounter": "Measured Counter", "breakingArc": "Breaking Arc"}
 const LEADERSHIP := {"olive-rattan": "rally", "indigo-clay": "measuredCounter", "rust-sand": "breakingArc"}
 
@@ -71,6 +103,12 @@ var push_immune := [0.0, 0.0]
 var threat_at := [-INF, -INF] ## when each fighter last attacked
 var rally_until := [0.0, 0.0]
 var measured: Array = [null, null]
+var facing := [1.0, -1.0]
+var ammo := [0, 0]
+var loose: Array = [] ## missed arrows and javelins on the ground
+var interrupted := [0, 0]
+var pending: Array = [null, null] ## the shot being released right now
+var keep_last := [-1, -1] ## last javelin against a bow: 1 keeps it for a thrust
 
 
 func _init(pair: Array, seed_value: int) -> void:
@@ -81,6 +119,11 @@ func _init(pair: Array, seed_value: int) -> void:
 		units.append(stats(f))
 		hp.append(units[-1].max_hp)
 	pos = _drift_positions(0.0)
+	ammo = [CLASSES[pair[0].type].get("ammo", 0), CLASSES[pair[1].type].get("ammo", 0)]
+	if ammo[0] or ammo[1]: # against a bow or javelin the others have to walk in first
+		for i in 2:
+			if not _ranged(i):
+				next_attack[i] = float(mini(1250, js_round(120 / (0.085 * MOVEMENT[pair[i].type]))))
 
 
 # mulberry32, so a seed gives the same bout here and in JavaScript.
@@ -142,6 +185,8 @@ func simulate() -> Dictionary:
 		if not follow or combos[a] != null:
 			combos[a] = null
 			_recover(a)
+		if _handle_ranged(a, b, follow):
+			continue
 
 		var skill: String = follow.get("skill", "") if follow else ""
 		if datu[a] and not used_skill[a] and at >= 4500:
@@ -173,8 +218,7 @@ func simulate() -> Dictionary:
 			elif thrust.effect == "dodge" and _trait(a, "skirmisher"):
 				_prepare_counter(a)
 			else:
-				followups.append({"at": at + 520, "actor": a})
-				followups.sort_custom(func(x, y): return x.at < y.at)
+				_queue({"at": at + 520, "actor": a})
 			continue
 
 		var breaking := false
@@ -184,12 +228,17 @@ func simulate() -> Dictionary:
 		var opening: bool = not follow and step == 1 and _ready_skill(a, "spear") and last_contact == -INF
 		if opening:
 			used_skill[a] = true
+		if skill == "" and not used_skill[a] and (pending[a] != null or (_trait(a, "heavy") and attack_turns[a] > 0 and step == 1)):
+			used_skill[a] = true
+			skill = fighters[a].type
 		if skill == "":
 			skill = "blade" if breaking else ("spear" if opening else "")
 		var countering: bool = skill == "" and counter_opening[a]
 		if countering:
 			counter_opening[a] = false
 		var swing := _strike(a, b, skill, step)
+		if skill == "heavy" and swing.effect != "hit":
+			next_attack[a] = maxf(next_attack[a], at + units[a].interval + 450)
 		if skill == "breakingArc" and swing.effect == "hit":
 			var stun: float = at + units[b].recovery * 0.45
 			combos[b] = null
@@ -237,6 +286,122 @@ func _below_half(i: int) -> bool:
 	return hp[i] * 2 < units[i].max_hp
 
 
+func _ranged(i: int) -> int:
+	return CLASSES[fighters[i].type].get("ammo", 0)
+
+
+## Kept in order of time; actions due together stay in the order they were made.
+func _queue(action: Dictionary) -> void:
+	var k := followups.size()
+	while k > 0 and followups[k - 1].at > action.at:
+		k -= 1
+	followups.insert(k, action)
+
+
+func _gap(p: Dictionary, q: Dictionary) -> float:
+	var x: float = p.x - q.x
+	var y: float = p.y - q.y
+	return sqrt(x * x + y * y)
+
+
+func _reposition(i: int, end: Dictionary) -> float:
+	var start: Dictionary = pos[i]
+	var travel := ceilf(_gap(start, end) / (0.085 * MOVEMENT[fighters[i].type]))
+	pos[i] = end
+	_record(i, i, "reposition", fighters[i].name + " changes position.", {"travel": travel, "start": start, "end": end})
+	return travel
+
+
+## Go and pick up a missed arrow or javelin.
+func _retrieve(i: int) -> bool:
+	var archer := _trait(i, "archer")
+	if ammo[i] >= _ranged(i) or (not archer and _gap(pos[0], pos[1]) <= 30):
+		return false
+	var start: Dictionary = pos[i]
+	var found := []
+	for d in loose:
+		if d.get("taken", false):
+			continue
+		if archer:
+			if fighters[d.owner].type != "archer" or followups.any(func(f): return f.get("pickup") == d and hp[f.actor] > 0 and f.token == interrupted[f.actor]):
+				continue
+		elif d.owner != i:
+			continue
+		var k := found.size() # nearest first, oldest first when equal
+		while k > 0 and _gap(start, found[k - 1]) > _gap(start, d):
+			k -= 1
+		found.insert(k, d)
+	for d in found:
+		var span := _gap(start, d)
+		if not archer and span > (22 if ammo[i] else 44):
+			break
+		var t := maxf(0, 1 - 9 / maxf(1, span))
+		var end := {"x": start.x + (d.x - start.x) * t, "y": start.y + (d.y - start.y) * t}
+		if not archer: # never past the opponent
+			var p: Dictionary = pos[1 - i]
+			var dx: float = end.x - start.x
+			var dy: float = end.y - start.y
+			var length := dx * dx + dy * dy
+			var u := minf(1, maxf(0, ((p.x - start.x) * dx + (p.y - start.y) * dy) / (length if length else 1.0)))
+			if _gap(p, {"x": start.x + u * dx, "y": start.y + u * dy}) < 34:
+				continue
+		var travel := _reposition(i, end) if span > 14 else 0.0
+		_queue({"actor": i, "at": at + travel + 520, "pickup": d, "token": interrupted[i]})
+		next_attack[i] = at + travel + 850
+		return true
+	return false
+
+
+## Bows and javelins: draw, shoot, pick up, step back. False leaves a close strike.
+func _handle_ranged(i: int, j: int, queued) -> bool:
+	if not _ranged(i):
+		return false
+	var archer := _trait(i, "archer")
+	var apart := _gap(pos[i], pos[j])
+	if queued and queued.has("pickup"):
+		var drop: Dictionary = queued.pickup
+		if not drop.get("taken", false) and queued.token == interrupted[i] and (archer or apart > 30) and _gap(pos[i], drop) <= 24:
+			drop.taken = true
+			ammo[i] += 1
+			_record(i, i, "pickup", fighters[i].name + " retrieves ammunition.", {"pickup": drop.id, "ammo": ammo[i]})
+			next_attack[i] = at + 300
+		return true
+	if queued and queued.has("draw"):
+		if queued.get("cancelled", false) or apart < (30 if archer else 35):
+			return true
+		pending[i] = queued
+		return false
+	if queued:
+		return false
+	if (not archer or not ammo[i]) and _retrieve(i):
+		return true
+	if archer:
+		if not ammo[i]:
+			return false
+		if at >= retreat_ready[i] and apart < 39:
+			var forward := -1.0 if i else 1.0
+			var end := {"x": maxf(44, minf(340, pos[i].x - forward * 25)), "y": pos[i].y}
+			if _gap(pos[i], end) >= 12 and _gap(end, pos[j]) >= 36:
+				retreat_ready[i] = at + 4300
+				next_attack[i] = at + _reposition(i, end)
+				return true
+		if apart < 30:
+			return false
+	else:
+		if not ammo[i] or apart < 39:
+			return false
+		if ammo[i] == 1 and _trait(j, "archer"):
+			if keep_last[i] < 0:
+				keep_last[i] = int(rng() < 0.5)
+			if keep_last[i]:
+				return false
+	var draw: float = units[i].windup if used_skill[i] else 700
+	var flight: float = mini(410, js_round(apart * 2.1))
+	_queue({"actor": i, "at": at + draw + flight, "draw": draw, "flight": flight})
+	next_attack[i] = at + draw + flight + units[i].recovery
+	return true
+
+
 func _prepare_counter(a: int) -> void:
 	if not _trait(a, "skirmisher") or at < counter_ready[a] or counter_opening[a] or not focused[a]:
 		return
@@ -252,8 +417,7 @@ func _queue_counter(a: int, _b: int) -> void:
 	counter_ready[a] = at + 3600
 	counter_opening[a] = false
 	combos[a] = null
-	followups.append({"at": at + 540, "actor": a, "skill": "skirmisher"})
-	followups.sort_custom(func(x, y): return x.at < y.at)
+	_queue({"at": at + 540, "actor": a, "skill": "skirmisher"})
 	next_attack[a] = maxf(next_attack[a], at + 1390)
 
 
@@ -291,6 +455,8 @@ func _recover(i: int) -> void:
 func _consider_combo(a: int, b: int, step: int, outcome: String) -> void:
 	if (_trait(a, "skirmisher") and step >= 2) or step >= 3 or outcome == "dodge":
 		return
+	if _trait(a, "archer") or (_trait(a, "javelin") and (step >= 2 or ammo[a] > 0)):
+		return
 	var blade: bool = fighters[a].type == "blade"
 	var chance: float = 0.35 if outcome == "hit" else (0.25 if blade else 0.08)
 	chance += units[a].pressure
@@ -310,16 +476,37 @@ func _consider_combo(a: int, b: int, step: int, outcome: String) -> void:
 func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var type: String = fighters[a].type
 	focused[a] = true
+	var facing_gap: float = pos[b].x - pos[a].x
+	if absf(facing_gap) >= 4:
+		facing[a] = signf(facing_gap)
 	var target_type: String = "" if datu[b] else fighters[b].type
 	var prev_range := maxf(0, absf(pos[b].x - pos[a].x) - 12.8)
 	var id := ""
 	if skill == "" and not datu[a]:
-		id = ({"spear": "spearJab", "blade": "bladeCut", "shield": "shieldCut", "skirmisher": "knifeJab"}[type]) if step > 1 else CYCLES[type][attack_turns[a] % CYCLES[type].size()]
+		id = {"spear": "spearJab", "blade": "bladeCut", "shield": "shieldCut", "skirmisher": "knifeJab"}[type] if step > 1 and type in ["spear", "blade", "shield", "skirmisher"] else CYCLES[type][attack_turns[a] % CYCLES[type].size()]
 		attack_turns[a] += 1
 	elif skill == "spear":
 		id = "spearThrust"
 	if _trait(a, "blade") and skill == "" and step > 1:
 		id = "bladeSweep" if step == 3 else "bladeThrust"
+
+	var shot = null
+	if FINISHERS.has(type):
+		if step > 1:
+			id = FINISHERS[type][step - 2]
+		elif skill:
+			id = {"heavy": "overhead", "staff": "staffSweep", "brawler": "punch"}[type]
+	elif _ranged(a):
+		shot = pending[a]
+		pending[a] = null
+		if not shot:
+			id = "shove" if type == "archer" else ("shortThrust" if ammo[a] else "sidearm")
+		else:
+			ammo[a] -= 1
+			if type == "javelin":
+				id = "cast"
+			elif skill:
+				id = "aim"
 
 	var retreated := false
 	if type == "spear" and skill == "" and step == 1 and prev_range >= 12 and prev_range < 20 and at >= retreat_ready[a]:
@@ -341,6 +528,7 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var weapon: Dictionary = WEAPONS.get(id, {})
 	var lunge: float = weapon.get("lunge", 0)
 	var contact: float = maxf(weapon.min, weapon.max - lunge - 2) if weapon else float(units[a].reach)
+	var within: float = contact if weapon else units[a].reach * 0.65
 
 	var approaching: bool = at - last_contact >= 1050 and units[b].reach <= units[a].reach
 	if pressure[a] and pressure[a].until < at:
@@ -348,6 +536,8 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var penalty := 0.0
 	if id == "spearThrust" and target_type == "shield":
 		penalty = 0.10
+	elif skill == "heavy":
+		penalty = 0.12
 	elif _trait(a, "blade"):
 		penalty = minf(0.12, (pressure[a].stacks if pressure[a] else 0) * 0.04 + (0.08 if skill == "blade" else 0.0))
 	last_contact = at
@@ -364,10 +554,20 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var e := {"weapon": id, "contact": contact, "skill": skill, "step": step, "retreated": retreated}
 	if shove:
 		e.shove = shove
+	if shot:
+		e.projectile = {"id": events.size(), "kind": type, "draw": shot.draw, "flight": shot.flight, "ammo": ammo[a]}
 	var order = measured[a]
 	var precise: bool = order != null and order.ready and at < order.until and not shove and skill != "skirmisher"
 	if precise:
 		measured[a] = null
+	if _ready_skill(b, "staff") and facing_gap * facing[b] <= 0 and within <= WEAPONS.staffSweep.max and not shot and not shove and skill == "":
+		used_skill[b] = true
+		_blocked(a, b, step, e)
+		e.defense = "staff"
+		_record(a, b, "block", bn + " uses Turning Guard.", e)
+		_queue({"at": at + 480, "actor": b, "skill": "staff"})
+		next_attack[b] = maxf(next_attack[b], at + 1150)
+		return {"effect": "block", "defense": "staff"}
 	if _ready_skill(b, "shield") and _below_half(b):
 		used_skill[b] = true
 		attacks_blocked[a] += 1
@@ -377,8 +577,10 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		return {"effect": "block", "defense": "shield", "stopped": stopped}
 
 	var roll := 1.0 if skill == "skirmisher" else rng()
+	var jab_vs_brawler: bool = target_type == "brawler" and id in ["spearCloseJab", "spearJab"]
 	var thrust_vs_blade := id == "spearThrust" and target_type == "blade"
-	var dodge: float = maxf(0.03, units[b].dodge - units[a].accuracy - (0.15 if precise else 0.0) - (0.055 if thrust_vs_blade else 0.0))
+	var dodge: float = maxf(0.03, units[b].dodge - units[a].accuracy - (0.15 if precise else 0.0) \
+		+ (-0.06 if skill == "archer" else (0.05 if id == "quickShot" else 0.0)) - (0.04 if jab_vs_brawler else (0.055 if thrust_vs_blade else 0.0)))
 	if roll < dodge:
 		pressure[a] = null
 		var u: Dictionary = units[a]
@@ -392,6 +594,10 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 			e.missed_lunge = true
 			next_attack[a] = maxf(next_attack[a], at + u.recovery) + weapon.miss
 			forced_until[a] = maxf(forced_until[a], next_attack[a])
+		if _ready_skill(b, "brawler") and not shot and within <= 18:
+			used_skill[b] = true
+			_queue({"at": at + 390, "actor": b, "skill": "brawler"})
+			next_attack[b] = maxf(next_attack[b], at + 1350)
 		if target_type == "skirmisher":
 			opening_until[b] = at + 1100
 			next_attack[b] = maxf(forced_until[b], minf(next_attack[b], at + maxf(260, (next_attack[b] - at) * 0.72)))
@@ -399,7 +605,8 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		_record(a, b, "dodge", prefix + "%s dodges %s's attack." % [bn, an], e)
 		return {"effect": "dodge", "push": true} if shove else {"effect": "dodge"}
 
-	var blocked: bool = roll < dodge + maxf(0.03, units[b].guard - penalty - (0.15 if precise else 0.0)) + (0.07 if at < rally_until[b] else 0.0)
+	var brace := 0.055 if target_type == "blade" and _trait(a, "javelin") and not shot else (0.12 if target_type == "staff" and _trait(a, "blade") and step > 1 else 0.0)
+	var blocked: bool = roll < dodge + maxf(0.03, units[b].guard + brace - penalty - (0.15 if precise else 0.0)) + (0.07 if at < rally_until[b] else 0.0)
 	if blocked:
 		attacks_blocked[a] += 1
 		_blocked(a, b, step, e)
@@ -416,8 +623,9 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		return {"effect": "block" if blocked else "hit", "push": true}
 
 	var thrust_vs_shield := id == "spearThrust" and target_type == "shield"
-	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else (0.32 * units[a].combo_force if step > 1 else 0.43)
-	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * weapon.get("damage", 1.0) * (1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else 1.0))))
+	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else ((0.43 if id == "overhead" else 0.32) * units[a].combo_force if step > 1 else 0.43)
+	var match_up := 1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else (1.12 if jab_vs_brawler else (1.16 if id == "staffJab" and target_type == "blade" else 1.0)))
+	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up))
 	if blocked:
 		damage = 0
 	var remaining: int = hp[b] - damage
@@ -432,6 +640,19 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 			if room >= 8:
 				zone_until[a] = at + 2200
 				e.pushback = minf(14, room)
+				e.keep = true
+	if not blocked and hp[b] > 0:
+		var push: float = {"shove": 30, "kick": 12}.get(id, {"staff": 18, "heavy": 12, "javelin": 14}.get(skill, 0))
+		if push:
+			e.pushback = push
+		if ammo[a] and id in ["shove", "shortThrust"]:
+			next_attack[a] = at + 610
+			if id == "shortThrust" and at >= retreat_ready[a]:
+				retreat_ready[a] = at + 4700
+				e.pushback = 19.0
+		if skill == "brawler":
+			combos[a] = 2
+			next_attack[a] = at + 480
 	e.damage = damage
 	_record(a, b, "block" if blocked else "hit", prefix + ("%s blocks and takes no damage." % bn if blocked else "%s hits %s for %d." % [an, bn, damage]), e)
 	if not blocked and combos[b] != null:
@@ -439,6 +660,8 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 		next_attack[b] = maxf(forced_until[b], at + js_round(units[b].interval * (0.55 + rng() * 0.26)))
 	if e.has("pushback"):
 		next_attack[b] = maxf(next_attack[b], at + units[b].recovery) + 220
+		if _ranged(a):
+			next_attack[b] = maxf(next_attack[b], at + 1400)
 	if remaining > 0:
 		return {"effect": "block" if blocked else "hit"}
 	if not datu[b] and rng() < (0.14 if remaining <= -5 else 0.035):
@@ -468,7 +691,22 @@ func _blocked(a: int, b: int, step: int, e: Dictionary) -> bool:
 func _record(a: int, b: int, effect: String, text: String, detail := {}) -> void:
 	if effect in ["block", "dodge"] and measured[b] and at < measured[b].until:
 		measured[b].ready = true
-	if detail.has("shove"):
+	if effect == "hit": # breaks a draw or a pickup, but cannot recall a shot in flight
+		interrupted[b] += 1
+		for f in followups:
+			if f.actor == b and f.has("draw") and at < f.at - f.flight:
+				f.cancelled = true
+	if detail.has("projectile"):
+		detail.positions = [pos[0], pos[1]]
+		if effect != "hit":
+			var near: Dictionary = pos[a]
+			var there: Dictionary = pos[b]
+			var span := _gap(near, there)
+			if span == 0:
+				span = 1.0
+			var ratio := -minf(55, span * 0.72) / span if effect == "block" else 11 / span
+			loose.append({"id": detail.projectile.id, "owner": a, "x": maxf(44, minf(340, there.x + (there.x - near.x) * ratio)), "y": maxf(82, minf(197, there.y + (there.y - near.y) * ratio))})
+	elif detail.has("shove"):
 		if effect == "hit":
 			pos[b] = {"x": pos[b].x + detail.shove.x, "y": pos[b].y + detail.shove.y}
 		detail.positions = [pos[0], pos[1]]
@@ -479,7 +717,7 @@ func _record(a: int, b: int, effect: String, text: String, detail := {}) -> void
 		if dir == 0:
 			dir = 1.0 if a == 0 else -1.0
 		var dx: float = dir * (detail.contact + 12.8)
-		var share := 0.5 if Vector2(to.x - from.x, to.y - from.y).length() > absf(dx) else 1.0
+		var share := 1.0 if _trait(b, "archer") else 0.5 if Vector2(to.x - from.x, to.y - from.y).length() > absf(dx) else 1.0
 		var x: float = from.x + (to.x - from.x - dx) * share
 		var y: float = from.y + (to.y - from.y) * share
 		x = maxf(44 - minf(0, dx), minf(340 - maxf(0, dx), x))
@@ -493,7 +731,7 @@ func _record(a: int, b: int, effect: String, text: String, detail := {}) -> void
 		text += " Steady Guard ends the combo."
 	if detail.get("exploit", false):
 		text += " Exploit Opening quickens the next approach."
-	if detail.has("pushback"):
+	if detail.has("keep"):
 		text += " Keep Your Distance pushes the approach back."
 	if detail.get("missed_lunge", false):
 		text += " The missed lunge leaves a longer recovery."

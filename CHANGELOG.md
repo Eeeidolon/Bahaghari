@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: queued classes rebuilt, all 57 fighters repaired
+
+- Rebuild the 30 queued characters as jointed fighters: Heavy, Brawler, Staff, Archer and Javelin for all three factions, each with its own attacks, defences, skill, victory, kneeling and fallen poses. Arrows and javelins fly, land and stay on the ground; Javelin Fighters walk over to pick theirs up. Names are placeholders.
+- Port the five classes' rules to the prototype, unchanged from game-model.js. The fighter page now has a tab for each faction.
+- Recheck all 57 fighters for missing parts. Hair keeps its real outline instead of filling into blocks, and cut-off buns, braids and ponytails are completed. Cape ends that were cut away are back. Long capes hang from the shoulder instead of tilting out with the body, and the Rust Sand Datu's cape has its inner side, so it no longer floats away from the back. Spare javelins and quivers run the full length of the back, with straps. Painted-in arms, hands and flat patches on chests and skirts are replaced with folded cloth, and two shield bearers get clean bare arms.
+- The source sprites and the live browser game are unchanged. Sound was not listened to.
+- Validation: 8,100 seeded bouts (266,751 events) match game-model.js; 171 full fights at 60 fps covering every fighter with no planted-foot slides, hidden attacks or position jumps; every fighter reviewed in guard and kneeling poses after the repairs; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: natural falls
 
 - Replace the killed fighter's fall. The knees give, the fighter sits down hard, rolls onto the back and lies still, instead of being thrown back stiffly with an arm in the air and the skirt fanned out.

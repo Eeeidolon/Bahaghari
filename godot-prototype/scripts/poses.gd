@@ -20,6 +20,10 @@ extends RefCounted
 ##   air     how far the feet are off the ground (a jump)
 ##   spin    0..1, one full turn on the spot     flip   0..1, one backward somersault
 ##   butt    1 when the blow lands with the other end of the shaft
+##   draw    0..1, bow string pulled to the rear hand     arrow  1 while that hand holds an arrow
+##   kick    0..1, the front foot leaves the ground for foot_far
+##   short   1 when a Javelin Fighter strikes with the short blade
+##   lead 2  the rear elbow lands the blow
 ## Move keys are [ms from impact, changes from guard, easing into this key].
 
 ## Different ways to show each attack the rules know. They change nothing but the look.
@@ -37,18 +41,42 @@ const VARIANTS := {
 	"knifeJab": ["knifeJab", "crossJab", "oneTwo"],
 	"knifeCut": ["knifeCut", "twinCut", "ankleCut"],
 	"knifeLunge": ["knifeLunge", "pounce"],
+	"chop": ["chop", "turnChop", "hew"],
+	"haft": ["buttStrike", "haftPush"],
+	"overhead": ["overhead", "leapOverhead"],
+	"punch": ["punch", "cross", "jabCross"],
+	"body": ["body", "liverHook"],
+	"elbow": ["elbow", "spinElbow"],
+	"kick": ["kick", "roundKick"],
+	"staffJab": ["spearJab", "highJab", "doubleJab"],
+	"staffSwing": ["spearSweep", "slam", "whirl"],
+	"staffSweep": ["legSweep", "spinSweep"],
+	"butt": ["buttStrike", "liftButt"],
+	"aim": ["aim", "kneelShot"],
+	"quickShot": ["quickShot", "leanShot"],
+	"shove": ["shove", "bowSwing"],
+	"cast": ["cast", "hopCast"],
+	"shortThrust": ["shortThrust", "overStab"],
+	"sidearm": ["sideCut", "sideStab"],
 }
-const LOW := ["legCut", "legSweep", "shinCut", "ankleCut"]
-const HIGH := ["bladeCut", "backCut", "leapCut", "spinCut", "spearSweep", "slam", "highJab", "shieldCut", "shieldRise", "turnCut", "knifeCut", "twinCut", "pounce"]
+## Styles that borrow whatever they do not define themselves.
+const LIKE := {"heavy": "spear", "staff": "spear", "javelin": "spear", "archer": "shield"}
+const LOW := ["legCut", "legSweep", "shinCut", "ankleCut", "spinSweep"]
+const HIGH := ["bladeCut", "backCut", "leapCut", "spinCut", "spearSweep", "slam", "highJab", "shieldCut", "shieldRise", "turnCut", "knifeCut", "twinCut", "pounce", "chop", "turnChop", "hew", "overhead", "leapOverhead", "whirl", "elbow", "spinElbow", "roundKick", "cross", "bowSwing", "overStab", "sideCut"]
 const HURT := ["hurt", "gut", "buckle", "stagger"]
 const BLOCKS := ["hold", "block", "lowBlock", "parry"]
 const DODGES := ["dodge", "slip", "duck", "hop", "backflip"]
 
 const GUARD := {
-	"blade": {"two": 1.0, "hip": Vector2(0, -45), "lean": 5.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -46.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
-	"spear": {"two": 0.0, "hip": Vector2(-1, -45), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(14, -7), "foot_near": Vector2(-14, -7)},
-	"shield": {"two": 0.0, "hip": Vector2(0, -45), "lean": 6.0, "head": 0.0, "hand": Vector2(18, 13), "aim": -24.0, "off": Vector2(9, 16), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
-	"skirmisher": {"two": 0.0, "hip": Vector2(0, -42), "lean": 11.0, "head": -5.0, "hand": Vector2(18, 7), "aim": -30.0, "off": Vector2(8, 20), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"blade": {"two": 1.0, "hip": Vector2(0, -45), "lean": 5.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -46.0, "off": Vector2(5, 22), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"spear": {"two": 0.0, "hip": Vector2(-1, -45), "lean": 4.0, "head": 0.0, "hand": Vector2(13, 13), "aim": -16.0, "off": Vector2(0, 0), "slide": 52.0, "grip": 24.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(14, -7), "foot_near": Vector2(-14, -7)},
+	"shield": {"two": 0.0, "hip": Vector2(0, -45), "lean": 6.0, "head": 0.0, "hand": Vector2(18, 13), "aim": -24.0, "off": Vector2(9, 16), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -25.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"skirmisher": {"two": 0.0, "hip": Vector2(0, -42), "lean": 11.0, "head": -5.0, "hand": Vector2(18, 7), "aim": -30.0, "off": Vector2(8, 20), "slide": 0.0, "grip": 0.0, "feet": Vector2(15, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"heavy": {"two": 0.0, "hip": Vector2(-1, -44), "lean": 6.0, "head": 0.0, "hand": Vector2(12, 11), "aim": -54.0, "off": Vector2(8, 20), "slide": 46.0, "grip": 24.0, "feet": Vector2(15, -15), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"brawler": {"two": 0.0, "hip": Vector2(0, -42), "lean": 11.0, "head": -5.0, "hand": Vector2(21, 2), "aim": 0.0, "off": Vector2(17, 7), "slide": 0.0, "grip": 0.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 3.0, "lead": 0.0, "aim2": 0.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"staff": {"two": 0.0, "hip": Vector2(-1, -45), "lean": 4.0, "head": 0.0, "hand": Vector2(14, 8), "aim": -42.0, "off": Vector2(8, 20), "slide": 58.0, "grip": 27.0, "feet": Vector2(14, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"archer": {"two": 0.0, "hip": Vector2(0, -45), "lean": 3.0, "head": 0.0, "hand": Vector2(20, 13), "aim": 14.0, "off": Vector2(4, 23), "slide": 0.0, "grip": 0.0, "feet": Vector2(14, -13), "drop": 0.0, "rest": 14.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -20.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
+	"javelin": {"two": 0.0, "hip": Vector2(0, -45), "lean": 5.0, "head": -1.0, "hand": Vector2(15, 8), "aim": -30.0, "off": Vector2(12, 14), "slide": 50.0, "grip": 26.0, "feet": Vector2(15, -14), "drop": 0.0, "rest": -34.0, "pin": 0.0, "flat": 0.0, "toe": 0.0, "air": 0.0, "spin": 0.0, "flip": 0.0, "twist": 0.0, "lead": 0.0, "aim2": -4.0, "tilt": 0.0, "butt": 0.0, "draw": 0.0, "arrow": 0.0, "kick": 0.0, "short": 0.0, "foot_far": Vector2(15, -7), "foot_near": Vector2(-13, -7)},
 }
 
 const MOVES := {
@@ -429,6 +457,351 @@ const MOVES := {
 			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(15, 8), "aim": -64.0, "off": Vector2(21, 11), "aim2": -28.0, "twist": 5.0}, "io"],
 			[620, {}, "io"]],
 	},
+	"heavy": {
+		# Diagonal chop from over the shoulder.
+		"chop": [[-540, {}, "io"],
+			[-200, {"hip": Vector2(-6, -47), "lean": -14.0, "head": 8.0, "hand": Vector2(4, -22), "aim": -124.0, "slide": 44.0}, "out"],
+			[-120, {"hip": Vector2(-5, -47), "lean": -15.0, "head": 8.0, "hand": Vector2(3, -22), "aim": -130.0, "slide": 44.0}, "io"],
+			[0, {"hip": Vector2(11, -39), "lean": 20.0, "head": -10.0, "hand": Vector2(25, 1), "aim": -12.0, "slide": 42.0, "feet": Vector2(27, -17)}, "in"],
+			[110, {"hip": Vector2(12, -35), "lean": 28.0, "head": -13.0, "hand": Vector2(18, 16), "aim": 30.0, "slide": 43.0, "feet": Vector2(27, -17)}, "out"],
+			[330, {"hip": Vector2(10, -36), "lean": 25.0, "head": -12.0, "hand": Vector2(16, 17), "aim": 34.0, "slide": 44.0, "feet": Vector2(26, -17)}, "io"],
+			[760, {}, "io"]],
+		# Turn right round with the weight of the axe.
+		"turnChop": [[-620, {}, "io"],
+			[-400, {"hip": Vector2(-3, -39), "lean": 14.0, "head": -6.0, "hand": Vector2(8, 14), "aim": 20.0, "slide": 46.0, "feet": Vector2(17, -17)}, "out"],
+			[-60, {"hip": Vector2(6, -42), "lean": 2.0, "hand": Vector2(20, -6), "aim": -52.0, "slide": 43.0, "spin": 1.0}, "lin"],
+			[0, {"hip": Vector2(11, -39), "lean": 17.0, "head": -8.0, "hand": Vector2(26, 1), "aim": -10.0, "slide": 42.0, "spin": 1.0, "feet": Vector2(27, -17)}, "lin"],
+			[120, {"hip": Vector2(12, -36), "lean": 27.0, "head": -12.0, "hand": Vector2(17, 16), "aim": 32.0, "slide": 43.0, "spin": 1.0, "feet": Vector2(27, -17)}, "out"],
+			[320, {"hip": Vector2(9, -37), "lean": 22.0, "head": -10.0, "hand": Vector2(15, 17), "aim": 34.0, "slide": 44.0, "spin": 1.0, "feet": Vector2(26, -17)}, "io"],
+			[760, {"spin": 1.0}, "io"]],
+		# Wide level swing from behind the hip.
+		"hew": [[-560, {}, "io"],
+			[-180, {"hip": Vector2(-8, -42), "lean": -7.0, "head": 6.0, "hand": Vector2(-10, 3), "aim": -168.0, "slide": 44.0}, "out"],
+			[0, {"hip": Vector2(11, -40), "lean": 13.0, "head": -6.0, "hand": Vector2(27, 0), "aim": -16.0, "slide": 42.0, "feet": Vector2(27, -17)}, "in"],
+			[120, {"hip": Vector2(12, -39), "lean": 20.0, "head": -9.0, "hand": Vector2(20, 12), "aim": 18.0, "slide": 43.0, "feet": Vector2(27, -17)}, "out"],
+			[330, {"hip": Vector2(9, -40), "lean": 17.0, "head": -8.0, "hand": Vector2(16, 14), "aim": 14.0, "slide": 44.0, "feet": Vector2(26, -17)}, "io"],
+			[740, {}, "io"]],
+		# Shove with the upright handle.
+		"haftPush": [[-420, {}, "io"],
+			[-140, {"hip": Vector2(-7, -41), "lean": -5.0, "head": 3.0, "hand": Vector2(6, 2), "aim": -84.0, "slide": 54.0, "grip": 28.0}, "io"],
+			[0, {"hip": Vector2(13, -40), "lean": 15.0, "head": -8.0, "hand": Vector2(27, 0), "aim": -82.0, "slide": 54.0, "grip": 28.0, "butt": 0.56, "feet": Vector2(28, -17)}, "in"],
+			[120, {"hip": Vector2(13, -40), "lean": 14.0, "head": -8.0, "hand": Vector2(25, 2), "aim": -78.0, "slide": 54.0, "grip": 28.0, "butt": 0.56, "feet": Vector2(28, -17)}, "out"],
+			[480, {}, "io"]],
+		# Straight down with everything behind it.
+		"overhead": [[-640, {}, "io"],
+			[-260, {"hip": Vector2(-5, -49), "lean": -18.0, "head": 11.0, "hand": Vector2(5, -28), "aim": -140.0, "slide": 48.0, "grip": 20.0}, "out"],
+			[-130, {"hip": Vector2(-3, -50), "lean": -20.0, "head": 12.0, "hand": Vector2(4, -29), "aim": -150.0, "slide": 48.0, "grip": 20.0}, "io"],
+			[0, {"hip": Vector2(13, -38), "lean": 24.0, "head": -12.0, "hand": Vector2(25, 3), "aim": -6.0, "slide": 44.0, "feet": Vector2(30, -18)}, "in"],
+			[100, {"hip": Vector2(14, -31), "lean": 35.0, "head": -17.0, "hand": Vector2(18, 18), "aim": 36.0, "slide": 45.0, "feet": Vector2(30, -18)}, "out"],
+			[430, {"hip": Vector2(13, -31), "lean": 33.0, "head": -16.0, "hand": Vector2(17, 18), "aim": 38.0, "slide": 46.0, "feet": Vector2(30, -18)}, "io"],
+			[900, {}, "io"]],
+		# Jump into the overhead.
+		"leapOverhead": [[-660, {}, "io"],
+			[-430, {"hip": Vector2(-5, -32), "lean": 20.0, "head": -9.0, "hand": Vector2(8, 12), "aim": -60.0}, "out"],
+			[-170, {"hip": Vector2(2, -64), "lean": -14.0, "head": 8.0, "hand": Vector2(6, -28), "aim": -142.0, "slide": 48.0, "grip": 20.0, "air": 17.0, "feet": Vector2(12, -10)}, "out"],
+			[0, {"hip": Vector2(14, -37), "lean": 24.0, "head": -12.0, "hand": Vector2(25, 4), "aim": -4.0, "slide": 44.0, "feet": Vector2(30, -18)}, "in"],
+			[110, {"hip": Vector2(15, -29), "lean": 36.0, "head": -18.0, "hand": Vector2(18, 18), "aim": 36.0, "slide": 45.0, "feet": Vector2(30, -18)}, "out"],
+			[430, {"hip": Vector2(13, -31), "lean": 32.0, "head": -16.0, "hand": Vector2(17, 18), "aim": 38.0, "slide": 46.0, "feet": Vector2(30, -18)}, "io"],
+			[900, {}, "io"]],
+		# Crushing Blow: heave the axe back, then bring it all the way down.
+		"skill": [[-780, {}, "io"],
+			[-560, {"hip": Vector2(-6, -38), "lean": 16.0, "head": -6.0, "hand": Vector2(2, 17), "aim": 42.0, "slide": 46.0, "feet": Vector2(15, -19)}, "io"],
+			[-250, {"hip": Vector2(-8, -50), "lean": -24.0, "head": 15.0, "hand": Vector2(3, -30), "aim": -158.0, "slide": 48.0, "grip": 20.0, "feet": Vector2(17, -19)}, "out"],
+			[-120, {"hip": Vector2(-7, -51), "lean": -26.0, "head": 16.0, "hand": Vector2(2, -30), "aim": -166.0, "slide": 48.0, "grip": 20.0, "feet": Vector2(17, -19)}, "io"],
+			[0, {"hip": Vector2(16, -37), "lean": 27.0, "head": -13.0, "hand": Vector2(26, 3), "aim": -4.0, "slide": 43.0, "feet": Vector2(34, -20)}, "in"],
+			[90, {"hip": Vector2(17, -28), "lean": 40.0, "head": -20.0, "hand": Vector2(18, 18), "aim": 38.0, "slide": 44.0, "feet": Vector2(34, -20)}, "out"],
+			[560, {"hip": Vector2(16, -29), "lean": 37.0, "head": -18.0, "hand": Vector2(17, 18), "aim": 40.0, "slide": 45.0, "feet": Vector2(34, -20)}, "io"],
+			[1050, {}, "io"]],
+	},
+	"brawler": {
+		# Straight lead punch.
+		"punch": [[-280, {}, "io"],
+			[-90, {"hip": Vector2(-4, -42), "lean": 5.0, "hand": Vector2(8, 3), "off": Vector2(18, 0)}, "io"],
+			[0, {"hip": Vector2(11, -40), "lean": 16.0, "head": -8.0, "hand": Vector2(31, -4), "off": Vector2(12, 0), "twist": 0.0, "feet": Vector2(25, -16)}, "in"],
+			[70, {"hip": Vector2(11, -40), "lean": 15.0, "head": -8.0, "hand": Vector2(29, -3), "off": Vector2(12, 0), "twist": 0.0, "feet": Vector2(25, -16)}, "out"],
+			[330, {}, "io"]],
+		# Rear fist over the top, hips turned in.
+		"cross": [[-320, {}, "io"],
+			[-110, {"hip": Vector2(-5, -41), "lean": 2.0, "head": 2.0, "hand": Vector2(20, -4), "off": Vector2(4, 4), "twist": -3.0}, "io"],
+			[0, {"hip": Vector2(14, -39), "lean": 18.0, "head": -9.0, "hand": Vector2(8, 0), "off": Vector2(32, -6), "twist": 15.0, "lead": 1.0, "feet": Vector2(28, -17)}, "in"],
+			[80, {"hip": Vector2(14, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(8, 0), "off": Vector2(30, -4), "twist": 15.0, "lead": 1.0, "feet": Vector2(28, -17)}, "out"],
+			[380, {}, "io"]],
+		# One, two.
+		"jabCross": [[-380, {}, "io"],
+			[-190, {"hip": Vector2(6, -41), "lean": 13.0, "head": -6.0, "hand": Vector2(30, -5), "off": Vector2(8, 2), "twist": -1.0, "feet": Vector2(20, -15)}, "out"],
+			[-90, {"hip": Vector2(6, -41), "lean": 9.0, "head": -4.0, "hand": Vector2(18, -2), "off": Vector2(6, 3), "twist": 0.0, "feet": Vector2(20, -15)}, "io"],
+			[0, {"hip": Vector2(14, -39), "lean": 18.0, "head": -9.0, "hand": Vector2(8, 0), "off": Vector2(32, -5), "twist": 15.0, "lead": 1.0, "feet": Vector2(28, -17)}, "in"],
+			[80, {"hip": Vector2(14, -39), "lean": 17.0, "head": -9.0, "hand": Vector2(8, 0), "off": Vector2(30, -3), "twist": 15.0, "lead": 1.0, "feet": Vector2(28, -17)}, "out"],
+			[400, {}, "io"]],
+		# Sink and dig into the ribs.
+		"body": [[-310, {}, "io"],
+			[-110, {"hip": Vector2(0, -35), "lean": 16.0, "head": -8.0, "hand": Vector2(18, -6), "off": Vector2(2, 14), "twist": -3.0, "feet": Vector2(18, -16)}, "out"],
+			[0, {"hip": Vector2(14, -33), "lean": 22.0, "head": -13.0, "hand": Vector2(10, -4), "off": Vector2(29, 9), "twist": 14.0, "lead": 1.0, "feet": Vector2(28, -18)}, "in"],
+			[80, {"hip": Vector2(14, -34), "lean": 19.0, "head": -11.0, "hand": Vector2(10, -4), "off": Vector2(28, 6), "twist": 14.0, "lead": 1.0, "feet": Vector2(28, -18)}, "out"],
+			[380, {}, "io"]],
+		# Short hook with the lead hand.
+		"liverHook": [[-320, {}, "io"],
+			[-120, {"hip": Vector2(-2, -38), "lean": 8.0, "head": -3.0, "hand": Vector2(6, 16), "off": Vector2(18, -4), "feet": Vector2(17, -16)}, "out"],
+			[0, {"hip": Vector2(13, -35), "lean": 17.0, "head": -10.0, "hand": Vector2(28, 8), "off": Vector2(18, -6), "twist": 2.0, "feet": Vector2(27, -17)}, "in"],
+			[90, {"hip": Vector2(13, -36), "lean": 13.0, "head": -8.0, "hand": Vector2(26, -2), "off": Vector2(18, -5), "twist": 2.0, "feet": Vector2(27, -17)}, "out"],
+			[380, {}, "io"]],
+		# Step through with the rear elbow.
+		"elbow": [[-300, {}, "io"],
+			[-110, {"hip": Vector2(-1, -40), "lean": 6.0, "hand": Vector2(20, 0), "off": Vector2(8, 0), "twist": -2.0}, "io"],
+			[0, {"hip": Vector2(18, -40), "lean": 18.0, "head": -8.0, "hand": Vector2(12, 4), "off": Vector2(1, -9), "twist": 19.0, "lead": 2.0, "feet": Vector2(33, -18)}, "in"],
+			[90, {"hip": Vector2(18, -39), "lean": 22.0, "head": -10.0, "hand": Vector2(10, 6), "off": Vector2(4, -6), "twist": 18.0, "lead": 2.0, "feet": Vector2(33, -18)}, "out"],
+			[420, {}, "io"]],
+		# Spin and let the elbow follow.
+		"spinElbow": [[-400, {}, "io"],
+			[-240, {"hip": Vector2(2, -38), "lean": 14.0, "head": -6.0, "hand": Vector2(12, 4), "off": Vector2(12, 4)}, "out"],
+			[-40, {"hip": Vector2(15, -41), "lean": 6.0, "hand": Vector2(12, 3), "off": Vector2(2, -7), "twist": 12.0, "lead": 2.0, "spin": 1.0}, "lin"],
+			[0, {"hip": Vector2(18, -40), "lean": 16.0, "head": -7.0, "hand": Vector2(12, 4), "off": Vector2(1, -9), "twist": 19.0, "lead": 2.0, "spin": 1.0, "feet": Vector2(33, -18)}, "lin"],
+			[100, {"hip": Vector2(18, -39), "lean": 20.0, "head": -9.0, "hand": Vector2(10, 6), "off": Vector2(4, -6), "twist": 17.0, "lead": 2.0, "spin": 1.0, "feet": Vector2(33, -18)}, "out"],
+			[460, {"spin": 1.0}, "io"]],
+		# Knee up, then drive the sole forward.
+		"kick": [[-380, {}, "io"],
+			[-130, {"hip": Vector2(-1, -47), "lean": -3.0, "head": 2.0, "hand": Vector2(15, 0), "off": Vector2(15, 4), "kick": 1.0, "foot_far": Vector2(20, -34), "toe": -30.0, "feet": Vector2(14, -3)}, "out"],
+			[0, {"hip": Vector2(5, -46), "lean": -19.0, "head": 13.0, "hand": Vector2(12, 6), "off": Vector2(6, 12), "kick": 1.0, "foot_far": Vector2(44, -47), "toe": -72.0, "feet": Vector2(14, -3)}, "in"],
+			[90, {"hip": Vector2(5, -46), "lean": -18.0, "head": 13.0, "hand": Vector2(12, 6), "off": Vector2(6, 12), "kick": 1.0, "foot_far": Vector2(42, -45), "toe": -68.0, "feet": Vector2(14, -3)}, "out"],
+			[230, {"hip": Vector2(3, -46), "lean": 0.0, "head": 2.0, "kick": 1.0, "foot_far": Vector2(24, -24), "toe": -20.0, "feet": Vector2(18, -6)}, "io"],
+			[330, {"kick": 0.0, "foot_far": Vector2(18, -8), "feet": Vector2(18, -10)}, "io"],
+			[480, {}, "io"]],
+		# Swing the shin up at the head.
+		"roundKick": [[-420, {}, "io"],
+			[-160, {"hip": Vector2(-3, -45), "lean": 6.0, "head": -3.0, "hand": Vector2(16, -2), "off": Vector2(16, 2), "kick": 1.0, "foot_far": Vector2(12, -20), "toe": 20.0, "feet": Vector2(14, -3)}, "out"],
+			[0, {"hip": Vector2(5, -46), "lean": -25.0, "head": 18.0, "hand": Vector2(4, 14), "off": Vector2(-6, 10), "kick": 1.0, "foot_far": Vector2(38, -66), "toe": -28.0, "feet": Vector2(14, -3)}, "in"],
+			[80, {"hip": Vector2(6, -46), "lean": -23.0, "head": 17.0, "hand": Vector2(4, 14), "off": Vector2(-6, 10), "kick": 1.0, "foot_far": Vector2(40, -60), "toe": -20.0, "feet": Vector2(14, -3)}, "out"],
+			[260, {"hip": Vector2(4, -45), "lean": 2.0, "kick": 1.0, "foot_far": Vector2(22, -22), "toe": 0.0, "feet": Vector2(18, -6)}, "io"],
+			[360, {"kick": 0.0, "foot_far": Vector2(18, -8), "feet": Vector2(18, -10)}, "io"],
+			[520, {}, "io"]],
+		# Inside Break: slip under and come up through the guard.
+		"skill": [[-360, {}, "io"],
+			[-120, {"hip": Vector2(6, -28), "lean": 26.0, "head": -16.0, "hand": Vector2(18, -4), "off": Vector2(4, 16), "twist": -2.0, "feet": Vector2(23, -18)}, "out"],
+			[0, {"hip": Vector2(17, -43), "lean": 6.0, "head": 2.0, "hand": Vector2(10, 0), "off": Vector2(26, -16), "twist": 16.0, "lead": 1.0, "feet": Vector2(31, -17)}, "in"],
+			[90, {"hip": Vector2(17, -46), "lean": -2.0, "head": 6.0, "hand": Vector2(10, 0), "off": Vector2(20, -26), "twist": 15.0, "lead": 1.0, "feet": Vector2(31, -17)}, "out"],
+			[240, {"hip": Vector2(14, -43), "lean": 6.0, "hand": Vector2(16, -2), "off": Vector2(16, -8), "twist": 8.0, "feet": Vector2(30, -16)}, "io"],
+			[450, {}, "io"]],
+		# Both forearms up, chin down.
+		"block": [[-160, {}, "io"],
+			[-20, {"hip": Vector2(-3, -41), "lean": 6.0, "head": 8.0, "hand": Vector2(14, -14), "off": Vector2(20, -12), "twist": 6.0}, "out"],
+			[60, {"hip": Vector2(-9, -39), "lean": -4.0, "head": 12.0, "hand": Vector2(11, -15), "off": Vector2(17, -13), "twist": 6.0, "feet": Vector2(12, -19)}, "out"],
+			[230, {"hip": Vector2(-4, -41), "lean": 5.0, "head": 2.0, "hand": Vector2(16, -8), "off": Vector2(19, -6), "twist": 5.0}, "io"],
+			[410, {}, "io"]],
+		# Drop both hands to smother it.
+		"lowBlock": [[-160, {}, "io"],
+			[-20, {"hip": Vector2(-2, -34), "lean": 20.0, "head": -10.0, "hand": Vector2(20, 12), "off": Vector2(24, 14), "twist": 5.0, "feet": Vector2(16, -18)}, "out"],
+			[70, {"hip": Vector2(-7, -34), "lean": 14.0, "head": -6.0, "hand": Vector2(18, 13), "off": Vector2(22, 15), "twist": 5.0, "feet": Vector2(14, -20)}, "out"],
+			[410, {}, "io"]],
+		# Slap it off line and step off.
+		"parry": [[-170, {}, "io"],
+			[-50, {"hip": Vector2(-4, -42), "lean": 4.0, "hand": Vector2(12, -8), "off": Vector2(16, 2)}, "out"],
+			[15, {"hip": Vector2(0, -42), "lean": 9.0, "hand": Vector2(25, -10), "off": Vector2(15, 2)}, "in"],
+			[110, {"hip": Vector2(-3, -41), "lean": 2.0, "head": 3.0, "hand": Vector2(20, 10), "off": Vector2(15, 0)}, "out"],
+			[410, {}, "io"]],
+		# Fist to palm.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(9, 5), "off": Vector2(26, 3), "twist": 8.0}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(9, 5), "off": Vector2(26, 3), "twist": 8.0}, "io"],
+			[620, {}, "io"]],
+	},
+	"staff": {
+		# Wind the staff overhead and let it come round.
+		"whirl": [[-560, {}, "io"],
+			[-340, {"hip": Vector2(-3, -47), "lean": -5.0, "hand": Vector2(14, -20), "aim": -190.0, "slide": 54.0, "grip": 6.0}, "in"],
+			[-150, {"hip": Vector2(-3, -48), "lean": -8.0, "head": 4.0, "hand": Vector2(10, -22), "aim": -470.0, "slide": 54.0, "grip": 8.0}, "lin"],
+			[0, {"hip": Vector2(10, -41), "lean": 16.0, "head": -8.0, "hand": Vector2(26, -3), "aim": -722.0, "slide": 50.0, "grip": 22.0, "feet": Vector2(26, -17)}, "out"],
+			[110, {"hip": Vector2(11, -38), "lean": 22.0, "head": -10.0, "hand": Vector2(19, 14), "aim": -696.0, "slide": 51.0, "grip": 22.0, "feet": Vector2(26, -17)}, "out"],
+			[290, {"hip": Vector2(8, -39), "lean": 18.0, "head": -9.0, "hand": Vector2(16, 14), "aim": -700.0, "slide": 53.0, "feet": Vector2(25, -17)}, "io"],
+			[600, {"aim": -762.0}, "io"]],
+		# Whole turn, staff at ankle height.
+		"spinSweep": [[-580, {}, "io"],
+			[-370, {"hip": Vector2(-3, -34), "lean": 20.0, "head": -10.0, "hand": Vector2(6, 14), "aim": 24.0, "slide": 54.0, "feet": Vector2(17, -18)}, "out"],
+			[-50, {"hip": Vector2(5, -30), "lean": 22.0, "head": -13.0, "hand": Vector2(20, 13), "aim": 14.0, "slide": 51.0, "spin": 1.0, "feet": Vector2(23, -20)}, "lin"],
+			[0, {"hip": Vector2(9, -29), "lean": 26.0, "head": -17.0, "hand": Vector2(26, 12), "aim": 14.0, "slide": 50.0, "spin": 1.0, "feet": Vector2(28, -21)}, "lin"],
+			[130, {"hip": Vector2(9, -30), "lean": 21.0, "head": -14.0, "hand": Vector2(28, 5), "aim": -2.0, "slide": 50.0, "spin": 1.0, "feet": Vector2(28, -21)}, "out"],
+			[300, {"hip": Vector2(6, -34), "lean": 16.0, "head": -10.0, "hand": Vector2(22, 8), "aim": -14.0, "slide": 52.0, "spin": 1.0, "feet": Vector2(25, -19)}, "io"],
+			[620, {"spin": 1.0}, "io"]],
+		# Low end comes up under the chin.
+		"liftButt": [[-420, {}, "io"],
+			[-140, {"hip": Vector2(-3, -37), "lean": 14.0, "head": -7.0, "hand": Vector2(14, -6), "aim": -112.0, "slide": 48.0, "grip": -10.0, "feet": Vector2(16, -17)}, "out"],
+			[0, {"hip": Vector2(11, -42), "lean": 8.0, "head": -3.0, "hand": Vector2(18, -6), "aim": -214.0, "slide": 44.0, "grip": -22.0, "butt": 1.0, "feet": Vector2(26, -16)}, "in"],
+			[100, {"hip": Vector2(11, -45), "lean": -2.0, "head": 3.0, "hand": Vector2(14, -12), "aim": -228.0, "slide": 44.0, "grip": -22.0, "butt": 1.0, "feet": Vector2(26, -16)}, "out"],
+			[260, {"hip": Vector2(5, -44), "lean": 3.0, "hand": Vector2(14, 0), "aim": -140.0, "slide": 50.0, "grip": 6.0, "feet": Vector2(20, -15)}, "io"],
+			[480, {}, "io"]],
+		# Turning Guard, second half: the parry turns into a sweep.
+		"skill": [[-440, {}, "io"],
+			[-230, {"hip": Vector2(-2, -38), "lean": 12.0, "head": -5.0, "hand": Vector2(12, 6), "aim": -20.0, "slide": 54.0}, "out"],
+			[-40, {"hip": Vector2(10, -33), "lean": 20.0, "head": -11.0, "hand": Vector2(24, 8), "aim": 6.0, "slide": 50.0, "spin": 1.0, "feet": Vector2(26, -19)}, "lin"],
+			[0, {"hip": Vector2(13, -32), "lean": 25.0, "head": -15.0, "hand": Vector2(28, 8), "aim": 10.0, "slide": 48.0, "spin": 1.0, "feet": Vector2(31, -21)}, "lin"],
+			[120, {"hip": Vector2(14, -34), "lean": 18.0, "head": -11.0, "hand": Vector2(30, -2), "aim": -14.0, "slide": 48.0, "spin": 1.0, "feet": Vector2(31, -21)}, "out"],
+			[320, {"hip": Vector2(11, -37), "lean": 13.0, "head": -8.0, "hand": Vector2(26, -2), "aim": -22.0, "slide": 50.0, "spin": 1.0, "feet": Vector2(28, -19)}, "io"],
+			[640, {"spin": 1.0}, "io"]],
+		# Turning Guard: the staff spins the blow away.
+		"hold": [[-230, {}, "io"],
+			[-110, {"hip": Vector2(-3, -43), "lean": 0.0, "hand": Vector2(20, -2), "aim": -60.0, "slide": 54.0, "grip": 8.0}, "out"],
+			[10, {"hip": Vector2(-1, -43), "lean": 4.0, "hand": Vector2(23, -5), "aim": -250.0, "slide": 54.0, "grip": 6.0}, "lin"],
+			[210, {"hip": Vector2(-4, -42), "lean": -2.0, "head": 3.0, "hand": Vector2(20, -6), "aim": -560.0, "slide": 54.0, "grip": 6.0, "feet": Vector2(13, -18)}, "lin"],
+			[330, {"hip": Vector2(-4, -41), "lean": 3.0, "hand": Vector2(14, 4), "aim": -745.0, "slide": 56.0, "grip": 24.0, "feet": Vector2(14, -18)}, "out"],
+			[480, {"aim": -762.0}, "io"]],
+	},
+	"archer": {
+		# Draw to the cheek, settle, loose.
+		"aim": [[-480, {}, "io"],
+			[-355, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0}, "out"],
+			[-343, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0, "arrow": 1.0}, "lin"],
+			[-240, {"hip": Vector2(-0.5, -45), "lean": -1.0, "hand": Vector2(13, 2), "aim": 2.0, "off": Vector2(26, 2), "aim2": -4.0, "arrow": 1.0, "draw": 0.12}, "io"],
+			[-90, {"hip": Vector2(-1, -45), "lean": -2.0, "head": 2.0, "hand": Vector2(31, -2), "aim": -1.0, "off": Vector2(5, -6), "aim2": -1.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0}, "out"],
+			[0, {"hip": Vector2(-1, -45), "lean": -2.0, "head": 2.0, "hand": Vector2(31, -2), "aim": -1.0, "off": Vector2(4, -6), "aim2": -1.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0}, "lin"],
+			[14, {"hip": Vector2(-1, -45), "lean": -2.0, "head": 2.0, "hand": Vector2(31, -2), "aim": -1.0, "off": Vector2(-1, -6), "aim2": -1.0, "twist": -3.0}, "lin"],
+			[90, {"hip": Vector2(-2, -45), "lean": -4.0, "head": 2.0, "hand": Vector2(30, -1), "aim": 5.0, "off": Vector2(-9, -5), "twist": -4.0}, "out"],
+			[230, {"hip": Vector2(-2, -45), "lean": -3.0, "head": 2.0, "hand": Vector2(29, 1), "aim": 7.0, "off": Vector2(-8, 0), "twist": -3.0}, "io"],
+			[440, {}, "io"]],
+		# Sink low behind the bow.
+		"kneelShot": [[-480, {}, "io"],
+			[-355, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0}, "out"],
+			[-343, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0, "arrow": 1.0}, "lin"],
+			[-240, {"hip": Vector2(-1.0, -45), "lean": 1.5, "hand": Vector2(13, 2), "aim": 2.0, "off": Vector2(26, 2), "aim2": -4.0, "arrow": 1.0, "draw": 0.12, "feet": Vector2(19, -19)}, "io"],
+			[-90, {"hip": Vector2(-2, -31), "lean": 3.0, "head": 2.0, "hand": Vector2(31, -3), "aim": -3.0, "off": Vector2(5, -7), "aim2": -3.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(19, -19)}, "out"],
+			[0, {"hip": Vector2(-2, -31), "lean": 3.0, "head": 2.0, "hand": Vector2(31, -3), "aim": -3.0, "off": Vector2(4, -7), "aim2": -3.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(19, -19)}, "lin"],
+			[14, {"hip": Vector2(-2, -31), "lean": 3.0, "head": 2.0, "hand": Vector2(31, -3), "aim": -3.0, "off": Vector2(-1, -7), "aim2": -3.0, "twist": -3.0, "feet": Vector2(19, -19)}, "lin"],
+			[90, {"hip": Vector2(-3, -31), "lean": 1.0, "head": 2.0, "hand": Vector2(30, -2), "aim": 3.0, "off": Vector2(-9, -5), "twist": -4.0, "feet": Vector2(19, -19)}, "out"],
+			[230, {"hip": Vector2(-3, -31), "lean": 2.0, "head": 2.0, "hand": Vector2(29, 0), "aim": 5.0, "off": Vector2(-8, 0), "twist": -3.0, "feet": Vector2(19, -19)}, "io"],
+			[480, {}, "io"]],
+		# Straight from the quiver to the string.
+		"quickShot": [[-450, {}, "io"],
+			[-340, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0}, "out"],
+			[-328, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0, "arrow": 1.0}, "lin"],
+			[-230, {"hip": Vector2(1.0, -45), "lean": 3.0, "hand": Vector2(13, 2), "aim": 2.0, "off": Vector2(26, 2), "aim2": -4.0, "arrow": 1.0, "draw": 0.12, "feet": Vector2(19, -13)}, "io"],
+			[-110, {"hip": Vector2(2, -44), "lean": 6.0, "head": 2.0, "hand": Vector2(31, -1), "aim": 0.0, "off": Vector2(8, -4), "aim2": 0.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(19, -13)}, "out"],
+			[0, {"hip": Vector2(2, -44), "lean": 6.0, "head": 2.0, "hand": Vector2(31, -1), "aim": 0.0, "off": Vector2(7, -4), "aim2": 0.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(19, -13)}, "lin"],
+			[14, {"hip": Vector2(2, -44), "lean": 6.0, "head": 2.0, "hand": Vector2(31, -1), "aim": 0.0, "off": Vector2(2, -4), "aim2": 0.0, "twist": -3.0, "feet": Vector2(19, -13)}, "lin"],
+			[90, {"hip": Vector2(1, -44), "lean": 4.0, "head": 2.0, "hand": Vector2(30, 0), "aim": 6.0, "off": Vector2(-9, -5), "twist": -4.0, "feet": Vector2(19, -13)}, "out"],
+			[230, {"hip": Vector2(1, -44), "lean": 5.0, "head": 2.0, "hand": Vector2(29, 2), "aim": 8.0, "off": Vector2(-8, 0), "twist": -3.0, "feet": Vector2(19, -13)}, "io"],
+			[400, {}, "io"]],
+		# Loose while leaning away.
+		"leanShot": [[-460, {}, "io"],
+			[-345, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0}, "out"],
+			[-333, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0, "arrow": 1.0}, "lin"],
+			[-235, {"hip": Vector2(-3.5, -45), "lean": -5.5, "hand": Vector2(13, 2), "aim": 2.0, "off": Vector2(26, 2), "aim2": -4.0, "arrow": 1.0, "draw": 0.12, "feet": Vector2(12, -20)}, "io"],
+			[-100, {"hip": Vector2(-7, -41), "lean": -11.0, "head": 8.0, "hand": Vector2(31, 2), "aim": 4.0, "off": Vector2(5, -4), "aim2": 4.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(12, -20)}, "out"],
+			[0, {"hip": Vector2(-7, -41), "lean": -11.0, "head": 8.0, "hand": Vector2(31, 2), "aim": 4.0, "off": Vector2(4, -4), "aim2": 4.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(12, -20)}, "lin"],
+			[14, {"hip": Vector2(-7, -41), "lean": -11.0, "head": 8.0, "hand": Vector2(31, 2), "aim": 4.0, "off": Vector2(-1, -4), "aim2": 4.0, "twist": -3.0, "feet": Vector2(12, -20)}, "lin"],
+			[90, {"hip": Vector2(-8, -41), "lean": -13.0, "head": 8.0, "hand": Vector2(30, 3), "aim": 10.0, "off": Vector2(-9, -5), "twist": -4.0, "feet": Vector2(12, -20)}, "out"],
+			[230, {"hip": Vector2(-8, -41), "lean": -12.0, "head": 8.0, "hand": Vector2(29, 5), "aim": 12.0, "off": Vector2(-8, 0), "twist": -3.0, "feet": Vector2(12, -20)}, "io"],
+			[430, {}, "io"]],
+		# Piercing Aim: a long, full draw.
+		"skill": [[-690, {}, "io"],
+			[-540, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0}, "out"],
+			[-528, {"hip": Vector2(-1, -45), "lean": 2.0, "hand": Vector2(17, 8), "aim": 10.0, "off": Vector2(-12, -15), "aim2": -70.0, "arrow": 1.0}, "lin"],
+			[-400, {"hip": Vector2(-1.5, -45), "lean": -2.5, "hand": Vector2(13, 2), "aim": 2.0, "off": Vector2(26, 2), "aim2": -4.0, "arrow": 1.0, "draw": 0.12, "feet": Vector2(20, -18)}, "io"],
+			[-190, {"hip": Vector2(-3, -42), "lean": -5.0, "head": 4.0, "hand": Vector2(32, -3), "aim": -1.0, "off": Vector2(1, -6), "aim2": -1.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(20, -18)}, "out"],
+			[0, {"hip": Vector2(-3, -42), "lean": -5.0, "head": 4.0, "hand": Vector2(32, -3), "aim": -1.0, "off": Vector2(0, -6), "aim2": -1.0, "arrow": 1.0, "draw": 1.0, "twist": -3.0, "feet": Vector2(20, -18)}, "lin"],
+			[14, {"hip": Vector2(-3, -42), "lean": -5.0, "head": 4.0, "hand": Vector2(32, -3), "aim": -1.0, "off": Vector2(-5, -6), "aim2": -1.0, "twist": -3.0, "feet": Vector2(20, -18)}, "lin"],
+			[90, {"hip": Vector2(-4, -42), "lean": -7.0, "head": 4.0, "hand": Vector2(31, -2), "aim": 5.0, "off": Vector2(-9, -5), "twist": -4.0, "feet": Vector2(20, -18)}, "out"],
+			[230, {"hip": Vector2(-4, -42), "lean": -6.0, "head": 4.0, "hand": Vector2(30, 0), "aim": 7.0, "off": Vector2(-8, 0), "twist": -3.0, "feet": Vector2(20, -18)}, "io"],
+			[620, {}, "io"]],
+		# Push off with the bow hand.
+		"shove": [[-340, {}, "io"],
+			[-120, {"hip": Vector2(-6, -42), "lean": -4.0, "head": 3.0, "hand": Vector2(6, 8), "aim": 6.0, "off": Vector2(8, 10)}, "io"],
+			[0, {"hip": Vector2(12, -41), "lean": 14.0, "head": -7.0, "hand": Vector2(31, 0), "aim": 2.0, "off": Vector2(-6, 16), "feet": Vector2(27, -16)}, "in"],
+			[90, {"hip": Vector2(12, -41), "lean": 13.0, "head": -7.0, "hand": Vector2(29, 2), "aim": 4.0, "off": Vector2(-6, 16), "feet": Vector2(27, -16)}, "out"],
+			[410, {}, "io"]],
+		# Swing the bow across.
+		"bowSwing": [[-380, {}, "io"],
+			[-140, {"hip": Vector2(-4, -45), "lean": -9.0, "head": 6.0, "hand": Vector2(4, -22), "aim": -70.0, "off": Vector2(12, 12)}, "out"],
+			[0, {"hip": Vector2(11, -40), "lean": 16.0, "head": -8.0, "hand": Vector2(30, 1), "aim": 6.0, "off": Vector2(-8, 16), "feet": Vector2(26, -16)}, "in"],
+			[100, {"hip": Vector2(11, -39), "lean": 20.0, "head": -9.0, "hand": Vector2(22, 15), "aim": 40.0, "off": Vector2(-9, 16), "feet": Vector2(26, -16)}, "out"],
+			[450, {}, "io"]],
+		# Turn the blow with the bow stave.
+		"block": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-4, -42), "lean": -3.0, "head": 5.0, "hand": Vector2(24, -2), "aim": -14.0, "off": Vector2(10, 10)}, "out"],
+			[60, {"hip": Vector2(-10, -40), "lean": -10.0, "head": 9.0, "hand": Vector2(19, -3), "aim": -24.0, "off": Vector2(8, 10), "feet": Vector2(11, -20)}, "out"],
+			[420, {}, "io"]],
+		# Bow down in front of the legs.
+		"lowBlock": [[-170, {}, "io"],
+			[-20, {"hip": Vector2(-3, -36), "lean": 12.0, "head": -6.0, "hand": Vector2(24, 13), "aim": 24.0, "off": Vector2(6, 18), "feet": Vector2(16, -18)}, "out"],
+			[70, {"hip": Vector2(-8, -35), "lean": 7.0, "head": -2.0, "hand": Vector2(21, 14), "aim": 30.0, "off": Vector2(6, 18), "feet": Vector2(14, -20)}, "out"],
+			[420, {}, "io"]],
+		# Knock it aside.
+		"parry": [[-180, {}, "io"],
+			[-50, {"hip": Vector2(-4, -43), "lean": -2.0, "hand": Vector2(14, 8), "aim": 18.0}, "out"],
+			[15, {"hip": Vector2(0, -43), "lean": 4.0, "hand": Vector2(27, -6), "aim": -16.0, "off": Vector2(4, 18)}, "in"],
+			[110, {"hip": Vector2(-3, -43), "lean": -2.0, "head": 3.0, "hand": Vector2(20, -14), "aim": -40.0, "off": Vector2(4, 18)}, "out"],
+			[420, {}, "io"]],
+		# Kneel and gather an arrow.
+		"pickup": [[-430, {}, "io"],
+			[-90, {"hip": Vector2(4, -23), "lean": 38.0, "head": -20.0, "hand": Vector2(8, 4), "aim": -28.0, "off": Vector2(27, 20), "twist": 8.0, "feet": Vector2(22, -15)}, "out"],
+			[0, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(8, 4), "aim": -28.0, "off": Vector2(28, 21), "twist": 8.0, "feet": Vector2(22, -15)}, "io"],
+			[12, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(8, 4), "aim": -28.0, "off": Vector2(28, 21), "twist": 8.0, "arrow": 1.0, "aim2": -6.0, "feet": Vector2(22, -15)}, "lin"],
+			[190, {"hip": Vector2(1, -38), "lean": 10.0, "head": -4.0, "hand": Vector2(16, 10), "aim": 6.0, "off": Vector2(-9, -14), "arrow": 1.0, "aim2": -70.0, "feet": Vector2(17, -14)}, "io"],
+			[204, {"hip": Vector2(1, -38), "lean": 10.0, "head": -4.0, "hand": Vector2(16, 10), "aim": 6.0, "off": Vector2(-9, -14), "feet": Vector2(17, -14)}, "lin"],
+			[340, {}, "io"]],
+		# Bow upright, a nod.
+		"salute": [[-500, {}, "io"],
+			[0, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(22, 4), "aim": 0.0, "off": Vector2(10, 8)}, "out"],
+			[260, {"hip": Vector2(0, -46), "lean": 9.0, "head": 12.0, "hand": Vector2(22, 4), "aim": 0.0, "off": Vector2(10, 8)}, "io"],
+			[620, {}, "io"]],
+	},
+	"javelin": {
+		# Arm back, step, throw; then reach for the next one.
+		"cast": [[-480, {}, "io"],
+			[-190, {"hip": Vector2(-9, -42), "lean": -15.0, "head": 8.0, "hand": Vector2(-15, -15), "aim": -12.0, "slide": 50.0, "off": Vector2(28, -8), "twist": -3.0, "feet": Vector2(15, -20)}, "io"],
+			[-100, {"hip": Vector2(-10, -42), "lean": -17.0, "head": 9.0, "hand": Vector2(-17, -15), "aim": -10.0, "slide": 50.0, "off": Vector2(29, -7), "twist": -3.0, "feet": Vector2(15, -20)}, "io"],
+			[0, {"hip": Vector2(13, -41), "lean": 19.0, "head": -9.0, "hand": Vector2(29, -9), "aim": -3.0, "slide": 50.0, "off": Vector2(-6, 16), "feet": Vector2(30, -18)}, "in"],
+			[110, {"hip": Vector2(14, -37), "lean": 28.0, "head": -13.0, "hand": Vector2(24, 13), "aim": 24.0, "slide": 50.0, "off": Vector2(-10, 14), "feet": Vector2(30, -18)}, "out"],
+			[330, {"hip": Vector2(4, -42), "lean": 5.0, "head": -1.0, "hand": Vector2(-10, -13), "aim": -70.0, "slide": 50.0, "off": Vector2(12, 12), "feet": Vector2(20, -16)}, "io"],
+			[540, {"hip": Vector2(1, -44), "lean": 2.0, "hand": Vector2(-6, -16), "aim": -62.0, "slide": 50.0, "off": Vector2(14, 12), "feet": Vector2(17, -15)}, "io"],
+			[800, {}, "io"]],
+		# A skip forward into the throw.
+		"hopCast": [[-490, {}, "io"],
+			[-330, {"hip": Vector2(-6, -37), "lean": 8.0, "head": -3.0, "hand": Vector2(-6, -6), "aim": -20.0, "slide": 50.0, "off": Vector2(20, 4), "feet": Vector2(12, -17)}, "out"],
+			[-150, {"hip": Vector2(0, -55), "lean": -15.0, "head": 8.0, "hand": Vector2(-16, -16), "aim": -10.0, "slide": 50.0, "off": Vector2(28, -9), "air": 10.0, "feet": Vector2(14, -13)}, "out"],
+			[0, {"hip": Vector2(14, -40), "lean": 21.0, "head": -10.0, "hand": Vector2(29, -9), "aim": -2.0, "slide": 50.0, "off": Vector2(-8, 15), "feet": Vector2(31, -18)}, "in"],
+			[110, {"hip": Vector2(14, -37), "lean": 28.0, "head": -13.0, "hand": Vector2(24, 13), "aim": 24.0, "slide": 50.0, "off": Vector2(-10, 14), "feet": Vector2(30, -18)}, "out"],
+			[330, {"hip": Vector2(4, -42), "lean": 5.0, "head": -1.0, "hand": Vector2(-10, -13), "aim": -70.0, "slide": 50.0, "off": Vector2(12, 12), "feet": Vector2(20, -16)}, "io"],
+			[540, {"hip": Vector2(1, -44), "lean": 2.0, "hand": Vector2(-6, -16), "aim": -62.0, "slide": 50.0, "off": Vector2(14, 12), "feet": Vector2(17, -15)}, "io"],
+			[800, {}, "io"]],
+		# Driving Cast: wound right up and thrown with the whole body.
+		"skill": [[-690, {}, "io"],
+			[-430, {"hip": Vector2(-7, -34), "lean": 10.0, "head": -2.0, "hand": Vector2(-8, 2), "aim": -24.0, "slide": 50.0, "off": Vector2(20, 6), "feet": Vector2(15, -20)}, "io"],
+			[-210, {"hip": Vector2(-13, -43), "lean": -24.0, "head": 15.0, "hand": Vector2(-19, -14), "aim": -14.0, "slide": 50.0, "off": Vector2(29, -12), "twist": -4.0, "feet": Vector2(13, -23)}, "out"],
+			[-100, {"hip": Vector2(-14, -43), "lean": -26.0, "head": 16.0, "hand": Vector2(-20, -14), "aim": -12.0, "slide": 50.0, "off": Vector2(29, -11), "twist": -4.0, "feet": Vector2(13, -23)}, "io"],
+			[0, {"hip": Vector2(18, -38), "lean": 26.0, "head": -13.0, "hand": Vector2(29, -8), "aim": 0.0, "slide": 50.0, "off": Vector2(-12, 13), "feet": Vector2(37, -21)}, "in"],
+			[110, {"hip": Vector2(14, -37), "lean": 28.0, "head": -13.0, "hand": Vector2(24, 13), "aim": 24.0, "slide": 50.0, "off": Vector2(-10, 14), "feet": Vector2(30, -18)}, "out"],
+			[420, {"hip": Vector2(4, -42), "lean": 5.0, "head": -1.0, "hand": Vector2(-10, -13), "aim": -70.0, "slide": 50.0, "off": Vector2(12, 12), "feet": Vector2(20, -16)}, "io"],
+			[640, {"hip": Vector2(1, -44), "lean": 2.0, "hand": Vector2(-6, -16), "aim": -62.0, "slide": 50.0, "off": Vector2(14, 12), "feet": Vector2(17, -15)}, "io"],
+			[900, {}, "io"]],
+		# Both hands on the shaft for a held thrust.
+		"shortThrust": [[-380, {}, "io"],
+			[-130, {"two": 1.0, "hip": Vector2(-6, -42), "lean": -4.0, "hand": Vector2(3, 11), "aim": -6.0, "slide": 58.0, "grip": 26.0}, "io"],
+			[0, {"two": 1.0, "hip": Vector2(12, -40), "lean": 16.0, "head": -8.0, "hand": Vector2(28, 2), "aim": -2.0, "slide": 50.0, "feet": Vector2(27, -17)}, "in"],
+			[110, {"two": 1.0, "hip": Vector2(12, -40), "lean": 15.0, "head": -8.0, "hand": Vector2(26, 4), "aim": 0.0, "slide": 51.0, "feet": Vector2(27, -17)}, "out"],
+			[430, {}, "io"]],
+		# Stab down from over the shoulder.
+		"overStab": [[-400, {}, "io"],
+			[-140, {"hip": Vector2(-4, -47), "lean": -10.0, "head": 6.0, "hand": Vector2(4, -25), "aim": -20.0, "slide": 54.0, "off": Vector2(24, 0)}, "out"],
+			[0, {"hip": Vector2(11, -41), "lean": 18.0, "head": -9.0, "hand": Vector2(28, -5), "aim": 16.0, "slide": 50.0, "off": Vector2(-4, 16), "feet": Vector2(27, -17)}, "in"],
+			[110, {"hip": Vector2(12, -40), "lean": 20.0, "head": -10.0, "hand": Vector2(26, 0), "aim": 20.0, "slide": 51.0, "off": Vector2(-5, 16), "feet": Vector2(27, -17)}, "out"],
+			[450, {}, "io"]],
+		# Out of javelins: cut with the short blade.
+		"sideCut": [[-330, {}, "io"],
+			[-120, {"hip": Vector2(-3, -43), "lean": -6.0, "head": 4.0, "hand": Vector2(1, -20), "aim": -130.0, "off": Vector2(16, 12), "short": 1.0}, "io"],
+			[0, {"hip": Vector2(11, -40), "lean": 17.0, "head": -9.0, "hand": Vector2(29, 2), "aim": 5.0, "off": Vector2(-2, 16), "short": 1.0, "feet": Vector2(26, -16)}, "in"],
+			[90, {"hip": Vector2(12, -38), "lean": 23.0, "head": -11.0, "hand": Vector2(19, 19), "aim": 58.0, "off": Vector2(-6, 14), "short": 1.0, "feet": Vector2(26, -16)}, "out"],
+			[410, {}, "io"]],
+		# Straight stab with the short blade.
+		"sideStab": [[-310, {}, "io"],
+			[-110, {"hip": Vector2(-5, -42), "lean": 2.0, "hand": Vector2(3, 8), "aim": -8.0, "off": Vector2(18, 8), "short": 1.0}, "io"],
+			[0, {"hip": Vector2(13, -40), "lean": 17.0, "head": -9.0, "hand": Vector2(30, 0), "aim": -2.0, "off": Vector2(-4, 16), "short": 1.0, "feet": Vector2(28, -17)}, "in"],
+			[90, {"hip": Vector2(13, -40), "lean": 16.0, "head": -9.0, "hand": Vector2(28, 2), "aim": 0.0, "off": Vector2(-4, 16), "short": 1.0, "feet": Vector2(28, -17)}, "out"],
+			[400, {}, "io"]],
+		# Kneel and take the javelin back.
+		"pickup": [[-430, {}, "io"],
+			[-90, {"hip": Vector2(4, -23), "lean": 38.0, "head": -20.0, "hand": Vector2(4, 8), "aim": -34.0, "off": Vector2(27, 20), "twist": 8.0, "feet": Vector2(22, -15)}, "out"],
+			[0, {"hip": Vector2(4, -22), "lean": 40.0, "head": -21.0, "hand": Vector2(4, 8), "aim": -34.0, "off": Vector2(28, 21), "twist": 8.0, "feet": Vector2(22, -15)}, "io"],
+			[200, {"hip": Vector2(1, -38), "lean": 10.0, "head": -4.0, "hand": Vector2(12, 8), "aim": -30.0, "off": Vector2(14, 10), "feet": Vector2(17, -14)}, "io"],
+			[340, {}, "io"]],
+	},
 }
 
 # Shared body reactions; the guard supplies whatever a reaction leaves out.
@@ -510,6 +883,11 @@ const VICTORY := {
 	"spear": {"hip": Vector2(0, -46), "lean": -3.0, "head": -5.0, "hand": Vector2(12, -18), "aim": -80.0, "slide": 50.0, "grip": 26.0, "feet": Vector2(11, -10)},
 	"shield": {"hip": Vector2(0, -46), "lean": -5.0, "head": -6.0, "hand": Vector2(9, -26), "aim": -80.0, "off": Vector2(-3, 20), "feet": Vector2(11, -10)},
 	"skirmisher": {"hip": Vector2(0, -46), "lean": -5.0, "head": -6.0, "hand": Vector2(14, -24), "aim": -66.0, "off": Vector2(-2, -26), "aim2": -110.0, "feet": Vector2(12, -11)},
+	"heavy": {"hip": Vector2(0, -46), "lean": -4.0, "head": -5.0, "hand": Vector2(12, -19), "aim": -78.0, "slide": 44.0, "grip": 24.0, "feet": Vector2(11, -11)},
+	"brawler": {"hip": Vector2(0, -46), "lean": -5.0, "head": -6.0, "hand": Vector2(12, -26), "off": Vector2(-3, -28), "twist": 0.0, "feet": Vector2(12, -11)},
+	"staff": {"hip": Vector2(0, -46), "lean": -3.0, "head": -5.0, "hand": Vector2(13, -16), "aim": -76.0, "slide": 56.0, "grip": 27.0, "feet": Vector2(11, -10)},
+	"archer": {"hip": Vector2(0, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(16, -24), "aim": -24.0, "off": Vector2(-6, 20), "feet": Vector2(11, -10)},
+	"javelin": {"hip": Vector2(0, -46), "lean": -4.0, "head": -6.0, "hand": Vector2(12, -22), "aim": -76.0, "off": Vector2(-7, 21), "slide": 50.0, "feet": Vector2(11, -10)},
 }
 
 
@@ -522,7 +900,11 @@ static func victory(type: String) -> Dictionary:
 
 
 static func keys(type: String, move: String) -> Array:
-	return MOVES[type].get(move, REACTIONS.get(move, []))
+	return MOVES[type].get(move, MOVES[LIKE.get(type, type)].get(move, REACTIONS.get(move, [])))
+
+
+static func has(type: String, move: String) -> bool:
+	return not keys(type, move).is_empty()
 
 
 static func blend(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
