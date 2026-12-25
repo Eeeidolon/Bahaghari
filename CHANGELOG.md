@@ -1,5 +1,19 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: Tag-ani, the harvest, and a new year
+
+- The campaign has its third season. Finished Tag-ulan saves continue into it with team, food, gold, friends and grudges.
+- The harvest: 14 baskets of rice stand in the field, and what is still out on day nine is lost. Friends send hands. Rice can be sold, sent to a village to mend a grudge, or kept for the last table. Nobody goes hungry, and fights pay double gold.
+- Stake your honor before a fight: a win counts twice, a loss costs as much. A traveling smith improves one thing for each mandirigma and the Datu, for good. Someone you boasted over comes back for revenge, someone you helped comes to help. Three small stories.
+- The Datu starts the season at the level of your best mandirigma and can train.
+- Day nine, Datu against Datu: the two most honored villages meet, and two mandirigmas beside each Datu lend a strength of their class. The third village opens the evening, then chooses whom to stand beside and shares the honor.
+- Four endings, from winning or losing the last fight and from whether people like you. The page says what led there and what became of everyone.
+- A new year: levels, talents, team, beds and the smith's work stay, honor starts again, the others are stronger, a team can have eight, and a cloth in the village and people's greetings remember the last year.
+- Every morning tells how much rice is left, who would meet in the last fight, how people see you, and in time whether the Datu is ready.
+- Golden fields that empty row by row, sheaves by the houses, golden days, lanterns, fireflies and flags on the last evening, a fuller arena, petals for the winner, and drums made by `tools/make_drum_sound.py`.
+- Quick Fight, the rules of a fight and the live game are unchanged.
+- Validation: `tests/season.gd` (rules, damaged and older saves, 108 campaigns of six seasons each, none stuck, and every day of them loads again), `tests/season_screens.gd` through all three seasons with all villages, as first, second and third village and with eight mandirigmas, 0 problems; village life, healing, hall, talents, fight screens, 171 full fights and 8,100 bouts equal to the live rules; an older save continued into the harvest in a browser. How the drums sound was not judged by ear.
+
 ## 2026-12-25 — Godot prototype: Tag-ulan polish
 
 - Heavy rain now looks like mud: soaked earth and footprints that slowly fade in the arena, drops that break on the ground, rounder puddles, and lit lanterns over a dark village.

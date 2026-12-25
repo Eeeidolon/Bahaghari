@@ -1,7 +1,8 @@
 extends SceneTree
-## Plays both seasons through their screens, by its buttons, and looks for words that do not
+## Plays all three seasons through their screens, by its buttons, and looks for words that do not
 ## fit, things that cover each other and days that cannot go on.
-## godot --path . --script tests/season_screens.gd -- 0|1|2 [folder for pictures] [seed]
+## godot --path . --script tests/season_screens.gd -- 0|1|2 [folder for pictures] [seed] [rain|six|harvest|third]
+## rain and six start with the rain, harvest and third with eight mandirigmas at the harvest.
 
 var bad := {}
 var main
@@ -10,6 +11,7 @@ var b: SeasonBoard
 var folder := ""
 var who := "0"
 var taken := {}
+var mode := ""
 
 
 func _init() -> void:
@@ -56,6 +58,7 @@ func _init() -> void:
 		b.now()
 	else:
 		await _days()
+	mode = a[3] if a.size() > 3 else ""
 	await _look("standings")
 	_tap("Begin Tag-ulan")
 	_wait(1.0)
@@ -63,12 +66,46 @@ func _init() -> void:
 	await _look("guide")
 	_tap("I understand")
 	Season.s.food = 12 if a.size() > 3 and int(who) == 1 else int(Season.s.food)
-	await _days()
+	if mode in ["harvest", "third"]:
+		Season.s.over = true
+		for id in Fighter.data.order:
+			if Season.s.team.size() < 8 and id not in Season.s.team and not id.begins_with("datu"):
+				Season.s.team.append(id)
+		for id in Season.s.team:
+			Tribe.of(id).level = 5
+		Season.s.honor = [2, 2, 2] if mode == "third" else [22, 22, 22]
+		b.now()
+	else:
+		await _days()
 	await _look("standings")
 	_check(Season.s.over and not Season.free_day(), "the season ends")
+	_tap("Begin Tag-ani")
+	_wait(1.0)
+	_check(Season.harvest() and b.visible, "the harvest begins")
+	await _look("guide")
+	_tap("I understand")
+	await _village()
+	await _days()
+	_check(Season.s.over and Season.s.ending != "", "the year ends")
+	await _look("ending " + Season.s.ending)
+	for e in SeasonBoard.ENDINGS: # every way it can end fits the page
+		var real: String = Season.s.ending
+		Season.s.ending = e
+		b.ending()
+		await _look("ending " + e)
+		Season.s.ending = real
+	b.now()
+	await _village()
 	_tap("Walk around the village")
 	b.errand("farm")
 	_check(b.visible and Season.s.over, "no more errands afterwards")
+	_tap("Begin year 2")
+	_wait(1.0)
+	_check(Season.s.year == 2 and Season.s.day == 1 and b.visible and Season.s.honor[int(who)] == 0, "a new year")
+	await _look("guide year 2")
+	_tap("I understand")
+	await _look("day1 year 2")
+	await _village()
 	b.start()
 	await _look("start again")
 	_tap("Quick Fight")
@@ -93,6 +130,25 @@ func _days() -> void:
 				_tap("Less")
 			await _look("share less")
 			_tap("Lay the table")
+		if Season.feast_day() and Season.harvest():
+			await _look("last table")
+			_tap("Lay the table")
+			if not Season.s.final.opened:
+				await _look("opening")
+				_send()
+				await _fight()
+				_check(Season.feast_day() and b.visible, "the evening goes on")
+			if Season.s.final.side < 0:
+				await _look("sides")
+				(b.body.get_node("side%d" % (randi() % 2)) as Button).pressed.emit()
+			await _look("support")
+			for k in 3:
+				(b.body.get_node("beside%d" % k) as Button).pressed.emit()
+			await _look("two chosen")
+			_check(b.beside.size() == 2, "two and no more")
+			_tap("Into the ring")
+			await _fight()
+			continue
 		if Season.feast_day():
 			await _look("feast")
 			_send()
@@ -113,7 +169,27 @@ func _days() -> void:
 				var had: int = Season.s.food
 				_all("Food, %d gold" % Season.rice() if Season.s.guest else "Buy 1 food, %d gold" % Season.rice())[0].pressed.emit()
 				_check(Season.s.food == had + 1, "buying food")
-		if Season.s.day == 4 and not Season.rains() and not Season.s.visited: # so that every run meets one
+		if Season.harvest() and randf() < 0.6:
+			(b.body.get_node("aside0") as Button).pressed.emit()
+			await _look("rice")
+			var could := _all("Sell 1, +%d gold" % Season.worth())[0] as Button
+			if not could.disabled:
+				could.pressed.emit()
+			for k in 2:
+				var send: Button = b.body.get_node("send%d" % k)
+				if not send.disabled:
+					send.pressed.emit()
+			await _look("rice after")
+			_tap("Back")
+			(b.body.get_node("aside1") as Button).pressed.emit()
+			await _look("smith")
+			for n in 3:
+				var better: Button = b.body.get_node_or_null("forge%d_%d" % [n, n % 2])
+				if better and not better.disabled:
+					better.pressed.emit()
+			await _look("smith after")
+			_tap("Back")
+		if Season.s.day == 4 and Season.s.season == 0 and Season.s.team.size() < Season.most() and not Season.s.visited: # so that every run meets one
 			Season.s.honor[Season.ours()] = 6
 			Season._visits()
 			b.now()
@@ -145,6 +221,11 @@ func _days() -> void:
 			else:
 				yes[0].pressed.emit()
 				await _look("send")
+				var bet: Button = b.body.get_node_or_null("stake")
+				_check((bet != null) == Season.harvest(), "staking only at the harvest")
+				if bet and not bet.disabled and randf() < 0.6:
+					bet.pressed.emit()
+					await _look("staked")
 				_send()
 				await _fight()
 		elif which == "thing1":
@@ -155,6 +236,12 @@ func _days() -> void:
 			await _village()
 		_check(Season.s.day == day + 1, "day %d ended after %s" % [day, which])
 	b.now()
+
+
+## Words whose gaps were never filled in.
+func _gaps(from: Node) -> void:
+	for l in from.find_children("*", "Label", true, false) + from.find_children("*", "Button", true, false):
+		_check(not l.text.contains("%"), "unfinished words: " + l.text)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -179,7 +266,7 @@ func _tap(words: String) -> void:
 
 
 func _send() -> void:
-	for n in 6:
+	for n in 9:
 		var c: Button = b.body.get_node_or_null("card%d" % n)
 		if c and not c.disabled:
 			c.pressed.emit()
@@ -305,13 +392,15 @@ func _look(name_: String) -> void:
 	for i in things.size():
 		for j in range(i + 1, things.size()):
 			_check(not things[i][0].intersects(things[j][0]), "%s: %s covers %s" % [name_, things[i][1], things[j][1]])
+	_gaps(v)
+	_gaps(main.hud)
 	await _picture(name_)
 
 
 func _picture(name_: String) -> void:
-	if folder == "" or taken.has(name_ + str(Season.rains())):
+	if folder == "" or taken.has(name_ + str(Season.s.get("season"))):
 		return
-	taken[name_ + str(Season.rains())] = true
+	taken[name_ + str(Season.s.get("season"))] = true
 	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s%s_%s.png" % [folder, "r" if Season.on and Season.rains() else "s", who, name_.replace(" ", "_")])
+	root.get_texture().get_image().save_png("%s/%s%s_%s.png" % [folder, ["s", "r", "h"][Season.s.season] if Season.on else "s", who, name_.replace(" ", "_")])

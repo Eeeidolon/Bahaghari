@@ -24,6 +24,7 @@ func _init() -> void:
 	if part == 0:
 		_rules()
 		_rain()
+		_harvest()
 		_saves()
 	for style in ["careful", "bold", "proud", "careless"]:
 		_seasons(style, int(a[1]) if a.size() > 1 else 60)
@@ -148,6 +149,34 @@ func _saves() -> void:
 	Season.save()
 	_damage()
 	Season.restore()
+	# In the middle of the last fight, and of a third place's evening.
+	Season.s.trouble = ""
+	Season.s.story = {}
+	Season.s.guest = {}
+	Season.s.over = true
+	Season.begin_harvest()
+	Season.s.day = 9
+	Season.s.honor = [30, 20, 10]
+	Season.last_table(0)
+	Tribe.of(Season.s.team[0]).forged = 4
+	Season.last_fight(Season.s.team.slice(0, 2))
+	before = JSON.stringify(Season.s)
+	Season.save()
+	_damage()
+	Tribe.put(Season.KEY, before)
+	Season.play(true)
+	Season.restore()
+	_check(JSON.stringify(Season.s) == before and Season.s.fight.foe == "datu-1" and Tribe.of(Season.s.team[0]).get("forged") == 4, "the last fight and the smith's work are kept")
+	Season.fought(false, "spared", func(): return 0.99)
+	before = JSON.stringify(Season.s)
+	Season.restore()
+	_check(JSON.stringify(Season.s) == before, "and the moment after it")
+	Season.answer("")
+	Season.restore()
+	_check(Season.s.over and Season.s.ending in ["respected", "humbled"], "and the ending")
+	Season.begin_year()
+	Season.restore()
+	_check(Season.exists() and Season.s.year == 2 and Season.s.mark != "", "and the new year")
 	for words in ["nonsense", "[]", "{}", "null"]:
 		Tribe.put(Season.KEY, words)
 		Season.restore()
@@ -174,8 +203,8 @@ func _damage() -> void:
 			Tribe.put(Season.KEY, JSON.stringify(broken))
 			Season.restore()
 			if Season.exists():
-				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories"]
-				fine = fine or key in ["bought", "wet"] and wrong is int and wrong >= 0 or key == "from" and wrong is int and whole.trouble == "" or key == "weather" and wrong is Array and wrong.is_empty() and whole.season == 0
+				var fine: bool = key in ["food", "refused"] and wrong is int and wrong >= 0 or wrong is Array and wrong.is_empty() and key in ["offers", "news", "troubles", "stories", "gave", "boasted", "helped"]
+				fine = fine or key in ["bought", "wet"] and wrong is int and wrong >= 0 or key == "from" and wrong is int and whole.trouble == "" or key == "weather" and wrong is Array and wrong.is_empty() and whole.season != 1 or key == "year" and wrong is int and wrong == 99 and false
 				_check(fine, "damaged %s: %s" % [key, wrong])
 	Tribe.put(Season.KEY, JSON.stringify(whole))
 
@@ -259,10 +288,98 @@ func _rain() -> void:
 	_check([0, 2, 3, 4, 5].map(Season.shared) == [-1, 0, 1, 1, 3], "what a share is worth")
 
 
+func _harvest() -> void:
+	var good := func(): return 0.99
+	Season.begin(0, Season.six(0).slice(0, 3))
+	var s := Season.s
+	s.over = true
+	Season.begin_rain()
+	s.over = true
+	for id in s.team:
+		Tribe.of(id).level = 5
+	s.food = 9
+	s.boasted = [s.rivals[2][1]]
+	s.helped = [s.rivals[1][0]]
+	s.bond = [0, 1, -1]
+	Season.begin_harvest()
+	_check(s.season == 2 and s.field == Season.FIELD and s.food == 9 and Tribe.of("datu-0").level == 5 and s.boasted.size() == 1 and Season.painted() < 0, "the harvest begins")
+	# The field: Olive 4, one friend 1 more.
+	_check(Season.crop() == 5, "hands in the field")
+	Season.farm()
+	_check(s.field == Season.FIELD - 5 and s.food in [14, 15] and s.day == 2 and s.story.kind == "trader", "bringing it in, and the trader")
+	s.food = 14 # a friend may have sent a basket
+	var honor: int = s.honor[0]
+	var gold: int = Care.gold
+	Season.hear(true)
+	_check(Care.gold == gold + Season.BRIBE and s.honor[0] == maxi(0, honor - 3), "taking the bribe")
+	Season.sell()
+	_check(Care.gold == gold + Season.BRIBE + 8 and s.food == 13, "selling")
+	Season.give(2)
+	_check(s.bond[2] == 0 and s.food == 10 and not Season.can_give(2) and Season.can_give(1), "rice mends a grudge, once a day")
+	Season.forge(s.team[0], "weapon")
+	_check(Tribe.of(s.team[0]).forged == 4 and not Season.can_forge(s.team[0]), "the smith, once")
+	Season.rest()
+	_check(s.offers.any(func(o): return o.has("old") and o.foe == s.rivals[2][1]) or s.offers.size() >= Season.OPEN, "an old face is back")
+	# A stake: double, or gone.
+	s.honor[0] = 10
+	for won in [true, false]:
+		s.offers = [{"from": 1, "foe": s.rivals[1][0], "grade": 1, "left": 3}]
+		s.honor[0] = 10
+		s.day = 3
+		s.story = {}
+		s.trouble = ""
+		Season.accept(0, s.team[0], true)
+		Season.fought(won, "spared", good)
+		_check(s.honor[0] == (14 if won else 8), "a stake, %s" % won)
+		Season.answer("")
+	s.honor[0] = 1
+	_check(not Season.can_stake({"from": 1, "grade": 1}), "nobody stakes what they do not have")
+	# The thief, and somebody's old village.
+	for yes in [true, false]:
+		s.trouble = "thief"
+		s.from = 1
+		s.food = 6
+		s.bond[1] = 0
+		Season.settle(yes)
+		_check(s.bond[1] == (1 if yes else -1) and s.food == (4 if yes else 6), "the thief")
+	# First against second; the crowd's answer still counts for how the year is remembered.
+	for way in [[true, "help", "loved"], [true, "boast", "feared"], [false, "", "respected"], [false, "", "humbled"]]:
+		s.merge({"day": 9, "over": false, "final": {}, "ending": "", "after": {}, "fight": {}, "food": 12, "honor": [30, 25, 10], "offers": []}, true)
+		s.bond = [0, -1, 0] if way[2] in ["feared", "humbled"] else [0, 1, 0]
+		var e := Season.last_table(3)
+		_check(e.opened and e.side == 0 and Season.against() == 1, "the two most honored")
+		Season.last_fight(s.team.slice(0, 2))
+		_check(s.fight.id == "datu-0" and s.fight.foe == "datu-1" and Season.backing(0).size() == 4 and Season.backing(1).size() == 4, "with two beside each")
+		Season.fought(way[0], "spared", good)
+		Season.answer(way[1])
+		_check(s.over and s.ending == way[2], "%s, not %s" % [way[2], s.ending])
+	# Third: open the evening, stand beside one.
+	s.merge({"day": 9, "over": false, "final": {}, "ending": "", "after": {}, "fight": {}, "honor": [3, 25, 30], "offers": []}, true)
+	s.bond = [0, 1, 1]
+	var e := Season.last_table(0)
+	_check(not e.opened and e.side == -1 and e.two == [2, 1], "third place")
+	Season.open_final(s.team[1])
+	Season.fought(true, "spared", good)
+	Season.answer("help")
+	_check(not s.over and s.final.opened and Season.feast_day(), "the evening goes on")
+	Season.side_with(1)
+	honor = s.honor[0]
+	Season.last_fight(s.team.slice(0, 2))
+	_check(s.fight.id == "datu-1" and s.fight.foe == "datu-2", "their Datu, your people beside them")
+	Season.fought(true, "spared", good)
+	_check(s.honor[0] == honor + 3 and not s.after.won, "honor for standing there")
+	Season.answer("")
+	_check(s.ending == "loved", "remembered well")
+	# And round again.
+	Tribe.of(s.team[0]).level = 8
+	Season.begin_year()
+	_check(s.year == 2 and s.season == 0 and s.day == 1 and s.honor == [0, 0, 0] and s.mark == "loved" and Season.most() == 6 and Tribe.of(s.team[0]).level == 8 and Tribe.of(s.team[0]).forged == 4 and Season.level_of(0) == 7, "a new year")
+
+
 static func sheet(id: String, force := 1.0) -> Dictionary:
 	var more := {"force": force, "mud": Season.mud()}
 	if id.begins_with("datu"):
-		return {"name": id, "type": "blade", "isDatu": true, "faction": "olive-rattan", "personality": 1, "stance": "balanced", "leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id)}.merged(more)
+		return {"name": id, "type": "blade", "isDatu": true, "faction": "olive-rattan", "personality": 1, "stance": "balanced", "leads": Season.backed(int(id != Season.s.fight.id), Tribe.attributes(id, "blade", true)), "skills": Tribe.skills(id)}.merged(more)
 	var t := Tribe.kind(id)
 	return {"name": id, "type": t, "personality": 1, "stance": "balanced", "attributes": Tribe.attributes(id, t, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id)}.merged(more)
 
@@ -281,11 +398,11 @@ func _bout(style: String) -> void:
 	if style != "careless":
 		_spend(f.id)
 	var look := Season.outlook(f.id, f)
-	var r: Dictionary = BoutSim.new([sheet(f.id, Season.HUNGRY if s.hungry else 1.0), sheet(f.foe, Season.FORCE[f.grade])], f.seed).simulate()
+	var r: Dictionary = BoutSim.new([sheet(f.id, Season.HUNGRY if s.hungry else 1.0), sheet(f.foe, Season.force(f.grade))], f.seed).simulate()
 	var won: bool = r.winner == 0
 	if not f.id.begins_with("datu"):
 		looked[look][int(won)] += 1
-	tally[f.grade if not f.feast else 3][int(won)] += 1
+	tally[4 if f.has("final") else f.grade if not f.feast else 3][int(won)] += 1
 	var how: String = "decision"
 	for e in r.events:
 		if e.effect in ["killed", "fatal", "spared"]:
@@ -303,22 +420,27 @@ var tally := []
 
 func _seasons(style: String, many: int) -> void:
 	var sums := []
+	var endings := {}
 	var tallies := []
-	for part in 2:
+	for part in 6:
 		sums.append({"first": 0, "last": 0, "honor": 0, "theirs": 0, "fights": 0, "team": 0, "gold": 0, "level": 0, "food": 0, "hurt days": 0, "hungry": 0, "refused": 0, "friends": 0})
-		tallies.append([[0, 0], [0, 0], [0, 0], [0, 0]])
+		tallies.append([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
 	for n in many:
 		Season.begin(n % 3, Season.six(n % 3).slice(0, 3))
-		for part in 2:
+		for part in 6:
 			if part:
-				Season.begin_rain()
+				[Season.begin_rain, Season.begin_harvest, Season.begin_year, Season.begin_rain, Season.begin_harvest][part - 1].call()
 			tally = tallies[part]
 			_play(style, sums[part], n)
-	for part in 2:
+			if part == 2:
+				endings[Season.s.ending] = endings.get(Season.s.ending, 0) + 1
+				_check(Season.s.ending != "", "an ending")
+	print(style, " endings ", endings)
+	for part in 6:
 		var words := []
 		for key in sums[part]:
 			words.append("%s %.1f" % [key, (100.0 if key in ["first", "last"] else 1.0) * sums[part][key] / many])
-		print("%-9s %s %s   won: %s" % [style, Season.SEASONS[part], ", ".join(words), range(4).map(func(g): return "%s %d%%" % [["easy", "even", "hard", "feast"][g], 100 * tallies[part][g][1] / maxi(1, tallies[part][g][0] + tallies[part][g][1])])])
+		print("%-9s %s %s   won: %s" % [style, (Season.SEASONS + ["year 2", "its rain", "its harvest"])[part], ", ".join(words), range(5).map(func(g): return "%s %d%%" % [["easy", "even", "hard", "feast", "Datu"][g], 100 * tallies[part][g][1] / maxi(1, tallies[part][g][0] + tallies[part][g][1])])])
 
 
 func _play(style: String, sum: Dictionary, n: int) -> void:
@@ -326,6 +448,7 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 	var turns := 0
 	while not s.over and turns < 40:
 		turns += 1
+		_check(Season._sound(JSON.parse_string(JSON.stringify(s))), "%s season %d day %d year %d would not load" % [style, s.season, s.day, s.year])
 		sum["hurt days"] += s.team.filter(Care.is_hurt).size()
 		sum.hungry += int(s.hungry)
 		Season.advice()
@@ -338,6 +461,26 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 		var well: Array = Season.fit().filter(func(id): return not Care.is_hurt(id))
 		var rank := func(id): return Tribe.of(id).level * 2 + (2 * Season.footing(id) if Season.mud() else 0)
 		well.sort_custom(func(p, q): return rank.call(p) > rank.call(q))
+		if Season.harvest():
+			for f in Season.others():
+				if style == "careful" and Season.grudge(f):
+					Season.give(f)
+			if style != "careless":
+				for id in s.team + [Season.datu()]:
+					Season.forge(id, ["weapon", "guard"].pick_random())
+		if Season.feast_day() and Season.harvest():
+			Season.last_table(s.food if style in ["careful", "bold"] else 2)
+			if not s.final.opened:
+				Season.open_final(well[0] if well else Season.can_fight()[0])
+				_bout(style)
+				continue
+			if s.final.side < 0:
+				Season.side_with(s.final.two.pick_random())
+			_spend("datu-%d" % s.final.side)
+			Season.last_fight(s.team.slice(0, 2))
+			sum["datu"] = sum.get("datu", 0) + Tribe.of("datu-%d" % s.final.side).level
+			_bout(style)
+			continue
 		if Season.feast_day():
 			Season.table(s.food if style in ["careful", "bold"] else 2)
 			Season.feast_fight(well[0] if well else Season.can_fight()[0])
@@ -356,12 +499,14 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 				pick = k
 		var storm := Season.storm()
 		var get_food := func():
-			if Season.rains() and Season.crop() < 2:
+			if Season.crop() == 0 and not Season.rains():
+				Season.rest()
+			elif Season.rains() and Season.crop() < 2:
 				Season.fish()
 			else:
 				Season.farm()
 		var fight := func(id: String):
-			Season.accept(pick, id)
+			Season.accept(pick, id, style == "proud" and randf() < 0.5)
 			sum.fights += 1
 			_bout(style)
 		if storm:
@@ -379,17 +524,22 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 				Season.train(s.team.pick_random())
 			else:
 				get_food.call()
+		elif Season.harvest() and s.field > 0 and ceili(float(s.field) / Season.crop()) >= Season.DAYS - s.day + (0 if style == "proud" else 1):
+			get_food.call()
+		elif Season.harvest() and s.day >= 5 and Tribe.of(Season.datu()).level < Season.their_datu():
+			Season.train(Season.datu())
 		elif Season.rains() and s.food < 2 * Season.eats():
 			get_food.call()
-		elif pick >= 0 and well and not (s.food < 6 and s.day >= 7):
+		elif pick >= 0 and well and not (s.food < 6 and s.day >= 7 and not Season.harvest()):
 			fight.call(well[0])
-		elif s.food < 6:
+		elif s.food < 6 and not Season.harvest():
 			get_food.call()
 		elif well.size() < 2:
 			Season.rest()
 		else:
 			Season.train(well[0])
-	_check(s.over and turns <= 10, "%s season %d never ended" % [style, n])
+	_check(Season._sound(JSON.parse_string(JSON.stringify(s))), "the end of %s season %d would not load" % [style, s.season])
+	_check(s.over and turns <= 11, "%s season %d never ended" % [style, n])
 	var order := Season.standing()
 	sum.first += int(order[0] == s.faction)
 	sum.last += int(order[2] == s.faction)

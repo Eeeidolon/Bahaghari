@@ -128,6 +128,8 @@ static func attributes(id: String, type: String, leads: bool) -> Array:
 			all[attribute_at(id, node)] += 1
 	for a in of(id).get("gift", []): # what a story in the campaign left behind
 		all[a] += 1
+	if of(id).get("forged", -1) >= 0: # the smith's work
+		all[of(id).forged] += Season.FORGED
 	return all
 
 
@@ -179,10 +181,12 @@ static func save() -> void:
 		return
 	var plain := {}
 	for id in folk:
-		if folk[id].level > 1 or folk[id].xp or folk[id].learned or folk[id].get("gift"):
+		if folk[id].level > 1 or folk[id].xp or folk[id].learned or folk[id].get("gift") or folk[id].get("forged", -1) >= 0:
 			plain[id] = {"level": folk[id].level, "xp": folk[id].xp, "learned": folk[id].learned.keys()}
 			if folk[id].get("gift"):
 				plain[id].gift = folk[id].gift
+			if folk[id].get("forged", -1) >= 0:
+				plain[id].forged = folk[id].forged
 	put(KEY + book, JSON.stringify(plain))
 
 
@@ -234,7 +238,9 @@ static func restore() -> void:
 			continue
 		folk[id] = {"level": clampi(int(was.get("level", 1)), 1, TOP), "xp": maxi(0, int(was.get("xp", 0))), "learned": {}}
 		if was.get("gift") is Array:
-			folk[id].gift = was.gift.filter(func(a): return (a is float or a is int) and int(a) in range(6)).slice(0, 3).map(func(a): return int(a))
+			folk[id].gift = was.gift.filter(func(a): return (a is float or a is int) and int(a) in range(6)).slice(0, 12).map(func(a): return int(a))
+		if (was.get("forged") is float or was.get("forged") is int) and int(was.forged) in Season.WORK.values():
+			folk[id].forged = int(was.forged)
 		for turn in was.learned.size():
 			for node in was.learned:
 				if node in all:

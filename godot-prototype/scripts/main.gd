@@ -107,6 +107,8 @@ var puddles := Rain.new()
 var rain := Rain.new()
 var rain_sound := RainSound.new()
 var crowd := CrowdSound.new()
+var harvest_night := false
+var _petals := 0.0
 var bars: Array = []
 var titles: Array = []
 var picker: Control
@@ -217,6 +219,9 @@ func new_fight(value: int, again := false) -> void:
 		f.trail = []
 		f.pose = Poses.guard(f.type)
 		f.plant()
+	if not again: # what the light was when the fight began, for its replay too
+		harvest_night = Season.autumn() == 1
+	arena.fill(Season.autumn() >= 0)
 	_fit(message, stand_in if stand_in else "%s faces %s." % [_name(0), _name(1)], 22)
 	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
@@ -250,10 +255,10 @@ func _sheet(i: int) -> Dictionary:
 	var id: String = picked[i]
 	if id in DATU_FACTION:
 		return {"name": _name(i), "type": "blade", "isDatu": true, "faction": DATU_FACTION[id], "personality": 1, "stance": "balanced",
-			"leads": Tribe.attributes(id, "blade", true), "skills": Tribe.skills(id), "force": Season.HUNGRY if Season.on and Season.s.hungry else 1.0}
+			"leads": Season.backed(i, Tribe.attributes(id, "blade", true)), "skills": Tribe.skills(id), "force": Season.force(Season.s.fight.grade) if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if Season.on and Season.s.hungry else 1.0}
 	return {"name": _name(i), "type": fighters[i].type, "personality": 1, "stance": "balanced",
 		"attributes": Tribe.attributes(id, fighters[i].type, false), "skills": Tribe.skills(id), "hurt": Care.is_hurt(id),
-		"force": Season.FORCE[Season.s.fight.grade] if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if i == 0 and Season.on and Season.s.hungry else 1.0,
+		"force": Season.force(Season.s.fight.grade) if i == 1 and Season.on and Season.s.fight else Season.HUNGRY if i == 0 and Season.on and Season.s.hungry else 1.0,
 		"mud": Season.on and Season.mud()}
 
 
@@ -855,8 +860,17 @@ func _weather(delta: float) -> void:
 	for one in [puddles, rain]:
 		one.sky = Season.painted()
 		one.advance(delta)
-	arena.modulate = Rain.tint(rain.sky)
-	actors.modulate = Rain.tint(rain.sky).lerp(Color.WHITE, 0.55) # the fighters stay easy to see
+	var light := Rain.tint(rain.sky)
+	if Season.autumn() >= 0: # golden days, and torches on the last evening
+		light = Village.DUSK if harvest_night else Village.GOLDEN.lerp(Color.WHITE, 0.6)
+	arena.modulate = light
+	actors.modulate = light.lerp(Color.WHITE, 0.55) # the fighters stay easy to see
+	crowd.drums = -80.0 if Season.autumn() < 0 else -9.0 if harvest_night else -17.0
+	if harvest_night and ended and time < ending.t + 9000:
+		_petals -= delta
+		while _petals <= 0:
+			_petals += 0.022
+			effects.petal(Vector2(randf_range(260, 1280), randf_range(60, 260)))
 
 
 func _camera(delta: float) -> void:
@@ -1048,7 +1062,7 @@ func _campaign_fight() -> void:
 	crowd.set_enabled(sound.enabled)
 	new_fight(f.seed)
 	puddles.prints.clear()
-	_fit(message, ("The feast is watching." if f.feast else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)]) + _underfoot(), 22)
+	_fit(message, ("Datu against Datu. The whole valley is watching." if f.has("final") else "The feast is watching." if f.feast else "Your honor is staked: %d more, or %d lost." % [Season.prize(f) * 2, Season.prize(f)] if f.has("stake") else "%s fight against %s, for %d honor." % [Season.GRADES[f.grade], FACTIONS[f.from], Season.prize(f)]) + _underfoot(), 22)
 
 
 ## What the mud means for these two.
@@ -1079,9 +1093,11 @@ func _campaign_end() -> void:
 		var foe := _name(1)
 		outcome = " ".join(Season.fought(won, ending.how, randf))
 		var grown := Season.xp(picked[0], won)
-		if grown:
+		if grown and picked[0] in [Season.datu()] + Season.s.team:
 			outcome += " %s reaches level %d." % [_name(0), grown]
-		if won:
+		if Season.s.after.has("final"):
+			outcome += "" if Season.s.after.won else " The year goes to %s." % foe if not won else " You stood beside the winner."
+		elif won:
 			outcome += " Now share the meal." if Season.rains() and Season.s.after.feast else " What now for %s?" % foe
 	_fit(message, outcome, 22)
 	_show_buttons()
@@ -1107,7 +1123,7 @@ func _show_buttons() -> void:
 	buttons.help.visible = after.get("won", false) and not meal
 	buttons.boast.visible = buttons.help.visible
 	buttons.home.visible = not after.is_empty() and (not after.won or meal)
-	buttons.home.text = "Choose who eats first" if meal and after.won else "Back to the village"
+	buttons.home.text = "Choose who eats first" if meal and after.won else "To the last table" if after.get("final", false) else "Back to the village"
 
 
 func random_pair() -> void:

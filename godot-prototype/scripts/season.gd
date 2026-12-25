@@ -1,8 +1,9 @@
 class_name Season
 extends RefCounted
-## The campaign "Three Seasons, One Honor". So far two seasons: Tagtanim, the planting, and
-## Tag-ulan, the rain, with weather, hunger and storms. Each has eight days with one thing to
-## do on each, then a feast. Only rules here; the boards are in
+## The campaign "Three Seasons, One Honor". Tagtanim is the planting,
+## Tag-ulan the rain, with weather, hunger and storms, and Tag-ani the harvest, which ends with
+## Datu against Datu and how the year is remembered. Each has eight days with one thing to
+## do on each, then a feast. After the harvest a new year begins, harder than the last. Only rules here; the boards are in
 ## season_board.gd. The campaign keeps its own levels, gold and injuries (Tribe.book), so
 ## Quick Fight's stay as they are.
 ## Everything is in `s`, plain enough to be written down as it is.
@@ -13,10 +14,10 @@ const GRADES := ["Easy", "Even", "Hard"]
 const FORCE := [0.955, 0.985, 1.02] ## a foe's strength; 0.03 is worth about one fight in ten
 const PAY := [10, 14, 20]
 const TEAM := 3
-const SEASONS := ["Tagtanim", "Tag-ulan"]
-const MOST := [4, 6] ## mandirigmas by the end of each
+const SEASONS := ["Tagtanim", "Tag-ulan", "Tag-ani"]
+const MOST := [[4, 6, 6], [6, 7, 8]] ## mandirigmas by the end of each, in the first year and later
 const OPEN := 3 ## messengers waiting at once
-const VISITOR := [5, 14] ## honor that brings one
+const VISITOR := [5, 14, 24] ## honor that brings one
 const FEAST := 6 ## food for a table people talk about
 const DRIZZLE := 0
 const HEAVY := 1
@@ -28,6 +29,16 @@ const SHARE := 3 ## food for a village that lost its own
 const ROOF := 20 ## gold
 const GUESTS := 2 ## food for travelers
 const LOST := 2 ## food the flooded rows take
+const FIELD := 14 ## baskets of rice waiting at the harvest
+const GIFT := 3 ## baskets that make a village like you better
+const SMITH := 40 ## gold
+const FORGED := 2 ## points in one attribute
+const WORK := {"weapon": 4, "guard": 5} ## the attribute the smith's work adds to
+const HANDFUL := 2 ## for a hungry thief
+const BRIBE := 60
+const FAME := 5 ## honor for winning the last fight of the year
+const BACKING := 2 ## points from each of the two who stand beside a Datu
+const STRENGTH := {"shield": 3, "staff": 3, "skirmisher": 1, "spear": 0, "archer": 0, "blade": 2, "heavy": 4, "javelin": 4, "brawler": 5} ## what each class gives
 const NEIGHBOURS := ["weaver", "elder", "child-a", "fisher", "child-b", "potter"]
 const CROWDS := [0, 0, 0, 3, 6, 9] ## the honor that brings each of them
 
@@ -92,22 +103,71 @@ static func begin(faction: int, team: Array) -> void:
 	save()
 
 
-## What the rain added. A campaign written down before it existed gets these too.
+## What the later seasons added. A campaign written down before they existed gets these too.
 static func _extra() -> Dictionary:
-	return {"season": 0, "weather": [], "hungry": false, "wet": 0, "trouble": "", "from": -1, "troubles": [], "story": {}, "stories": [], "teacher": "", "asked": false, "bought": 0}
+	return _turning().merged(_lasting())
+
+
+## New in every season.
+static func _turning() -> Dictionary:
+	return {"season": 0, "weather": [], "hungry": false, "wet": 0, "trouble": "", "from": -1, "troubles": [], "story": {}, "stories": [], "teacher": "", "asked": false, "bought": 0,
+		"field": 0, "gave": [], "final": {}, "ending": ""}
+
+
+## Remembered all year, and the year itself.
+static func _lasting() -> Dictionary:
+	return {"year": 1, "mark": "", "boasted": [], "helped": [], "deeds": {"help": 0, "boast": 0, "kind": 0, "hard": 0, "rice": 0}}
+
+
+static func _turn(season: int) -> void:
+	Care.hurt = {}
+	s.merge(_turning(), true)
+	s.merge({"season": season, "day": 1, "offers": [], "refused": 0, "stood": false, "fight": {}, "after": {}, "guest": {}, "visited": false, "news": [], "over": false, "seen": false}, true)
+	s.erase("table")
 
 
 ## Tag-ulan. The weeks between have healed everyone; food, gold, honor and friends stay.
 static func begin_rain() -> void:
-	Care.hurt = {}
-	s.merge(_extra(), true)
+	_turn(1)
 	s.food += 2
-	s.merge({"season": 1, "day": 1, "offers": [], "refused": 0, "stood": false, "fight": {}, "after": {}, "guest": {}, "visited": false, "news": [], "over": false, "seen": false}, true)
-	s.erase("table")
 	s.weather = _skies()
 	_offer(0)
 	_offer(1)
 	_tell("The rain has come. The last of the planting brought 2 more food.")
+	Care.save()
+	save()
+
+
+## Tag-ani. The Datu has watched and learned all year, and now counts too.
+static func begin_harvest() -> void:
+	_turn(2)
+	s.field = FIELD
+	var levels: Array = s.team.map(func(id): return Tribe.of(id).level)
+	Tribe.of(datu()).level = maxi(Tribe.of(datu()).level, levels.max())
+	_offer(0)
+	_offer(1)
+	_tell("The field is golden. %d baskets of rice wait in it, and the crowds have silver in their pockets." % FIELD)
+	Tribe.save()
+	Care.save()
+	save()
+
+
+## The year after. People, levels, beds and the smith's work stay; honor starts again, and the others have learned too.
+static func begin_year() -> void:
+	var ending: String = s.ending
+	_turn(0)
+	s.year += 1
+	s.mark = ending
+	s.honor = [0, 0, 0]
+	s.bond = s.bond.map(func(b): return signi(b))
+	s.food = mini(s.food, 4) + 2
+	s.boasted = []
+	s.helped = []
+	s.deeds = _lasting().deeds
+	_offer(0)
+	_offer(1)
+	_tell({"loved": "A new year. Children you have never met know your name.", "feared": "A new year. People step aside when you pass, and some of them practise at night.",
+		"respected": "A new year. Nobody forgot how you stood at the end of the last one.", "humbled": "A new year. The field does not care who lost, and neither should you."}.get(s.mark, "A new year begins."))
 	Care.save()
 	save()
 
@@ -139,6 +199,11 @@ static func painted() -> int:
 	return -1 if not on or not rains() else DRIZZLE if s.over else sky()
 
 
+## The light of the harvest: golden by day (0), lanterns on the last evening and after (1), -1 otherwise.
+static func autumn() -> int:
+	return -1 if not on or not harvest() else int(s.over or s.day > DAYS)
+
+
 static func storm() -> bool:
 	return sky() == STORM and not s.over
 
@@ -163,6 +228,34 @@ static func eats() -> int:
 
 static func title() -> String:
 	return SEASONS[s.season]
+
+
+static func harvest() -> bool:
+	return exists() and s.season == 2
+
+
+static func most() -> int:
+	return MOST[mini(s.year, 2) - 1][s.season]
+
+
+## How much stronger the others are in later years.
+static func hardened() -> int:
+	return mini(int(s.year) - 1, 4)
+
+
+static func force(grade: int) -> float:
+	return FORCE[grade] + 0.012 * hardened()
+
+
+## Do people like you? Friends and grudges decide, then what you did with those you beat.
+static func liked() -> bool:
+	var sum: int = others().reduce(func(all, f): return all + s.bond[f], 0)
+	return sum > 0 or sum == 0 and s.deeds.help >= s.deeds.boast
+
+
+## The two whose Datus would meet if the year ended now.
+static func leading() -> Array:
+	return standing().slice(0, 2)
 
 
 static func _tell(words: String) -> void:
@@ -228,13 +321,13 @@ static func _offer(harder := -1) -> void:
 
 
 static func level_of(grade: int) -> int:
-	return clampi(1 + 2 * int(s.season) + (int(s.day) - 1) / 3 + (grade - 1 if s.day > 3 or s.season else 0), 1, Tribe.TOP)
+	return clampi(1 + 6 * (int(s.year) - 1) + 2 * int(s.season) + (int(s.day) - 1) / 3 + (grade - 1 if s.day > 3 or s.season else 0), 1, Tribe.TOP)
 
 
 ## A rival grows on their own: the level of the day, and every point spent.
-static func ready_foe(id: String, grade: int) -> void:
+static func ready_foe(id: String, level: int) -> void:
 	var f := Tribe.of(id)
-	f.level = maxi(f.level, level_of(grade))
+	f.level = maxi(f.level, level)
 	var was := Tribe.saving
 	Tribe.saving = false
 	var dice := RandomNumberGenerator.new()
@@ -250,7 +343,7 @@ static func ready_foe(id: String, grade: int) -> void:
 
 ## Honor for winning, and for losing.
 static func prize(offer: Dictionary) -> int:
-	return int(offer.grade) + 1 + int(grudge(offer.from))
+	return int(offer.grade) + 1 + int(grudge(offer.from)) + int(offer.has("old"))
 
 
 static func refuse(k: int) -> void:
@@ -270,15 +363,25 @@ static func _refused(o: Dictionary, words: String) -> void:
 
 
 ## Both step into the arena. It is written down first, so closing the page changes nothing.
-static func accept(k: int, id: String) -> void:
+## With `stake` a win brings its honor twice, and a loss costs it once.
+static func accept(k: int, id: String, stake := false) -> void:
 	var o: Dictionary = s.offers[k]
 	s.offers.remove_at(k)
+	if stake and can_stake(o):
+		o.stake = true
 	_go(o, id)
 
 
+static func can_stake(o: Dictionary) -> bool:
+	return harvest() and s.honor[s.faction] >= prize(o)
+
+
 static func _go(o: Dictionary, id: String) -> void:
-	ready_foe(o.foe, o.grade)
+	ready_foe(o.foe, level_for(o)) # their Datu spent the year watching, like yours
 	s.fight = {"from": o.from, "foe": o.foe, "grade": o.grade, "id": id, "seed": randi() % 100000, "feast": feast_day()}
+	for key in ["old", "stake", "opener", "final"]:
+		if o.has(key):
+			s.fight[key] = o[key]
 	if id == datu() and not feast_day():
 		s.stood = true
 	save()
@@ -293,29 +396,44 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 	var said := []
 	var grade: int = f.grade
 	var honor := 0
-	if won:
-		honor = 4 if f.feast else prize(f)
+	var ours_: bool = not f.has("final") or s.final.side == s.faction
+	if f.has("final"):
+		s.final.won = won
+		honor = FAME if won and ours_ else 3 if won else 1
+		if not ours_ and won:
+			s.honor[s.final.side] += FAME
+		if not won:
+			s.honor[f.from] += FAME
+	elif won:
+		honor = 2 if f.has("opener") else 4 if f.feast else prize(f) * (2 if f.has("stake") else 1)
+	elif f.has("stake"):
+		honor = -prize(f)
 	elif f.feast or grade == 2:
 		honor = 1 # it was brave
-	s.honor[s.faction] += honor
-	var gold: int = (PAY[grade] if won else 6) + mini(10, s.honor[s.faction] / 2) + (10 if f.feast else 0)
+	s.honor[s.faction] = maxi(0, s.honor[s.faction] + honor)
+	var gold: int = (PAY[grade] if won else 6) * (2 if harvest() else 1) + mini(10, s.honor[s.faction] / 2) + (10 if f.feast else 0)
 	if s.faction == 2:
 		gold = ceili(gold * 1.25) # Rust Sand's crowd pays best
 	Care.gold += gold
-	if honor:
-		said.append("+%d honor%s." % [honor, "" if won else " for courage"])
+	if honor > 0:
+		said.append("+%d honor%s." % [honor, "" if won and ours_ else " for standing with them" if won else " for courage"])
+	elif honor < 0:
+		said.append("%d honor lost with the stake." % -honor)
 	said.append("%d gold." % gold)
 	var fresh := []
 	var bad: bool = how in ["killed", "fatal"] or luck.call() < 0.4
-	if f.id != datu():
+	if not f.id.begins_with("datu"):
 		if not won and grade == 2 and bad:
 			fresh = _hurt(f.id, "serious", 6 if rains() else 5)
 		elif not won and luck.call() < [0.75, 0.95, 1.0][grade] or won and luck.call() < [0.15, 0.3, 0.4][grade]:
 			fresh = _hurt(f.id, "minor", 4 if rains() else 3)
 	if fresh:
 		said.append("%s is %s hurt." % [names[f.id], "seriously" if Care.unfit(f.id) else "lightly"])
-	s.after = {"from": f.from, "foe": f.foe, "won": won, "feast": f.feast, "fresh": fresh}
-	if f.feast and not won:
+	s.after = {"from": f.from, "foe": f.foe, "won": won and ours_, "feast": f.feast, "fresh": fresh}
+	for key in ["opener", "final"]:
+		if f.has(key):
+			s.after[key] = true
+	if f.feast and not won and not harvest():
 		s.honor[f.from] += 3
 	Care.save()
 	save()
@@ -330,7 +448,7 @@ static func _hurt(id: String, kind: String, days: int) -> Array:
 
 
 static func xp(id: String, won: bool) -> int:
-	return Tribe.gain(id, 25 if won else 18)
+	return Tribe.gain(id, 25 if won else 18) if id == datu() or id in s.team else 0 # not a Datu you only stood beside
 
 
 ## A hand for the loser, or a word to the crowd ("help", "boast"), or nothing after a loss.
@@ -339,11 +457,18 @@ static func answer(what: String) -> void:
 	s.after = {}
 	var village: String = factions[a.from]
 	var words := "%s won, and nobody could say otherwise." % names[a.foe]
+	if a.has("final") and s.final.won and not a.won:
+		words = "%s won, and you stood beside them." % names["datu-%d" % s.final.side]
+	if a.won and what in ["help", "boast"]:
+		s.deeds[what] += 1
+		var list: Array = s.helped if what == "help" else s.boasted
+		if not a.foe in list and not a.foe.begins_with("datu"):
+			list.append(a.foe)
 	if what == "help" and a.won:
 		s.honor[s.faction] += 1
 		s.bond[a.from] = mini(3, s.bond[a.from] + 1)
 		words = "You helped %s up. %s will remember it." % [names[a.foe], village]
-		if rains() and not a.feast and not s.asked and s.guest.is_empty() and s.team.size() < MOST[1] and s.bond[a.from] >= 2 and randf() < 0.6:
+		if rains() and not a.feast and not s.asked and s.guest.is_empty() and s.team.size() < most() and s.bond[a.from] >= 2 and randf() < 0.6:
 			s.guest = {"id": a.foe, "from": a.from}
 			s.asked = true
 			words += " That evening %s came back and asked to fight for you." % names[a.foe]
@@ -363,7 +488,11 @@ static func answer(what: String) -> void:
 	elif what == "children":
 		s.honor[s.faction] += 2
 		words = "The children of all three villages ate first, and nobody argued."
-	if a.feast:
+	if a.has("opener"):
+		s.final.opened = true
+		_tell(words)
+		save()
+	elif a.feast:
 		_close(words)
 	else:
 		night(a.fresh, words)
@@ -382,7 +511,55 @@ static func train(id: String) -> void:
 
 static func crop() -> int:
 	var best := int(s.faction == 0)
+	if harvest(): # friends send hands
+		return mini(s.field, 3 + best + others().filter(friend).size())
 	return 2 + best if not rains() else [1 + best, best, 0][sky()]
+
+
+## Baskets the traders buy, in gold. It takes no day.
+static func worth() -> int:
+	return 10 if s.faction == 2 else 8
+
+
+static func sell() -> bool:
+	if not harvest() or s.food < 1 or s.over:
+		return false
+	s.food -= 1
+	Care.gold += worth()
+	Care.save()
+	save()
+	return true
+
+
+## Rice for another village, once a day each.
+static func can_give(f: int) -> bool:
+	return harvest() and not s.over and s.food >= GIFT and s.bond[f] < 3 and not f in s.gave
+
+
+static func give(f: int) -> void:
+	if not can_give(f):
+		return
+	s.food -= GIFT
+	s.bond[f] += 1
+	s.gave.append(f)
+	s.deeds.rice += 1
+	_tell("You sent %d baskets of rice to %s." % [GIFT, factions[f]])
+	save()
+
+
+## The traveling smith makes one thing better for each, for good.
+static func can_forge(id: String) -> bool:
+	return harvest() and not s.over and Care.gold >= SMITH and Tribe.of(id).get("forged", -1) < 0
+
+
+static func forge(id: String, what: String) -> void:
+	if not can_forge(id):
+		return
+	Care.gold -= SMITH
+	Tribe.of(id).forged = WORK[what]
+	Tribe.save()
+	Care.save()
+	save()
 
 
 ## Traders come by boat. Every basket costs more than the last, and it takes no day.
@@ -414,8 +591,13 @@ static func fish() -> int:
 
 
 static func farm() -> void:
-	s.food += crop()
-	night([], "The whole village worked the rows: %d more food." % crop())
+	var got := crop()
+	s.food += got
+	if harvest():
+		s.field -= got
+		night([], "Everyone was in the field: %d baskets of rice brought in%s." % [got, ", and it is empty now" if s.field == 0 else ""])
+	else:
+		night([], "The whole village worked the rows: %d more food." % got)
 
 
 static func rest() -> void:
@@ -432,6 +614,7 @@ static func night(fresh: Array, words: String) -> void:
 	_tell(words)
 	_supper()
 	s.wet = maxi(0, s.wet - 1)
+	s.gave = []
 	if s.teacher:
 		for id in s.team:
 			if id != s.teacher:
@@ -459,6 +642,13 @@ static func night(fresh: Array, words: String) -> void:
 			_offer()
 		if rains():
 			_events()
+		elif harvest():
+			_autumn()
+	elif harvest():
+		if s.field > 0:
+			_tell("%d baskets of rice stayed in the field, and the birds are grateful." % s.field)
+			s.field = 0
+		_tell("The harvest is over. Tonight the two most honored Datus meet, and the whole valley is here.")
 	elif rains():
 		_tell("The rain is thinning. Tonight all three villages share one table, and each sends one mandirigma.")
 	else:
@@ -484,7 +674,7 @@ static func _supper() -> void:
 ## What the storm breaks, and what your own people get up to.
 static func _events() -> void:
 	if storm():
-		var left: Array = ["river", "roof", "travelers", "field"].filter(func(t): return not t in s.troubles and (t != "travelers" or s.guest.is_empty() and s.team.size() < MOST[1]))
+		var left: Array = ["river", "roof", "travelers", "field"].filter(func(t): return not t in s.troubles and (t != "travelers" or s.guest.is_empty() and s.team.size() < most()))
 		s.trouble = left.pick_random()
 		s.troubles.append(s.trouble)
 		s.from = others().pick_random() if s.trouble == "river" else -1
@@ -500,15 +690,55 @@ static func _events() -> void:
 		s.stories.append(s.story.kind)
 
 
+## The year comes back: who you boasted over, who you helped, and three small stories.
+static func _autumn() -> void:
+	var well := fit().filter(func(id): return not Care.is_hurt(id))
+	if s.day == 2 and well:
+		s.story = {"kind": "trader", "id": well.pick_random()}
+	elif s.day == 3:
+		_revenge()
+	elif s.day == 4:
+		var friends_ := others().filter(friend)
+		var back: Array = s.helped.filter(func(id): return others().any(func(f): return id in s.rivals[f]))
+		if back and friends_:
+			var got := mini(s.field, 2)
+			s.food += got
+			s.field -= got
+			_tell("%s, whom you once helped up, came to work in your field: %d baskets more." % [names[back.pick_random()], got] if got else "%s, whom you once helped up, came by to eat with you." % names[back.pick_random()])
+	elif s.day == 5:
+		s.trouble = "thief"
+		s.from = others().pick_random()
+		s.troubles.append("thief")
+	elif s.day == 6:
+		var joined: Array = s.team.filter(func(id): return Lodge.faction_of(id) != s.faction and id != s.teacher)
+		if joined:
+			s.story = {"kind": "home", "id": joined.pick_random()}
+	if s.story:
+		s.stories.append(s.story.kind)
+
+
+## Someone you boasted over has practised all year.
+static func _revenge() -> void:
+	for f in others():
+		for id in s.rivals[f]:
+			if id in s.boasted and s.offers.size() < OPEN and not s.offers.any(func(o): return o.foe == id):
+				Tribe.of(id).level = mini(Tribe.TOP, maxi(Tribe.of(id).level, level_of(2)) + 1)
+				s.offers.append({"from": f, "foe": id, "grade": 2, "left": 3, "old": true})
+				_tell("%s is back, and has not forgotten how you boasted over them." % names[id])
+				Tribe.save()
+				return
+
+
 ## Whether the kind answer can be paid for.
 static func can_help() -> bool:
-	return {"river": s.food >= SHARE, "roof": Care.gold >= ROOF, "travelers": s.food >= GUESTS, "field": not fit().is_empty()}.get(s.trouble, true)
+	return {"river": s.food >= SHARE, "roof": Care.gold >= ROOF, "travelers": s.food >= GUESTS, "field": not fit().is_empty(), "thief": s.food >= HANDFUL}.get(s.trouble, true)
 
 
 ## The storm's question: the generous answer, or the careful one.
 static func settle(yes: bool) -> void:
 	var what: String = s.trouble
 	s.trouble = ""
+	s.deeds["kind" if yes else "hard"] += 1
 	match [what, yes]:
 		["river", true]:
 			s.food -= SHARE
@@ -540,6 +770,14 @@ static func settle(yes: bool) -> void:
 		["field", false]:
 			s.food = maxi(0, s.food - LOST)
 			_tell("The water took the rows: %d food lost." % LOST)
+		["thief", true]:
+			s.food -= HANDFUL
+			s.honor[s.faction] += 1
+			s.bond[s.from] = mini(3, s.bond[s.from] + 1)
+			_tell("You filled the thief's basket yourself: +1 honor, and %s heard of it." % factions[s.from])
+		["thief", false]:
+			s.bond[s.from] = maxi(-3, s.bond[s.from] - 1)
+			_tell("The thief went home to %s with nothing but the story." % factions[s.from])
 	Care.save()
 	save()
 
@@ -550,7 +788,29 @@ static func hear(first: bool) -> void:
 	var kind: String = s.story.kind
 	s.story = {}
 	var gift := func(a: int): Tribe.of(id).gift = Tribe.of(id).get("gift", []) + [a]
-	if kind == "sneak" and first:
+	if kind == "trader" and first:
+		Care.gold += BRIBE
+		s.honor[s.faction] = maxi(0, s.honor[s.faction] - 3)
+		s.deeds.hard += 1
+		_tell("%s lost on purpose behind the market: %d gold, and 3 honor lost, because somebody always talks." % [names[id], BRIBE])
+	elif kind == "trader":
+		gift.call(3)
+		s.honor[s.faction] += 1
+		s.deeds.kind += 1
+		_tell("%s told the trader no in front of everyone: +1 honor, and +1 Inner will for them." % names[id])
+	elif kind == "home" and first:
+		var home := Lodge.faction_of(id)
+		s.food = maxi(0, s.food - HANDFUL)
+		s.bond[home] = mini(3, s.bond[home] + 2)
+		s.deeds.kind += 1
+		_tell("%s went home for an evening with rice on their back. %s thinks better of you now." % [names[id], factions[home]])
+	elif kind == "home":
+		var home := Lodge.faction_of(id)
+		gift.call(2)
+		s.bond[home] = maxi(-3, s.bond[home] - 1)
+		s.deeds.hard += 1
+		_tell("%s stayed: +1 Fierceness. %s took it badly." % [names[id], factions[home]])
+	elif kind == "sneak" and first:
 		gift.call(2)
 		Care.gold += 10
 		s.honor[s.faction] = maxi(0, s.honor[s.faction] - 1)
@@ -595,7 +855,7 @@ static func _visits() -> void:
 			else:
 				s.food += 1
 				_tell("A basket of food came from %s." % factions[f])
-	if not s.visited and s.guest.is_empty() and s.team.size() < MOST[s.season] and s.honor[s.faction] >= VISITOR[s.season]:
+	if not s.visited and s.guest.is_empty() and s.team.size() < most() and s.honor[s.faction] >= VISITOR[s.season]:
 		s.visited = true
 		_newcomer("%s heard of your honor and came to the Gathering Place.")
 
@@ -649,8 +909,78 @@ static func table(share := 0) -> Dictionary:
 	return s.table
 
 
+## The last evening. Everyone brings rice, then the two most honored villages are named.
+static func last_table(share: int) -> Dictionary:
+	if not s.final:
+		var used := mini(s.food, share)
+		var honor := shared(used)
+		s.food -= used
+		s.honor[s.faction] = maxi(0, s.honor[s.faction] + honor)
+		for f in others():
+			s.honor[f] += randi_range(1, 2)
+			if honor >= 2:
+				s.bond[f] = mini(3, s.bond[f] + 1)
+		var two := leading()
+		var mine: bool = s.faction in two
+		s.final = {"used": used, "honor": honor, "two": two, "side": s.faction if mine else -1, "opened": mine, "helpers": [], "won": false}
+		save()
+	return s.final
+
+
+## Third place opens the evening, then stands beside one of the two.
+static func open_final(id: String) -> void:
+	_go({"from": s.final.two[0], "foe": s.rivals[s.final.two[0]][0], "grade": 1, "opener": true}, id)
+
+
+static func side_with(f: int) -> void:
+	s.final.side = f
+	ready_foe("datu-%d" % f, their_datu())
+	save()
+
+
+static func against() -> int:
+	return s.final.two[1 - s.final.two.find(s.final.side)]
+
+
+## The level the other Datu will have on the last evening.
+static func their_datu() -> int:
+	return clampi(6 * int(s.year), 1, Tribe.TOP)
+
+
+static func level_for(o: Dictionary) -> int:
+	return their_datu() if o.has("final") else level_of(o.grade)
+
+
+## Datu against Datu.
+static func last_fight(helpers: Array) -> void:
+	s.final.helpers = helpers
+	var mine := "datu-%d" % s.final.side
+	_go({"from": against(), "foe": "datu-%d" % against(), "grade": 1, "final": true}, mine)
+
+
+## What those beside a Datu add in the last fight, as attribute numbers; `i` is 0 for your side.
+static func backing(i: int) -> Array:
+	if not s.get("fight", {}).has("final"):
+		return []
+	var ids: Array = s.final.helpers if i == 0 else s.rivals[s.fight.from].slice(0, 2)
+	var all := []
+	for id in ids:
+		for k in BACKING:
+			all.append(STRENGTH[Tribe.kind(id)])
+	return all
+
+
+## A Datu's attributes with that help.
+static func backed(i: int, all: Array) -> Array:
+	for a in backing(i) if on else []:
+		all[a] += 1
+	return all
+
+
 ## Honor for what you put on the shared table. Your last food is worth more than your spare food.
 static func shared(share: int) -> int:
+	if harvest():
+		return -1 if share == 0 else 0 if share < 4 else 1 if share < 8 else 2 if share < 12 else 3
 	return -1 if share == 0 else (0 if share < 3 else 1 if share < 5 else 2) + int(share >= 3 and share >= s.food)
 
 
@@ -663,8 +993,8 @@ static func feast_fight(id: String) -> void:
 ## How a fight looks for `id`: 0 good, 1 even, 2 risky. Every talent point more than the foe
 ## has is worth about one fight in twenty.
 static func outlook(id: String, o: Dictionary) -> int:
-	var theirs := Tribe.START + Tribe.PER_LEVEL * (maxi(Tribe.of(o.foe).level, level_of(o.grade)) - 1)
-	var chance: int = 50 + 5 * (Tribe.spent(id) - theirs) + [15, 5, -7][o.grade] - (22 if Care.is_hurt(id) else 0) - (10 if s.hungry else 0)
+	var theirs := Tribe.START + Tribe.PER_LEVEL * (maxi(Tribe.of(o.foe).level, level_for(o)) - 1)
+	var chance: int = 50 + 5 * (Tribe.spent(id) - theirs) + (5 if o.has("final") else [15, 5, -7][o.grade]) - (22 if Care.is_hurt(id) else 0) - (10 if s.hungry else 0) - 4 * hardened()
 	if mud():
 		chance += 9 * (footing(id) - footing(o.foe))
 	return 0 if chance >= 60 else 1 if chance >= 42 else 2
@@ -674,7 +1004,17 @@ static func outlook(id: String, o: Dictionary) -> int:
 static func advice() -> Array:
 	var must := []
 	var good := []
-	var free: Array = s.team.filter(func(id): return Tribe.points(id) > 0 and id != s.teacher)
+	var free: Array = (s.team + ([datu()] if harvest() else [])).filter(func(id): return Tribe.points(id) > 0 and id != s.teacher)
+	var nights := DAYS + 1 - int(s.day)
+	if harvest():
+		if s.field > 0:
+			var need := ceili(float(s.field) / maxi(1, crop()))
+			if need >= nights:
+				must.append("%d baskets are still in the field: %d more %s of work, and %d %s left. The rest is lost." % [s.field, need, "day" if need == 1 else "days", nights, "day is" if nights == 1 else "days are"])
+		if s.day >= 5 and Tribe.of(datu()).level < their_datu() and s.faction in leading():
+			must.append("The last fight is Datu against Datu. Yours is level %d, theirs will be about %d. Train them." % [Tribe.of(datu()).level, their_datu()])
+		if not liked():
+			good.append("Grudges weigh more than friends just now. Help people up, or send them rice.")
 	var hurt: Array = s.team.filter(Care.is_hurt)
 	if rains():
 		if s.hungry:
@@ -699,8 +1039,10 @@ static func advice() -> Array:
 		good.append("Mud today. Shield, Heavy and Staff Fighters stand firm; Skirmishers, Brawlers and Archers slip or miss.")
 	if hurt.size() > Care.beds[s.faction] and Care.beds[s.faction] < Care.MOST_BEDS and Care.gold >= Care.price(s.faction):
 		good.append("%d are hurt and you have %d %s. Another costs %d gold in the Healing House." % [hurt.size(), Care.beds[s.faction], "bed" if Care.beds[s.faction] == 1 else "beds", Care.price(s.faction)])
-	var left := DAYS + 1 - int(s.day)
-	if left <= 3:
+	if harvest() and Care.gold >= SMITH and s.team.any(can_forge):
+		good.append("The smith can improve someone's weapon or guard for %d gold." % SMITH)
+	var left := nights
+	if left <= 3 and not harvest():
 		var enough := 5 + eats() * left if rains() else FEAST
 		if s.food < enough:
 			good.append("The feast is %s. For a great table have %d food by now; you have %d." % ["tomorrow" if left == 1 else "in %d days" % left, enough, s.food])
@@ -714,6 +1056,8 @@ static func _close(words: String) -> void:
 	_tell(words)
 	for f in 3:
 		s.honor[f] = maxi(0, s.honor[f])
+	if harvest():
+		s.ending = ("loved" if liked() else "feared") if s.final.won else "respected" if liked() else "humbled"
 	Care.end_day([])
 	save()
 
@@ -753,16 +1097,16 @@ static func restore() -> void:
 static func _sound(w: Dictionary) -> bool:
 	var numbers := func(list, size_): return list is Array and list.size() == size_ and list.all(func(n): return n is float or n is int)
 	var known := func(id, f): return id is String and id in Fighter.data.order and not id.begins_with("datu") and Lodge.faction_of(id) == f
-	for key in ["faction", "day", "food", "refused", "season", "wet", "bought"]:
+	for key in ["faction", "day", "food", "refused", "season", "wet", "bought", "year", "field"]:
 		if not (w.get(key) is float or w.get(key) is int) or w[key] < 0:
 			return false
-	if w.season > 1 or w.wet > 3 or w.faction > 2 or w.day < 1 or w.day > DAYS + 1 or not numbers.call(w.get("honor"), 3) or not numbers.call(w.get("bond"), 3):
+	if w.season > 2 or w.year < 1 or w.year > 90 or w.field > FIELD or w.wet > 3 or w.faction > 2 or w.day < 1 or w.day > DAYS + 1 or not numbers.call(w.get("honor"), 3) or not numbers.call(w.get("bond"), 3):
 		return false
 	for key in ["stood", "visited", "over", "seen", "hungry", "asked"]:
 		if not w.get(key) is bool:
 			return false
 	var f := int(w.faction)
-	if not w.get("team") is Array or w.team.size() < 1 or w.team.size() > 8 or not w.team.all(func(id): return known.call(id, f) or w.season == 1 and id is String and known.call(id, Lodge.faction_of(id))):
+	if not w.get("team") is Array or w.team.size() < 1 or w.team.size() > MOST[1][2] or not w.team.all(func(id): return known.call(id, f) or (w.season > 0 or w.year > 1) and id is String and known.call(id, Lodge.faction_of(id))):
 		return false
 	if not w.get("rivals") is Array or w.rivals.size() != 3 or not w.get("offers") is Array or not w.get("news") is Array:
 		return false
@@ -770,6 +1114,22 @@ static func _sound(w: Dictionary) -> bool:
 		if not w.rivals[k] is Array or (k != f and (w.rivals[k].size() != 3 or not w.rivals[k].all(func(id): return known.call(id, k)))):
 			return false
 	var bout := func(o) -> bool: return o is Dictionary and (o.get("from") is float or o.get("from") is int) and int(o.from) in range(3) and int(o.from) != f and known.call(o.get("foe"), int(o.from))
+	if not w.final is Dictionary or not w.deeds is Dictionary or not _lasting().deeds.keys().all(func(key): return w.deeds.get(key) is float or w.deeds.get(key) is int):
+		return false
+	if not w.ending in ["", "loved", "feared", "respected", "humbled"] or not w.mark in ["", "loved", "feared", "respected", "humbled"]:
+		return false
+	if not w.gave is Array or not w.gave.all(func(n): return (n is float or n is int) and int(n) in range(3)) or not w.boasted is Array or not w.helped is Array or not (w.boasted + w.helped).all(func(id): return id is String and known.call(id, Lodge.faction_of(id))):
+		return false
+	if w.final:
+		var e: Dictionary = w.final
+		if w.season != 2 or not numbers.call(e.get("two"), 2) or not e.two.all(func(n): return int(n) in range(3)) or int(e.two[0]) == int(e.two[1]):
+			return false
+		if not (e.get("side") is float or e.get("side") is int) or int(e.side) != -1 and not int(e.side) in [int(e.two[0]), int(e.two[1])] or not e.get("opened") is bool or not e.get("won") is bool:
+			return false
+		if not e.get("helpers") is Array or not e.helpers.all(func(id): return id in w.team) or not (e.get("honor") is float or e.get("honor") is int):
+			return false
+	var last := func(o) -> bool: # Datu against Datu
+		return w.final and int(w.final.side) >= 0 and (o.get("from") is float or o.get("from") is int) and int(o.from) in range(3) and int(o.from) != int(w.final.side) and o.get("foe") == "datu-%d" % int(o.from)
 	var graded := func(o) -> bool: return bout.call(o) and (o.get("grade") is float or o.get("grade") is int) and int(o.grade) in range(3)
 	if not w.offers.all(func(o): return graded.call(o) and (o.get("left") is float or o.get("left") is int)):
 		return false
@@ -778,9 +1138,12 @@ static func _sound(w: Dictionary) -> bool:
 	for key in ["fight", "after", "guest"]:
 		if not w.get(key) is Dictionary:
 			return false
-	if w.fight and not (graded.call(w.fight) and (w.fight.get("id") in w.team or w.fight.get("id") == "datu-%d" % f) and w.fight.get("feast") is bool and (w.fight.get("seed") is float or w.fight.get("seed") is int)):
+	if w.fight and w.fight.has("final"):
+		if not last.call(w.fight) or w.fight.get("id") != "datu-%d" % int(w.final.side) or w.fight.get("feast") != true or not (w.fight.get("seed") is float or w.fight.get("seed") is int) or not (w.fight.get("grade") is float or w.fight.get("grade") is int) or not int(w.fight.grade) in range(3):
+			return false
+	elif w.fight and not (graded.call(w.fight) and (w.fight.get("id") in w.team or w.fight.get("id") == "datu-%d" % f) and w.fight.get("feast") is bool and (w.fight.get("seed") is float or w.fight.get("seed") is int)):
 		return false
-	if w.after and not (bout.call(w.after) and w.after.get("won") is bool and w.after.get("feast") is bool and w.after.get("fresh") is Array):
+	if w.after and not ((last.call(w.after) if w.after.has("final") else bout.call(w.after)) and w.after.get("won") is bool and w.after.get("feast") is bool and w.after.get("fresh") is Array):
 		return false
 	if w.guest and not known.call(w.guest.get("id"), f):
 		var from = w.guest.get("from")
@@ -788,11 +1151,11 @@ static func _sound(w: Dictionary) -> bool:
 			return false
 	if not numbers.call(w.weather, DAYS + 1 if w.season == 1 else 0) or not w.weather.all(func(n): return int(n) in range(3)):
 		return false
-	if not w.trouble in ["", "river", "roof", "travelers", "field"] or not (w.from is float or w.from is int) or w.trouble == "river" and (int(w.from) == f or not int(w.from) in range(3)):
+	if not w.trouble in ["", "river", "roof", "travelers", "field", "thief"] or not (w.from is float or w.from is int) or w.trouble in ["river", "thief"] and (int(w.from) == f or not int(w.from) in range(3)):
 		return false
 	if not w.troubles is Array or not w.stories is Array or not (w.troubles + w.stories).all(func(n): return n is String) or not w.story is Dictionary or not w.teacher is String or w.teacher and not w.teacher in w.team:
 		return false
-	if w.story and not (w.story.get("kind") in ["sneak", "teacher"] and w.story.get("id") in w.team):
+	if w.story and not (w.story.get("kind") in ["sneak", "teacher", "trader", "home"] and w.story.get("id") in w.team):
 		return false
 	if w.has("table"):
 		var t = w.table

@@ -15,6 +15,7 @@ var sheet: Texture2D = load("res://art/crowd.png")
 var near: Texture2D = load("res://art/crowd_near.png")
 var banners := {}
 var people: Array = []
+var rows := 2
 var events: Array = [] ## what the crowd has seen: clock, place, strength, how long it lasts
 var clock := 0.0
 var watching := 480.0 ## where the fight is, in art pixels
@@ -44,13 +45,21 @@ func _ready() -> void:
 	_seat()
 
 
+## At the harvest nobody stays home.
+func fill(more: bool) -> void:
+	if (rows == 3) != more:
+		rows = 3 if more else 2
+		_seat()
+
+
 ## Two rows stand along the fence, the rear one a little higher and in between.
 func _seat() -> void:
+	people = []
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
 	var bag: Array = []
-	for row in 2:
-		var left := 2.0 if row else 17.0
+	for row in rows:
+		var left: float = [17.0, 2.0, 24.0][row]
 		for rail in look.rails:
 			for k in range(1, rail.size()):
 				var a := Vector2(rail[k - 1][0], rail[k - 1][1])
@@ -133,7 +142,7 @@ func _paint() -> void:
 		var now := act(p)
 		var sway := roundf(sin(clock * p.pace * 0.5 + p.phase) * 1.2)
 		_canvas.draw_set_transform(p.at + Vector2(sway, -now[1]), 0, Vector2(p.facing, 1))
-		var tint := Color(0.62, 0.62, 0.72) if p.row else Color(1.28, 1.24, 1.18)
+		var tint := Color(0.46, 0.45, 0.56) if p.row == 2 else Color(0.62, 0.62, 0.72) if p.row else Color(1.28, 1.24, 1.18)
 		_canvas.draw_texture_rect_region(sheet, Rect2(-Vector2(look.foot[0], look.foot[1]), cell), Rect2(Vector2(now[0], p.who) * cell, cell), tint)
 	_canvas.draw_set_transform(Vector2.ZERO)
 	_canvas.draw_texture(front, Vector2.ZERO)

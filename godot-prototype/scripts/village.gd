@@ -55,6 +55,27 @@ const WET_GARDENER := ["Some rain feeds the rows. This much drinks them.", "I di
 const FIRM := ["Mud? Good. Let them come to me.", "Heavy feet are a gift on a day like this."]
 const SLIPS := ["My feet do not trust this ground, Datu.", "On dry earth I would dance. Today I would swim."]
 const HUNGRY := ["I am not complaining, Datu. My belly is.", "I dreamed of rice. It was winning."]
+const REAPING := { ## and in Tag-ani; the elder says who would meet on the last evening
+	"weaver": ["The feast cloth is done. All three villages are on it.", "Straw in my hair, straw in my loom. It is a good week."],
+	"potter": ["Big pots now, for all that rice.", "People pay in silver at harvest. In planting they pay with stories."],
+	"child-a": ["I carried a sheaf as big as me!", "I hid in the rice and nobody found me until supper."],
+	"child-b": ["When I am grown I will stand beside the Datu too.", "The birds eat what we leave. I told them to wait."],
+	"fisher": ["Nobody buys fish this week. They all smell of new rice.", "Rice you give away comes back. Fish only comes back angry."]}
+const REAPER := ["Every basket we leave out there belongs to the birds.", "Look at it, Datu. All that rain turned to gold."]
+const GREET := { ## what the last year left behind
+	"loved": ["There you are! My cousin asks me about you every market day.", "They named a goat after you in the next village. It is an honor. I think."],
+	"feared": ["Good day, Datu. We did nothing. I mean, good day.", "People are quiet when your name comes up. Maybe this year they will smile too."],
+	"respected": ["You stood up straight when it was over. I told my children to remember that.", "They still talk about how you lost. In a good way."],
+	"humbled": ["A new year is a new field, Datu.", "Last year is compost. Good things grow in it."]}
+const FIELDS := [ ## where rice stands at the harvest: soil, then rows as left, right, foot
+	[[Rect2(150, 333, 288, 46), Rect2(122, 395, 334, 38)], [[166, 422, 376], [140, 438, 430]]],
+	[[Rect2(47, 370, 335, 92)], [[66, 364, 414], [66, 364, 456]]],
+	[[Rect2(600, 322, 330, 134)], [[628, 904, 372], [626, 908, 410], [624, 912, 449]]]]
+const STACKS := [[Vector2(712, 320), Vector2(740, 322), Vector2(126, 271), Vector2(150, 273), Vector2(726, 328)], [Vector2(306, 285), Vector2(334, 287), Vector2(592, 285), Vector2(620, 287), Vector2(320, 294)], [Vector2(356, 273), Vector2(384, 275), Vector2(62, 273), Vector2(90, 275), Vector2(370, 282)]] ## by the houses
+const YEAR := [Vector2(545, 176), Vector2(398, 248), Vector2(520, 226)] ## the cloth of the last year
+const STRINGS := [[Vector2(330, 118), Vector2(556, 96)], [Vector2(384, 136), Vector2(580, 136)], [Vector2(440, 150), Vector2(566, 130)]] ## little flags on the last evening
+const GOLDEN := Color(1.05, 0.95, 0.82)
+const DUSK := Color(0.84, 0.66, 0.68)
 const FLAMES := [[Vector2(235, 157), Vector2(758, 206), Vector2(906, 206)], [Vector2(109, 157), Vector2(294, 157), Vector2(677, 172), Vector2(775, 172)], [Vector2(156, 171), Vector2(337, 171), Vector2(187, 398)]] ## the lanterns outside
 const INDOORS := 1.7
 const LAMPS := {"healer": [Vector2(214, 156), Vector2(785, 156)], "requests": [Vector2(342, 174), Vector2(657, 174)]}
@@ -118,6 +139,7 @@ var prompt_face: TextureRect
 var prompt_cloth: TextureRect
 var prompt_buttons: Array = []
 var bubbles := Control.new()
+var beds := Node2D.new() ## the soil of the harvest
 
 
 func _ready() -> void:
@@ -136,6 +158,8 @@ func _ready() -> void:
 	backdrop.position = Vector2((WORLD.x - 1452 * backdrop.scale.x) / 2, 0)
 	backdrop.hide()
 	world.add_child(backdrop)
+	world.add_child(beds)
+	beds.draw.connect(_draw_beds)
 	world.add_child(puddles)
 	rain.area = Rect2(Vector2.ZERO, WORLD)
 	world.add_child(marks)
@@ -168,6 +192,7 @@ func enter(which: int) -> void:
 	_forget()
 	spoken = {}
 	_furnish()
+	_reap()
 	_people()
 	_pour()
 	heading.text = "%s village" % main.FACTIONS[which]
@@ -267,7 +292,7 @@ func _tell_day() -> void:
 		purse.text = "Day %d      %d gold" % [Care.day, Care.gold]
 		return
 	var s := Season.s
-	purse.text = "%s     Honor %d     Food %d     %d gold" % [Season.title() + " is over" if s.over else "The feast" if s.day > Season.DAYS else "%s, day %d of %d" % [Season.title(), s.day, Season.DAYS] if not Season.rains() else "Day %d of %d     %s, %s tomorrow" % [s.day, Season.DAYS, Season.SKIES[Season.sky()], "the same" if Season.sky() == Season.sky(s.day + 1) else Season.SKIES[Season.sky(s.day + 1)].to_lower()], s.honor[s.faction], s.food, Care.gold]
+	purse.text = "%s     Honor %d     %s %d     %d gold" % [Season.title() + " is over" if s.over else "The feast" if s.day > Season.DAYS else "%s, day %d of %d" % [Season.title(), s.day, Season.DAYS] if not Season.rains() else "Day %d of %d     %s, %s tomorrow" % [s.day, Season.DAYS, Season.SKIES[Season.sky()], "the same" if Season.sky() == Season.sky(s.day + 1) else Season.SKIES[Season.sky(s.day + 1)].to_lower()], s.honor[s.faction], "Rice" if Season.harvest() else "Food", s.food, Care.gold]
 
 
 ## The night passes behind a dark screen, and the new day begins.
@@ -497,6 +522,8 @@ func _survey(rim := 0) -> void:
 func _furnish() -> void:
 	var sheet: Texture2D = load("res://art/village_map/pieces%d.png" % faction)
 	for p in layout.pieces:
+		if faction == 1 and p.tree and Season.autumn() >= 0: # its rice, which now stands as cut
+			continue
 		var at := Vector2(p.at[0], p.at[1])
 		var from := Rect2(p.from[0], p.from[1], p.from[2], p.from[3])
 		var cut: float = clampf(p.fade - at.y, 0, from.size.y) if p.fade else 0.0
@@ -521,6 +548,59 @@ func _furnish() -> void:
 					m.set_shader_parameter("tall", box.size.y)
 					m.set_shader_parameter("beat", at.x * 0.02)
 					s.material = m
+
+
+## The harvest: rice still standing, stubble where it was cut, sheaves by the houses. And the cloth of last year.
+func _reap() -> void:
+	beds.queue_redraw()
+	var art: Texture2D = load("res://art/village_map/harvest.png")
+	var place := func(box: Rect2, foot: Vector2) -> Sprite2D:
+		var one := Sprite2D.new()
+		one.texture = art
+		one.region_enabled = true
+		one.region_rect = box
+		one.centered = false
+		one.position = foot
+		one.offset = Vector2(-box.size.x / 2, -box.size.y)
+		actors.add_child(one)
+		return one
+	if Season.on and Season.s.mark:
+		place.call(Rect2(300 + ["loved", "feared", "respected", "humbled"].find(Season.s.mark) * 44, 100, 44, 96), YEAR[faction])
+	if Season.autumn() < 0:
+		return
+	var spots := []
+	for row in FIELDS[faction][1]:
+		for k in 9:
+			var spot := Vector2(lerpf(row[0], row[1], k / 8.0), row[2]).round()
+			if spot.y < layout.farmer.work[1] or absf(spot.x - layout.farmer.work[0]) > 30: # the garden tender has cut a way in
+				spots.append(spot)
+	var standing := ceili(float(spots.size()) * Season.s.field / Season.FIELD)
+	for k in spots.size():
+		if k >= standing: # the front rows are cut first
+			place.call(Rect2(k % 6 * 48, 84, 48, 16), spots[k])
+			continue
+		var rice: Sprite2D = place.call(Rect2(k * 5 % 6 * 48, 0, 48, 80), spots[k])
+		var m := ShaderMaterial.new()
+		m.shader = load("res://scripts/sway.gdshader")
+		m.set_shader_parameter("low", 0.0)
+		m.set_shader_parameter("tall", 80.0)
+		m.set_shader_parameter("beat", spots[k].x * 0.02)
+		rice.material = m
+	for k in mini(STACKS[faction].size(), ceili(Season.s.food / 3.0)):
+		place.call(Rect2(360, 0, 44, 40) if k == 4 else Rect2(300, 0, 44, 54), STACKS[faction][k])
+
+
+func _draw_beds() -> void:
+	if Season.autumn() < 0:
+		return
+	var art: Texture2D = load("res://art/village_map/harvest.png")
+	for bed: Rect2 in FIELDS[faction][0]:
+		for y in range(0, int(bed.size.y), 2):
+			var from_edge := minf(y, bed.size.y - 2 - y)
+			var inset: float = maxf(0, 7 - from_edge) + float((y * 7 / 2) % 5)
+			var strip := Rect2(bed.position + Vector2(inset, y), Vector2(bed.size.x - inset * 2, 2))
+			beds.draw_rect(strip.grow_individual(2, 0, 2, 0), Color("3a2015"))
+			beds.draw_texture_rect_region(art, strip, Rect2(inset, 200 + y % 54, strip.size.x, 2), Color(1, 1, 1) if y > 1 and y < bed.size.y - 4 else Color(0.5, 0.45, 0.45))
 
 
 func _people() -> void:
@@ -969,7 +1049,7 @@ func _weather(delta: float) -> void:
 	rain.sky = puddles.sky
 	puddles.advance(delta)
 	rain.advance(delta)
-	world.modulate = Rain.tint(rain.sky)
+	world.modulate = [GOLDEN, DUSK][Season.autumn()] if Season.autumn() >= 0 and inside == "" else Rain.tint(rain.sky)
 
 
 func _thin_out(delta: float) -> void:
@@ -1010,7 +1090,7 @@ func _talk(v: Villager) -> void:
 	v.path = []
 	v.velocity = Vector2.ZERO
 	datu.look(v.position)
-	var lines: Array = _wet_words(v) if Season.painted() >= 0 else []
+	var lines: Array = _wet_words(v) if Season.painted() >= 0 else _year_words(v) if Season.on else []
 	if not lines:
 		lines = v.lines if v.lines else GARDENER if v.worker else LINES[Tribe.kind(v.id)]
 	var turn: int = spoken.get(v.id, 0)
@@ -1036,6 +1116,23 @@ func _wet_words(v: Villager) -> Array:
 		return HUNGRY
 	if v.id in s.team and Season.mud() and Season.footing(v.id):
 		return FIRM if Season.footing(v.id) > 0 else SLIPS
+	return []
+
+
+## Harvest talk, and in a new year how the last one is remembered.
+func _year_words(v: Villager) -> Array:
+	var s := Season.s
+	if Season.harvest():
+		if v.worker:
+			return ["Nothing left standing. That is how a field should look."] if s.field == 0 else REAPER
+		if v.title == "Elder":
+			if s.over:
+				return ["That was a year. Sit down, Datu. Someone else can carry something."]
+			var two := Season.leading()
+			return ["If it ended today, %s would meet %s." % [main.FACTIONS[two[0]], main.FACTIONS[two[1]]], "People will remember you kindly, I think." if Season.liked() else "They respect your arm, Datu. Give them a reason to like the rest."]
+		return REAPING.get(v.id, []) if v.title else []
+	if s.mark and v.title and v.title != "Elder":
+		return [GREET[s.mark][v.id.hash() % 2]] + v.lines
 	return []
 
 
@@ -1079,11 +1176,11 @@ func _show_prompt() -> void:
 		var p: Dictionary = layout.places[near_place]
 		var does: Array = {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", _to_arena]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id if trainees else datu.id, "tree")]]}.get(near_place, [])
 		if Season.on and Season.free_day():
-			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Work the farm", season.errand.bind("farm")]] if Season.crop() else []}.get(near_place, [])
+			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Bring in rice" if Season.harvest() else "Work the farm", season.errand.bind("farm")]] if Season.crop() else []}.get(near_place, [])
 		if Season.on and near_place == "arena":
 			does = [["Challenges", _to_arena]]
 		_fill(p.name, {"healer": _hurt_words(), "requests": _waiting() if Season.on else news if news else "Elders and neighbours trade stories here.",
-			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": ("The rows are under water today." if Season.crop() == 0 else "A day of work here brings %d food." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
+			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": (("Every basket is in." if Season.harvest() else "The rows are under water today.") if Season.crop() == 0 else "%d baskets still stand here. A day of work brings in %d." % [Season.s.field, Season.crop()] if Season.harvest() else "A day of work here brings %d food." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
 			null, does)
 	elif who.worker or who.title:
 		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else {"Elder": "Always knows tomorrow's weather.", "Fisher": "Knows what the river gives today."}.get(who.title, "Lives in the village.") if Season.painted() >= 0 else "Lives in the village.", who,
@@ -1228,12 +1325,32 @@ func _draw_air() -> void:
 					for d in [Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0), Vector2(2, 1), Vector2(1, 2), Vector2(0, 3), Vector2(1, 3), Vector2(2, 3), Vector2(3, 3)]:
 						air.draw_rect(Rect2(at + d * dot, Vector2.ONE * dot), Color(1, 0.95, 0.82, sin(up * PI) * 0.95))
 		return
-	if Season.painted() >= Season.HEAVY: # the lanterns are lit
+	var evening := Season.autumn() == 1
+	if evening: # flags in every village's colors, and fireflies
+		var a: Vector2 = STRINGS[faction][0]
+		var b: Vector2 = STRINGS[faction][1]
+		var many := int(a.distance_to(b) / 15)
+		for k in many + 1:
+			var x := float(k) / many
+			var at := (a.lerp(b, x) + Vector2(0, sin(x * PI) * 26 + sin(clock * 1.6 + k * 0.7) * 1.2)).round()
+			if k < many:
+				var y := float(k + 1) / many
+				air.draw_line(at, (a.lerp(b, y) + Vector2(0, sin(y * PI) * 26 + sin(clock * 1.6 + k * 0.7 + 0.7) * 1.2)).round(), Color("3a2015"), 2)
+			var cloth: Color = [Color("8c9a45"), Color("5b6a9c"), Color("b04a30")][k % 3]
+			for n in 6:
+				air.draw_rect(Rect2(at + Vector2(-5 + n, 1 + n * 2), Vector2(10 - n * 2 + 2, 2)), Color("3a2015"))
+			for n in 5:
+				air.draw_rect(Rect2(at + Vector2(-4 + n, 1 + n * 2), Vector2(10 - n * 2, 2)), cloth if n < 3 else cloth.darkened(0.2))
+		for k in 16:
+			var t := clock * 0.3 + k * 1.7
+			var at := Vector2(80 + fposmod(k * 211.0, 840) + sin(t) * 30, 200 + fposmod(k * 137.0, 280) + cos(t * 1.4) * 18).round()
+			air.draw_rect(Rect2(at, Vector2(3, 3)), Color(1.0, 0.95, 0.5, maxf(0, sin(t * 4.0))))
+	if evening or Season.painted() >= Season.HEAVY: # the lanterns are lit
 		for lamp: Vector2 in FLAMES[faction]:
 			var glow := 1.0 + sin(clock * 7.0 + lamp.x) * 0.04 + sin(clock * 2.3 + lamp.x) * 0.05
 			for ring in 18:
-				air.draw_circle(lamp, (4 + ring * 3.8) * glow, Color(1.0, 0.68, 0.28, 0.026 if Season.painted() == Season.HEAVY else 0.042))
-	for k in 5 if Season.painted() < 0 else 0: # butterflies like it dry
+				air.draw_circle(lamp, (4 + ring * 3.8) * glow, Color(1.0, 0.68, 0.28, 0.026 if Season.painted() == Season.HEAVY else 0.055 if evening else 0.042))
+	for k in 5 if Season.painted() < 0 and not evening else 0: # butterflies like it dry
 		var home := [Vector2(150, 300), Vector2(430, 130), Vector2(520, 380), Vector2(950, 380), Vector2(300, 500)][k] as Vector2
 		var t := clock * 0.42 + k * 2.1
 		var at := home + Vector2(sin(t) * 46 + sin(t * 2.7) * 14, cos(t * 1.3) * 26 + sin(t * 3.9) * 7)
