@@ -221,7 +221,11 @@ func _draw() -> void:
 	elif type == "javelin" and carried > 0:
 		pack = "spare2" if carried > 1 else "spare1"
 	if pack:
-		_group([[pack, hip, chest_top, false]], lit)
+		var bundle := [[pack, hip, chest_top, false]]
+		if type == "javelin" and carried > 2: # the third and fourth, further out on the back
+			var out := Vector2(-6, 3).rotated(turn).round()
+			bundle.push_front(["spare2" if carried > 3 else "spare1", hip + out, chest_top + out, false])
+		_group(bundle, lit)
 	_skirt("ink", hip, turn, knees, Color.WHITE)
 	_part("chest", "ink", hip, chest_top, Color.WHITE, false)
 	_part("chest", "fill", hip, chest_top, lit, false)

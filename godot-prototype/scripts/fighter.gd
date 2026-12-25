@@ -58,7 +58,7 @@ func setup(who: String, side: float) -> void:
 	original = load("res://art/%s_original.png" % id)
 	pose = Poses.guard(type)
 	held = "" if type == "brawler" else "weapon"
-	carried = {"archer": 6, "javelin": 2}.get(type, 0)
+	carried = {"archer": 6, "javelin": 4}.get(type, 0)
 
 
 func _build_picture() -> void:

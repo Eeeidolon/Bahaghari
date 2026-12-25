@@ -1,5 +1,10 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: softer javelins, and more of them
+
+- A thrown javelin now does about 10 damage (17 to 19 before), still more than an arrow's 7 to 8. Javelin Fighters carry five instead of three and throw faster, so they live by throwing. All the spare ones show on the back.
+- Validation: tests/balance.gd, tribe.gd, lodge.gd and hud.gd; 8,100 live-rule bouts match with no difference; 171 full fights at 60 fps with no problems; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: classes with really different attributes
 
 - Every class has its own 30 points from 1 to 10 (BoutSim.PROFILES), with clear strengths and weaknesses, in place of 18 points from 0 to 5. Each fighter still differs a little from the class.

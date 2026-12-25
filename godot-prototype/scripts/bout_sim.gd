@@ -94,10 +94,10 @@ const LEADERSHIP := {"olive-rattan": "rally", "indigo-clay": "measuredCounter", 
 ## The prototype's own rules, not in the live game: bows and javelins are strong from
 ## afar and weak when caught. "close" and "shot" change the damage, "caught" is what is
 ## lost from dodging and from blocking when the opponent strikes from close by, "pace"
-## the time to draw. Arrows are light and quick, a javelin is slow and hits twice as hard.
+## the time to draw, "ammo" how many are carried. A javelin hits harder than an arrow.
 const RANGED := {
-	"archer": {"close": 0.70, "shot": 1.35, "caught": [0.06, 0.05], "pace": 0.8},
-	"javelin": {"close": 0.60, "shot": 3.75, "caught": [0.06, 0.05], "pace": 1.15},
+	"archer": {"close": 0.70, "shot": 1.35, "caught": [0.06, 0.05], "pace": 0.8, "ammo": 6},
+	"javelin": {"close": 0.65, "shot": 2.15, "caught": [0.04, 0.04], "pace": 0.8, "ammo": 5},
 }
 const MOST := 0.7 ## of the full health is the most one shot can take
 ## Who is hard to shoot: a long shaft knocks shots aside, a blade cuts some down, and an
@@ -162,7 +162,7 @@ func _init(pair: Array, seed_value: int) -> void:
 		for skill in pair[i].get("skills", []):
 			talents[i].append(skill[3].merged({"name": skill[0]}))
 	pos = _drift_positions(0.0)
-	ammo = [CLASSES[pair[0].type].get("ammo", 0), CLASSES[pair[1].type].get("ammo", 0)]
+	ammo = [_ranged(0), _ranged(1)]
 	if ammo[0] or ammo[1]: # against a bow or javelin the others have to walk in first
 		for i in 2:
 			if not _ranged(i):
@@ -396,7 +396,7 @@ func _below_half(i: int) -> bool:
 
 
 func _ranged(i: int) -> int:
-	return CLASSES[fighters[i].type].get("ammo", 0)
+	return CLASSES[fighters[i].type].get("ammo", 0) if live else RANGED.get(fighters[i].type, {}).get("ammo", 0)
 
 
 ## Kept in order of time; actions due together stay in the order they were made.

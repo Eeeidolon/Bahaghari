@@ -61,7 +61,7 @@ func _init() -> void:
 				if not f.position.is_finite() or not (f.pose.hip as Vector2).is_finite():
 					bad += 1
 				if f.type == "javelin":
-					var owned := 3 # counted here from the throws and pickups so far
+					var owned: int = BoutSim.RANGED.javelin.ammo # counted here from the throws and pickups so far
 					for s in main.strikes:
 						if s.actor == i and s.has("projectile") and main.time >= s.cue:
 							owned -= 1
@@ -69,7 +69,7 @@ func _init() -> void:
 							owned += 1
 					var visible: int = f.puppet.carried + int(f.puppet.held == "weapon") + int(f.puppet.lifting)
 					counted += 1
-					if visible != owned or main.ammo[i] != owned or f.puppet.carried > 2:
+					if visible != owned or main.ammo[i] != owned or f.puppet.carried > 4:
 						bad += 1
 						print("seed ", seed_value, " fighter ", i, " shows ", visible, " javelins, has ", owned, " at ", int(main.time))
 				if before[i]:

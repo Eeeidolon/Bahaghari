@@ -64,7 +64,7 @@ const NAMES := { ## placeholders
 }
 const TITLES := {"blade": "Blade Fighter", "spear": "Spearfighter", "shield": "Shield Fighter", "skirmisher": "Skirmisher",
 	"heavy": "Heavy Fighter", "brawler": "Brawler", "staff": "Staff Fighter", "archer": "Archer", "javelin": "Javelin Fighter"}
-const RANGED := {"archer": 6, "javelin": 3} ## shots each one starts with
+const RANGED := ["archer", "javelin"]
 const FACTIONS := ["Olive Rattan", "Indigo Clay", "Rust Sand"]
 const DATU_FACTION := {"datu-0": "olive-rattan", "datu-1": "indigo-clay", "datu-2": "rust-sand"}
 const DATU_ATTACKS := { ## the rules give a Datu plain strikes: show ones that suit the weapon
@@ -547,7 +547,7 @@ func _arm(i: int) -> void:
 	var f := fighters[i]
 	if not f.type in RANGED:
 		return
-	var left: int = RANGED[f.type]
+	var left: int = BoutSim.RANGED[f.type].ammo
 	var thrown := INF
 	f.pair = false
 	f.lifting = false
