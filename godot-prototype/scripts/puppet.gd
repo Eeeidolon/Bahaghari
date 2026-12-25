@@ -42,6 +42,8 @@ const GRIP := 10.5 ## distance between the fists on a two-handed grip
 ## Near shoulder: the chest turns a little when both hands hold the blade.
 static func near_shoulder(p: Dictionary, frame: Dictionary, turn: float) -> Vector2:
 	var out: float = lerpf(frame.near.x, maxf(frame.near.x, -16), p.flat) # a wide shoulder tucks in when lying down
+	if frame.style in SHAFTS: # wide shoulders roll forward to reach the shaft
+		out = maxf(out, -17)
 	return p.hip + Vector2(out + 6 * p.two + p.twist, frame.near.y).rotated(turn)
 
 
@@ -57,7 +59,35 @@ static func weapon_hand(p: Dictionary, frame: Dictionary, turn: float) -> Vector
 		var back := Vector2.from_angle(deg_to_rad(p.aim)) * GRIP
 		var held := near + (hand - back - near).limit_length((frame.upper + frame.fore) * 1.12) + back
 		hand = hand.lerp(held, p.two)
+	if frame.style in SHAFTS: # bring the weapon in until the rear hand can close on it
+		var near := near_shoulder(p, frame, turn)
+		var far := far_shoulder(p, frame, turn)
+		var wanted := hand
+		for i in 4:
+			var spot := grasp(p, near, hand, arms(frame))
+			hand -= (spot - near).normalized() * maxf(0, spot.distance_to(near) - arms(frame))
+			hand = far + (hand - far).limit_length(arms(frame))
+		hand = hand.lerp(wanted, p.drop)
 	return hand
+
+
+## How far a hand gets from its shoulder on a long shaft.
+static func arms(frame: Dictionary) -> float:
+	return (frame.upper + frame.fore) * 1.04
+
+
+## Where the rear hand holds the shaft: well behind the front hand if it can.
+static func grasp(p: Dictionary, near: Vector2, hand: Vector2, reach: float) -> Vector2:
+	var dir := Vector2.from_angle(deg_to_rad(p.aim))
+	var best := INF
+	var found := hand
+	for k in 21:
+		var spot: Vector2 = hand - dir * (p.grip * (1.0 - k / 20.0) + 5)
+		var over: float = maxf(0, spot.distance_to(near) - reach) * 100 + k
+		if over < best:
+			best = over
+			found = spot
+	return found
 
 
 ## Whole-pixel positions and small fixed turns keep big shapes from shimmering.
@@ -169,14 +199,6 @@ func _draw() -> void:
 		_group([weapon], lit)
 	var near: Vector2 = near_shoulder(p.merged({"hip": hip}, true), body, turn).round()
 	var near_hand: Vector2 = near + p.off
-	if type == "archer": # string and arrow pass behind the cheek
-		var pulled := (near + (near_hand - near).limit_length(reach)).round()
-		if p.draw >= 0.05 and p.drop < 0.5:
-			_string(weapon_at, along, pulled)
-		if p.arrow >= 0.5:
-			var line := (hand + Vector2(0, -5) - pulled).angle()
-			var point := Vector2.from_angle(lerp_angle(deg_to_rad(p.aim2), line, smoothstep(0, 0.2, p.draw)))
-			_group([["arrow", pulled, pulled + point * 10, false]], lit)
 	var neck: Vector2 = (hip + body.neck.rotated(turn)).round()
 	var look := snap_turn(Vector2.UP.rotated(turn * lerpf(0.45, 1.0, p.flat) + deg_to_rad(p.head)))
 	if parts.has("tails"): # knot of the head cloth
@@ -188,6 +210,14 @@ func _draw() -> void:
 		else:
 			_ribbon("tails", at, tilt, 0.6)
 	_group([["head_" + face, neck, neck + look * 20, false]], lit)
+	if type == "archer": # string and arrow come to the cheek, under the pulling hand
+		var pulled := (near + (near_hand - near).limit_length(reach)).round()
+		if p.draw >= 0.05 and p.drop < 0.5:
+			_string(weapon_at, along, pulled)
+		if p.arrow >= 0.5:
+			var line := (hand + Vector2(0, -5) - pulled).angle()
+			var point := Vector2.from_angle(lerp_angle(deg_to_rad(p.aim2), line, smoothstep(0, 0.2, p.draw)))
+			_group([["arrow", pulled, pulled + point * 10, false]], lit)
 
 	if held and in_front and p.drop < 0.5:
 		_group([weapon], lit)
@@ -197,15 +227,9 @@ func _draw() -> void:
 		squash = 1.0
 	if (long and p.drop < 1) or (in_front and p.drop < 0.5):
 		# The rear hand slides along the shaft to wherever it can reach.
-		var best := INF
-		var grasp := near_hand
-		for k in 21:
-			var spot: Vector2 = hand - dir * (p.grip * (1.0 - k / 20.0) + 5)
-			var over: float = maxf(0, spot.distance_to(near) - reach) * 100 + k
-			if over < best:
-				best = over
-				grasp = spot
-		near_hand = grasp.lerp(near_hand, p.drop if long else 1.0 - smoothstep(0.5, 1.0, p.two))
+		if long:
+			reach = arms(body) + 1
+		near_hand = grasp(p, near, hand, reach).lerp(near_hand, p.drop if long else 1.0 - smoothstep(0.5, 1.0, p.two))
 	near_hand = near + (near_hand - near).limit_length(reach)
 	if p.two > 0 and type == "blade":
 		near_hand = near_hand.lerp(hand - dir * GRIP, p.two)

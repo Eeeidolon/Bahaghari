@@ -28,6 +28,7 @@ Checks, run from this folder:
 node tests/reference.cjs > /tmp/ref.json
 godot --headless --path . --script tests/parity.gd -- /tmp/ref.json   # rules match the live game
 godot --headless --path . --script tests/soak.gd -- 1 171             # whole fights at 60 fps, every fighter
+godot --headless --path . --script tests/grip.gd                       # both hands stay on long weapons
 ```
 
 Known differences from the live game: exchanges are spaced out slightly so each

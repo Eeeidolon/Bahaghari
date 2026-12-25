@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: axe grips and bows
+
+- Heavy Fighters hold the axe with both hands. Wide shoulders kept the rear hand short of the handle; the shoulder now rolls forward and the weapon comes in until both hands close on it. The same applies to spears and staffs.
+- Archers hold the bow upright and clear of the body, so the whole bow and string can be seen at rest and while dodging, blocking or hurt. A drawn string comes to the chin and passes in front of the body, under the pulling hand.
+- Add tests/grip.gd, which measures the rear hand's distance from the shaft in every move.
+- Rules, damage and results are unchanged. Sound was not listened to.
+- Validation: no gap between hand and shaft for all 19 fighters with long weapons; six Heavy Fighters and six Archers reviewed at rest, attacking, defending, hurt and celebrating; 171 full fights at 60 fps with no planted-foot slides, hidden attacks or position jumps; web export opened in Chromium.
+
 ## 2026-12-25 — Godot prototype: queued classes rebuilt, all 57 fighters repaired
 
 - Rebuild the 30 queued characters as jointed fighters: Heavy, Brawler, Staff, Archer and Javelin for all three factions, each with its own attacks, defences, skill, victory, kneeling and fallen poses. Arrows and javelins fly, land and stay on the ground; Javelin Fighters walk over to pick theirs up. Names are placeholders.
