@@ -65,7 +65,7 @@ const server = http.createServer((q, r) => {
       places: { healer: { name: 'Healing House', at: [201, 273], sign: [223, 104] }, requests: { name: 'Gathering Place', at: [841, 326], sign: [841, 160] }, train: { name: 'Training Yard', at: [800, 484], sign: [810, 372] },
         farm: { name: 'Farm', at: [292, 486], sign: [292, 386] }, arena: { name: 'Arena Gate', at: [640, 158], sign: [640, 62] } } } };
   });
-  for (const [k, data] of Object.entries(made.files)) fs.writeFileSync(`${out}/${k}.png`, Buffer.from(data, 'base64'));
+  for (const [k, data] of Object.entries(made.files)) fs.writeFileSync(k === 'garden-tender' ? `${__dirname}/helpers/garden-tender.png` : `${out}/${k}.png`, Buffer.from(data, 'base64'));
   fs.writeFileSync(out + '/village.json', JSON.stringify(made.info)); console.log(made.info.pieces.length, 'pieces');
   await browser.close(); server.close();
 });

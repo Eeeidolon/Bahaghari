@@ -1020,6 +1020,11 @@ func _open_village() -> void:
 	village.news = ""
 	if ended and ending.winner >= 0:
 		village.news = "Did you see it? %s beat %s in the arena." % [_name(ending.winner), _name(1 - ending.winner)]
+		village.guests = {}
+		if not picked[ending.winner] in DATU_FACTION:
+			village.guests.requests = picked[ending.winner]
+		if not picked[1 - ending.winner] in DATU_FACTION and picked[0] != picked[1]:
+			village.guests.healer = picked[1 - ending.winner]
 	crowd.set_enabled(false)
 	hide()
 	hud.hide()

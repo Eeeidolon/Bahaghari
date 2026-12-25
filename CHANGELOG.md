@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: open houses and redrawn villagers
+
+- The Healing House and the Gathering Place can be entered, each with the live game's rooms for all three factions. The healer and the storyteller are in; the last fight's loser rests with one and its winner boasts at the other.
+- Everyone in the village is rebuilt from their full-size live art: 57 mandirigmas and Datus, healer, storyteller and garden tender. No more flipping between walk pictures: legs swing from the hip and bend at the knee, feet roll from heel to toe and stay planted, arms, hair and capes follow, at every frame. Staffs and spears are whole in every view.
+- People are drawn 1.7 times larger indoors, in proportion to beds, tables and doors, and keep more distance when talking.
+- The single page went from 32.8 to 27.7 MB. `tools/export_rooms.cjs`, `tools/make_walkers.py`.
+- Validation: `tests/village.gd` for all three factions (now also into both houses, a word with everyone, and out) 0 problems; `tests/walk.gd` 60 walks drawn, planted feet slide 0; `tests/hud.gd` 1,652 moments, 0 problems; `tests/lodge.gd` checked; browser build at desktop and phone size without errors. Before the redraw: rules parity 8,100 bouts, 0 differ; soak runs 0 problems.
+
 ## 2026-12-25 — Godot prototype: a small village to walk in
 
 - The prototype now opens in one small village that fits on a single screen: Healing House, Gathering Place, Training Yard, garden and Arena Gate, rebuilt closer together from the live game's Olive Rattan pictures (tools/export_village.cjs).

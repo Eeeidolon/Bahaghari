@@ -1,6 +1,8 @@
-"""Everyone's walk through the village, from their own village sheets
-(art/sprites/unified/village): steadied, stepping with both feet, and with a drawn
-in-between after every pose; the last column stands. Three views; walking left is walking right mirrored.
+"""The figures of everyone in the village, from their own full-size sheets
+(art/sprites/unified/village, and the three helpers' from the exports). Each gets four
+cells: standing front, standing back, the side view without legs, and one leg. The game
+moves them by their joints (scripts/villager.gd), so there are no poses to flip between.
+art/village/figures.json says where the joints are.
 Needs pillow, numpy, scipy, opencv. From godot-prototype: python3 tools/make_walkers.py [ids]"""
 import json, os, sys
 import cv2
@@ -9,9 +11,20 @@ from PIL import Image, ImageFilter
 from scipy import ndimage as nd
 
 SHEETS, OUT = "../art/sprites/unified/village/", "art/village/"
-W, H, FOOT = 208, 232, 222  # working cell at the size of the sheets
+W, H, FOOT = 208, 232, 222  # one cell, at the full size of the live sheets
 VIEWS = (0, 1, 3)  # front, back, right
 KNEES = {"indigo-clay-brawler-a": VIEWS, "indigo-clay-spear-a": (0,), "datu-2": (1,)}  # views where they lift a knee high in every pose
+
+STAVES = {"datu-1": (79, 97)}  # carried on the near side
+HEMS = {"garden-tender": (3, 53), "healer": (3, 41), "requests": (3, 43), "datu-1": (1, 31)}  # pose, and how far the hem is from the bottom
+LEGS = {"datu-1": "indigo-clay-archer-b", "olive-rattan-spear-a": "olive-rattan-archer-b", "olive-rattan-spear-b": "olive-rattan-skirmisher-b",
+        "olive-rattan-staff-a": "olive-rattan-heavy-b", "olive-rattan-staff-b": "olive-rattan-skirmisher-b", "indigo-clay-spear-a": "indigo-clay-skirmisher-a",
+        "indigo-clay-spear-b": "indigo-clay-archer-b", "indigo-clay-staff-a": "indigo-clay-blade-a", "indigo-clay-staff-b": "indigo-clay-archer-b",
+        "rust-sand-spear-a": "rust-sand-archer-b", "rust-sand-spear-b": "rust-sand-shield-a", "rust-sand-staff-a": "rust-sand-archer-a", "rust-sand-staff-b": "rust-sand-shield-b",
+        "garden-tender": "olive-rattan-skirmisher-b", "healer": "olive-rattan-skirmisher-b", "requests": "olive-rattan-skirmisher-b"}  # a staff hides part of theirs: a clan mate's, to their height
+
+
+BOOK = open(SHEETS + "frames.js").read(); DATA = json.loads(BOOK[BOOK.index("{"):BOOK.rindex("}") + 1])
 
 
 def poses(im, info):
@@ -90,7 +103,7 @@ def standing(cells, view, shaft, high=False):
     behind, a step back and in shade from the side."""
     top = np.nonzero(cells[0][..., 3].any(1))[0][0]; tall = FOOT - top; side = np.arange(W) - W / 2 + .5; best = None
     far = np.mean([(c[int(FOOT - tall * .24):FOOT - 5, :, 3] > 0).mean(0) for c in cells], 0) * (np.abs(side) > tall * .14); staff = np.zeros(W, bool)
-    if shaft: staff = np.abs(np.arange(W) - far.argmax()) < 7
+    if shaft: staff = np.abs(np.arange(W) - far.argmax()) < 12
     near = (np.abs(side) < tall * .3) & ~staff
     if shaft: near &= (side < far.argmax() - W / 2) == (far.argmax() > W / 2)
     for c in cells:
@@ -118,50 +131,173 @@ def tidy(c):
     return c
 
 
-def between(a, b):
-    """The pose halfway from a to b, or None when it would smear."""
-    ga, gb = (cv2.cvtColor(flat(c), cv2.COLOR_RGB2GRAY) for c in (a, b)); dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); dis.setFinestScale(0)
-    gx, gy = np.meshgrid(np.arange(W, dtype="float32"), np.arange(H, dtype="float32")); warped = []
-    for one, two, c in ((ga, gb, a), (gb, ga, b)):
-        f = cv2.medianBlur(dis.calc(one, two, None), 5); f = -f / 2 # small moves: the way back is about the same
-        pre = c.astype("float32"); pre[..., :3] *= pre[..., 3:] / 255
-        warped.append(cv2.remap(pre, gx + f[..., 0], gy + f[..., 1], cv2.INTER_LINEAR))
-    torn = (np.abs(warped[0][..., 3] - warped[1][..., 3]) > 128)[FOOT - 60:]; torn = nd.binary_opening(torn, np.ones((3, 3))).sum()
-    if torn > 70: return None
-    alpha = (warped[0][..., 3] + warped[1][..., 3]) / 2; pick = np.abs(warped[0] - warped[1]).sum(2) > 150
-    mix = (warped[0] + warped[1]) / 2; mix[pick] = np.where(warped[0][pick][:, 3:] >= warped[1][pick][:, 3:], warped[0][pick], warped[1][pick])
-    solid = alpha > 120; out = np.zeros((H, W, 4), "uint8"); out[solid, :3] = np.clip(mix[solid, :3] / np.maximum(mix[solid, 3:] / 255, .3), 0, 255); out[solid, 3] = 255
+
+def runs(row):
+    """Stretches of filled pixels, as (first, last)."""
+    label, n = nd.label(row); return [(xs[0], xs[-1]) for xs in (np.nonzero(label == i)[0] for i in range(1, n + 1))]
+
+
+def free_staff(cells, tall):
+    """The pose whose staff stands clear in front of the legs, and the staff's columns there."""
+    best = None
+    for k, c in enumerate(cells):
+        last = [r[-1] for r in (runs(c[y, :, 3] > 0) for y in range(FOOT - int(tall * .2), FOOT - int(tall * .07))) if len(r) > 1]
+        if not last: continue
+        lo, hi = np.median(last, 0); good = [r for r in last if abs(r[0] - lo) < 3 and abs(r[1] - hi) < 3]
+        if 4 <= hi - lo <= 20 and (best is None or len(good) > best[0]): best = len(good), k, int(lo) - 1, int(hi) + 1
+    return best[1:]
+
+
+def side_parts(cells, who, shaft):
+    """The body without legs, and the front leg from the widest stride."""
+    top = np.nonzero(cells[0][..., 3].any(1))[0][0]; tall = FOOT - top; best = None; free = None
+    if who in HEMS:
+        k, up = HEMS[who]; hem = H - up; c = cells[k]; leg = c.copy(); leg[:hem + 2] = 0; keep = None
+        if who in STAVES: keep = slice(*STAVES[who]); leg[:, :keep.stop + 12] = 0
+        return close(c, hem, keep, c), tidy(leg), hem, tall, k
+    if shaft and who not in STAVES: free = free_staff(cells, tall)
+    for k, c in enumerate(cells):
+        body = c[..., 3] > 0
+        if who in STAVES: body[:, slice(*STAVES[who])] = False
+        elif shaft: # the staff ends on the instep; take it off above that
+            right = int(np.median([np.nonzero(body[y])[0][-1] for y in range(FOOT - int(tall * .3), FOOT - int(tall * .2))])); body[:FOOT - int(tall * .085), right - (free[2] - free[1]) + 1:] = False
+        for y in range(FOOT - int(tall * .06), FOOT - int(tall * .42), -1): # the gap between the legs ends at the hem
+            if len([r for r in runs(body[y]) if r[1] - r[0] > 4]) < 2: break
+        hem = y + 1; part, n = nd.label(body[hem + 2:FOOT + 1]); found = []
+        for i in range(1, n + 1):
+            ys, xs = np.nonzero(part == i)
+            if ys.max() + hem + 2 > FOOT - tall * .07 and len(ys) > 60: found.append((xs.mean(), i))
+        if len(found) < 2: continue
+        found.sort(); score = found[-1][0] - found[0][0] + (FOOT - hem) * .8
+        if best is None or score > best[0]: best = score, k, hem, part, found
+    if best is None: return None
+    _, k, hem, part, found = best; c = cells[k]; leg = np.zeros_like(c); m = np.zeros((H, W), bool); m[hem + 2:FOOT + 1] = part == found[-1][1]; leg[m] = c[m]; line = dark(c)
+    if shaft and who not in STAVES: # the shin's own edge where the staff was
+        for y in range(hem + 2, FOOT - int(tall * .085)):
+            xs = np.nonzero(leg[y, :, 3])[0]
+            if len(xs): leg[y, xs[-1] - 1:xs[-1] + 1, :3] = line
+        body, keep, k = cells[free[0]], slice(free[1], free[2] + 1), free[0]
+        return close(body, hem, keep, body), leg, hem, tall, k
+    legs = np.zeros((H, W), bool); legs[hem + 2:FOOT + 1] = np.isin(part, [f[1] for f in found]); legs[hem - 4:hem + 2] = legs[hem + 2:hem + 8].any(0) # and the stumps under the hem
+    keep = slice(*STAVES[who]) if who in STAVES else None
+    return close(c, hem, keep, c, legs), leg, hem, tall, k
+
+
+def dark(c):
+    return np.percentile(c[c[..., 3] > 0][:, :3], 2, axis=0).astype("uint8")
+
+
+def close(c, hem, keep, whole, legs=None):
+    """Takes the legs off and gives the hem an outline of its own."""
+    body = c.copy(); gone = legs
+    if gone is None: gone = np.zeros((H, W), bool); gone[hem + 2:] = True
+    gone = gone & (c[..., 3] > 0)
+    if keep is not None: gone[:, keep] = False
+    body[gone] = 0; edge = gone & nd.binary_dilation(body[..., 3] > 0, np.ones((3, 1)))
+    if keep is not None: edge[:, max(0, keep.start - 2):keep.stop + 2] = False
+    for y, x in zip(*np.nonzero(edge)): # the same cloth in deep shade
+        above = next((body[j, x, :3] for j in (y - 1, y - 2, y - 3) if whole[j, x, 3] and not gone[j, x]), dark(whole)); body[y, x] = [*(above * .4).astype("uint8"), 255]
+    return tidy(body)
+
+
+def joints(leg, y0, tall):
+    """The ankle (where the shin meets the foot), the middle of the shin at its top, and
+    the undersides of heel and toe: the foot may be drawn tilted."""
+    solid = leg[..., 3] > 0; rows = {y: r for y in range(y0, FOOT + 1) if (r := np.nonzero(solid[y])[0]).size}
+    thin = np.median([np.ptp(rows[y]) for y in list(rows)[:4]])
+    foot = next((y for y in rows if y > FOOT - tall * .2 and all(np.ptp(rows[j]) > thin * 1.3 + 2 for j in range(y, min(y + 4, max(rows) + 1)) if j in rows)), FOOT - int(tall * .08))
+    foot = min(foot, FOOT - int(tall * .06)); foot = max(foot, y0 + 2); row = rows[foot]; shin = [y for y in rows if y < foot] or [y0]
+    # The sole: the underside from heel to toe, without the steep backs of both.
+    down = np.nonzero(solid[foot:].any(0))[0]; low = [(int(x), int(foot + np.nonzero(solid[foot:, x])[0][-1])) for x in down]; hull = []
+    for p in low:
+        while len(hull) > 1 and (hull[-1][0] - hull[-2][0]) * (p[1] - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0]) >= 0: hull.pop()
+        hull.append(p)
+    flat_ = [e for e in zip(hull, hull[1:]) if abs(e[1][1] - e[0][1]) < .62 * (e[1][0] - e[0][0])]; (x0, y0_), (x1, y1_) = flat_[0][0], flat_[-1][1]
+    return [float(rows[shin[-1]].mean()), int(foot), float(rows[y0].mean()), x0, y0_, x1, y1_]
+
+
+def hip(body, hem, shaft):
+    """The middle of the clothes just above the hem."""
+    wide = [max(runs(body[y, :, 3] > 0), key=lambda r: r[1] - r[0]) for y in range(hem - 14, hem - 5)]; return float(np.median([sum(r) / 2 for r in wide]))
+
+
+def fill_up(leg, hem, tall):
+    """A thigh behind the skirt: the shin's rows carried on upward."""
+    out = leg.copy(); wide = {y: r for y in range(hem + 2, FOOT - int(tall * .085)) if (r := np.nonzero(leg[y, :, 3])[0]).size > 5}
+    if not wide: wide = {y: r for y in range(hem + 2, FOOT) if (r := np.nonzero(leg[y, :, 3])[0]).size > 5}
+    thin = min(np.ptp(r) for r in wide.values()); limit = max(thin * 1.4, tall * .1)
+    y0 = next(y for y in wide if all(np.ptp(wide[j]) <= limit for j in range(y, min(y + 3, max(wide) + 1)) if j in wide)); row = leg[y0 + 1]
+    out[:y0] = 0
+    for y in range(y0 - 1, y0 - int(tall * .2), -1): out[y] = row
+    return out, y0
+
+
+def whole_staff(out, cells):
+    """Seen from the front or behind: the staff from the pose that shows all of it."""
+    top = np.nonzero(cells[0][..., 3].any(1))[0][0]; tall = FOOT - top; high = range(FOOT - int(tall * .3), FOOT + 4); best = None
+    far = np.mean([(c[FOOT - int(tall * .24):FOOT - 5, :, 3] > 0).mean(0) for c in cells], 0) * (np.abs(np.arange(W) - W / 2) > tall * .14); at = int(far.argmax())
+    for c in cells:
+        found = {y: r for y in high for r in runs(c[y, :, 3] > 0) if r[0] <= at <= r[1] and 5 <= r[1] - r[0] <= 18}
+        if best is None or len(found) > len(best[1]): best = c, found
+    c, found = best; lo, hi = (int(np.median([r[k] for r in found.values()])) for k in (0, 1)); own = {y: r for y, r in found.items() if abs(r[0] - lo) < 4 and abs(r[1] - hi) < 4}
+    right = at > W / 2
+    for y in high:
+        near = [r for r in runs(out[y, :, 3] > 0) if r[1] >= lo - 2 and r[0] <= hi + 2]
+        if y not in own and y < max(own): y0 = min(own, key=lambda j: abs(j - y)); a, b = own[y0]; strip = c[y0, a:b + 1]
+        elif y in own: a, b = own[y]; strip = c[y, a:b + 1]
+        else: a, b, strip = lo, hi, None
+        for r in near:
+            if r[1] - r[0] < 20: out[y, r[0]:r[1] + 1] = 0 # what there was of it
+        if strip is not None: out[y, a:b + 1] = strip
     return tidy(out)
 
 
-def small(c):
-    """Half size, with crisp edges and a dark outline."""
-    a = c.astype(float); al = a[..., 3:] / 255; pool = lambda v: v.reshape(H // 2, 2, W // 2, 2, -1).mean((1, 3)); m = pool(al); col = pool(a[..., :3] * al) / np.maximum(m, 1e-3)
-    solid = m[..., 0] >= .5; out = np.zeros((H // 2, W // 2, 4), "uint8"); out[..., :3] = np.array(Image.fromarray(np.clip(col, 0, 255).astype("uint8")).filter(ImageFilter.UnsharpMask(1, 60, 0))); out[..., 3] = solid * 255; out[~solid] = 0
-    return out
+def figure(who, cells, shaft):
+    out = []; info = {"staff": bool(shaft)}
+    for v in (0, 1):
+        c = cells[v] if shaft else both_feet(cells[v], False)[0]; c = standing(c, v, shaft, v in KNEES.get(who, ())); out.append(whole_staff(c, cells[v]) if shaft else c)
+    parts = side_parts(cells[2], who, shaft)
+    if parts is None: raise SystemExit(who + ": no stride to take a leg from")
+    body, leg, hem, tall, k = parts
+    if who in LEGS: # another's leg, to their own height
+        lender = LEGS[who]; _, leg, h2, t2, _ = side_parts(steady(poses(Image.open(SHEETS + lender + ".png").convert("RGBA"), DATA[lender]["rows"][3])), lender, False)
+        k2 = tall / t2 * (.9 if who in HELPERS else 1); a = leg.astype("float32"); a[..., :3] *= a[..., 3:] / 255
+        a = cv2.warpAffine(a, np.float32([[k2, 0, W / 2 * (1 - k2)], [0, k2, FOOT * (1 - k2)]]), (W, H), flags=cv2.INTER_LINEAR); m = a[..., 3] > 127
+        leg = np.zeros((H, W, 4), "uint8"); leg[m, :3] = np.clip(a[m, :3] / (a[m, 3:] / 255), 0, 255); leg[m, 3] = 255; joint_hem = int(FOOT - (FOOT - h2) * k2)
+    else: joint_hem = hem
+    thigh, y0 = fill_up(leg, joint_hem, tall); leg[:y0] = 0; info |= {"tall": int(tall), "hem": int(hem), "top": int(y0), "ankle": joints(leg, y0, tall), "from": int(k), "hip": hip(body, hem, shaft)}
+    if who in HELPERS: info["size"] = .86 # these three were drawn larger
+    return np.hstack(out + [body, thigh]), info
 
 
 def thrifty(sheet):
     """No more colours than pixel art needs."""
-    solid = sheet[..., 3] > 0; im = Image.fromarray(sheet[solid][None, :, :3]); few = np.array(im.quantize(72, Image.MAXCOVERAGE, kmeans=3, dither=0).convert("RGB"))[0]
-    sheet[solid, :3] = few; return sheet
+    solid = sheet[..., 3] > 0; im = Image.fromarray(sheet[solid][None, :, :3]); sheet[solid, :3] = np.array(im.quantize(96, Image.MAXCOVERAGE, kmeans=3, dither=0).convert("RGB"))[0]
+    sheet[solid, 3] = 255; return sheet
 
 
-def walker(who, data):
-    im = Image.open(SHEETS + who + ".png").convert("RGBA"); rows = []; fixed = []; missed = 0
-    for v in VIEWS:
-        info = data[who]["rows"][v]; cells = steady(poses(im, info)); shaft = who == "datu-1" or "-spear-" in who or "-staff-" in who
-        if v != 3:
-            cells, did = both_feet(cells, shaft); fixed.append(did)
-        full = []
-        for k in range(8):
-            mid = between(cells[k], cells[(k + 1) % 8]); missed += mid is None; full += [cells[k], cells[k] if mid is None else mid]
-        full.append(standing(cells, v, shaft, v in KNEES.get(who, ())))
-        rows.append(np.hstack([small(c) for c in full]))
-    return thrifty(np.vstack(rows)), fixed + [missed]
+def helper(who):
+    """The three helpers only exist at half size: six steps in each view."""
+    im = Image.open(HELPERS[who]).convert("RGBA"); views = []
+    for v in range(3):
+        row = []
+        for k in range(6):
+            c = im.crop((k * 104, v * 116, k * 104 + 104, v * 116 + 116)); a = np.array(c).astype(float); a[..., :3] *= a[..., 3:] / 255
+            a = cv2.resize(a, (W, H), interpolation=cv2.INTER_CUBIC); m = a[..., 3] > 127; b = np.zeros((H, W, 4), "uint8"); b[m, :3] = np.clip(a[m, :3] / (a[m, 3:] / 255), 0, 255); b[m, 3] = 255
+            row.append(place(b, W // 2, np.nonzero(m.any(1))[0][-1]))
+        views.append(steady(row + row[:2]))
+    return views
 
+
+HELPERS = {"garden-tender": "tools/helpers/garden-tender.png", "healer": "tools/helpers/healer.png", "requests": "tools/helpers/requests.png"}
 
 if __name__ == "__main__":
-    s = open(SHEETS + "frames.js").read(); data = json.loads(s[s.index("{"):s.rindex("}") + 1]); os.makedirs(OUT, exist_ok=True)
-    for who in sys.argv[1:] or data:
-        sheet, fixed = walker(who, data); Image.fromarray(sheet).save(OUT + who + ".png", optimize=True); print(who, sheet.shape, fixed, os.path.getsize(OUT + who + ".png"))
+    data = DATA; os.makedirs(OUT, exist_ok=True)
+    book = OUT + "figures.json"; figures = json.load(open(book)) if os.path.exists(book) else {}
+    for who in sys.argv[1:] or list(data) + list(HELPERS):
+        shaft = who == "datu-1" or "-spear-" in who or "-staff-" in who
+        if who in HELPERS: cells = helper(who)
+        else:
+            im = Image.open(SHEETS + who + ".png").convert("RGBA"); cells = [steady(poses(im, data[who]["rows"][v])) for v in VIEWS]
+        sheet, figures[who] = figure(who, cells, shaft); Image.fromarray(thrifty(sheet)).save(OUT + who + ".png", optimize=True); print(who, figures[who])
+    json.dump(figures, open(book, "w"), separators=(",", ":"))

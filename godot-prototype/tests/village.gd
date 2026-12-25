@@ -42,10 +42,57 @@ func _init() -> void:
 		for i in 45:
 			v.step(1.0 / 60)
 		tidy.call()
+		if v.inside == place:
+			v._step_out()
+			v.step(0.0)
 		if v.near_place != place:
 			bad["never reached %s, stopped at %s" % [place, v.datu.position]] = true
 		print(place, " in ", snappedf(t / 60.0, 0.1), " s")
 		await shot.call(place)
+	# Into both houses by their signs, a word with everyone there, and out by the steps.
+	v.guests = {"healer": Fighter.data.order[v.faction * 19 + 8], "requests": Fighter.data.order[v.faction * 19 + 15]}
+	for room in ["healer", "requests"]:
+		var people := v.folk.size()
+		v.go_to(room)
+		var t := 0
+		while v.inside != room and t < 1800:
+			v.step(1.0 / 60)
+			t += 1
+		for i in 40:
+			v.step(1.0 / 60)
+		if v.inside != room:
+			bad["could not enter %s" % room] = true
+			continue
+		tidy.call()
+		await shot.call(room + "_room")
+		for one in v.folk:
+			v._stop_talking()
+			v.goal_person = one
+			t = 0
+			while v.talking != one and t < 900:
+				if v.goal_person == null:
+					v.goal_person = one
+				v.step(1.0 / 60)
+				t += 1
+				if not v.open_at(v.datu.position):
+					bad["the Datu is inside something in %s" % room] = true
+			if v.talking != one:
+				bad["could not reach %s in %s" % [one.id, room]] = true
+			for i in 20:
+				v.step(1.0 / 60)
+			if v.prompt_words.get_line_count() > 2 or not v.prompt.visible:
+				bad["%s says it badly" % one.id] = true
+			tidy.call()
+		await shot.call(room + "_talk")
+		v.go_to("door")
+		t = 0
+		while v.inside and t < 900:
+			v.step(1.0 / 60)
+			t += 1
+		for i in 30:
+			v.step(1.0 / 60)
+		if v.inside or v.folk.size() != people or not v.open_at(v.datu.position):
+			bad["did not come out of %s well" % room] = true
 	# Everyone has a word to say.
 	for one in v.folk:
 		v.goal_person = one

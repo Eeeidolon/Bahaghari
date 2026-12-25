@@ -2,29 +2,29 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bayb256works5"
-path="res://.godot/imported/garden-tender.png-427e6a2c42392c3b03858e1a57577170.ctex"
+uid="uid://beoubnvlcrfrl"
+path="res://.godot/imported/garden-tender.png-6b26c3bf6c043a6ec417e1fa5b46262e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/village_map/garden-tender.png"
-dest_files=["res://.godot/imported/garden-tender.png-427e6a2c42392c3b03858e1a57577170.ctex"]
+source_file="res://art/village/garden-tender.png"
+dest_files=["res://.godot/imported/garden-tender.png-6b26c3bf6c043a6ec417e1fa5b46262e.ctex"]
 
 [params]
 
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.85
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
