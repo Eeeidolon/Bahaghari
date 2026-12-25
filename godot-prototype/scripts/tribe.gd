@@ -26,17 +26,17 @@ static var folk := {} ## id -> {"level", "xp", "learned": {node: true}}
 static var saving := true
 
 
-## Everyone has the class's 18 points, shifted by one here and there, always the same way.
+## Everyone has the class's 30 points, shifted by one here and there, always the same way.
 static func born(id: String, type: String, leads: bool) -> Array:
-	var base: Array = [3, 3, 3, 3, 3, 3] if leads else BoutSim.BASELINES[type].duplicate()
+	var base: Array = BoutSim.PROFILES["datu" if leads else type].duplicate()
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(id)
 	var free := [0, 1, 2, 3, 4, 5]
 	for k in 1 + dice.randi() % 2:
-		var up := free.filter(func(i): return base[i] < 5)
+		var up := free.filter(func(i): return base[i] < 10)
 		var more: int = up[dice.randi() % up.size()]
 		free.erase(more)
-		var down := free.filter(func(i): return base[i] > 0)
+		var down := free.filter(func(i): return base[i] > 1)
 		var less: int = down[dice.randi() % down.size()]
 		free.erase(less)
 		base[more] += 1

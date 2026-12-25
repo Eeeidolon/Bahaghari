@@ -40,7 +40,7 @@ func _wins(kind: String, type: String, skills: Array, steps: Array) -> float:
 	for seed_value in FIGHTS:
 		for side in 2:
 			var mine := {"name": "A", "type": type, "personality": 1, "stance": "balanced", "skills": skills}
-			var own: Array = [3, 3, 3, 3, 3, 3] if kind == "datu" else BoutSim.BASELINES[type].duplicate()
+			var own: Array = BoutSim.PROFILES[kind].duplicate()
 			for step in steps:
 				own[step] += 1
 			mine["leads" if kind == "datu" else "attributes"] = own
@@ -48,7 +48,7 @@ func _wins(kind: String, type: String, skills: Array, steps: Array) -> float:
 				mine.isDatu = true
 				mine.faction = ["olive-rattan", "indigo-clay", "rust-sand"][seed_value % 3]
 			var foe: String = classes[seed_value % 9]
-			var other := {"name": "B", "type": foe, "personality": 1, "stance": "balanced", "attributes": BoutSim.BASELINES[foe]}
+			var other := {"name": "B", "type": foe, "personality": 1, "stance": "balanced", "attributes": BoutSim.PROFILES[foe]}
 			won += int(BoutSim.new([mine, other] if side == 0 else [other, mine], seed_value * 977 + 5).simulate().winner == side)
 	return 100.0 * won / (FIGHTS * 2)
 
@@ -58,7 +58,7 @@ func _rules() -> void:
 		var leads: bool = id.begins_with("datu")
 		var type: String = Fighter.data.bodies[id].style
 		var all := Tribe.born(id, type, leads)
-		_check(all.reduce(func(x, y): return x + y) == 18 and all.min() >= 0 and all.max() <= 5, "18 points " + id)
+		_check(all.reduce(func(x, y): return x + y) == 30 and all.min() >= 1 and all.max() <= 10, "30 points " + id)
 		_check(all == Tribe.born(id, type, leads), "same every time " + id)
 	_check(Tribe.nodes().size() == 48, "48 places")
 	for kind in Talents.TREES:

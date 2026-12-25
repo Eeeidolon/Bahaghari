@@ -18,6 +18,23 @@ const CLASSES := {
 const MOVEMENT := {"shield": 0.78, "spear": 1.0, "blade": 1.0, "skirmisher": 1.2, "heavy": 0.8, "brawler": 1.12, "staff": 1.0, "archer": 1.0, "javelin": 1.0}
 const BASELINES := {"blade": [3, 2, 4, 3, 4, 2], "spear": [4, 2, 2, 3, 4, 3], "shield": [2, 1, 3, 3, 4, 5], "skirmisher": [3, 5, 3, 4, 2, 1],
 	"heavy": [2, 1, 4, 2, 5, 4], "brawler": [3, 3, 4, 2, 3, 3], "staff": [4, 2, 2, 5, 2, 3], "archer": [5, 2, 3, 4, 2, 2], "javelin": [4, 3, 4, 3, 3, 1]}
+## The prototype's own classes: 30 points each, from 1 to 10, in the same order: Talas,
+## Liksi, Bagsik, Loob, Lakas, Tatag. The same points mean the same numbers for everyone,
+## so what a class is good and bad at comes from here. A Datu is even in all six.
+const PROFILES := {
+	"shield": [3, 1, 3, 9, 4, 10],
+	"skirmisher": [5, 10, 7, 3, 2, 3],
+	"spear": [7, 3, 2, 6, 6, 6],
+	"blade": [5, 3, 7, 4, 7, 4],
+	"heavy": [3, 1, 4, 3, 10, 9],
+	"brawler": [4, 7, 9, 2, 3, 5],
+	"staff": [7, 4, 3, 9, 3, 4],
+	"archer": [10, 6, 5, 2, 4, 3],
+	"javelin": [6, 5, 6, 2, 8, 3],
+	"datu": [5, 5, 5, 5, 5, 5],
+}
+## Damage of the class's weapon in average hands (5 Lakas).
+const WEIGHT := {"shield": 10.5, "skirmisher": 9.65, "spear": 9.35, "blade": 10.5, "heavy": 10.9, "brawler": 9.9, "staff": 10.35, "archer": 7.8, "javelin": 7.9, "datu": 11.6}
 const STANCES := {
 	"aggressive": {"force": 1.16, "defense": -0.075, "tempo": 0.96, "pressure": 0.16},
 	"balanced": {"force": 1.0, "defense": 0.0, "tempo": 1.0, "pressure": 0.07},
@@ -80,9 +97,9 @@ const LEADERSHIP := {"olive-rattan": "rally", "indigo-clay": "measuredCounter", 
 ## the time to draw. Arrows are light and quick, a javelin is slow and hits twice as hard.
 const RANGED := {
 	"archer": {"close": 0.70, "shot": 1.35, "caught": [0.06, 0.05], "pace": 0.8},
-	"javelin": {"close": 0.60, "shot": 3.4, "caught": [0.08, 0.06], "pace": 1.1},
+	"javelin": {"close": 0.60, "shot": 3.75, "caught": [0.06, 0.05], "pace": 1.15},
 }
-const MOST := 0.6 ## of the full health is the most one shot can take
+const MOST := 0.7 ## of the full health is the most one shot can take
 ## Who is hard to shoot: a long shaft knocks shots aside, a blade cuts some down, and an
 ## archer knows when to step aside. Added to blocking, for archers to dodging.
 const AGAINST_SHOTS := {"spear": 0.16, "blade": 0.08, "archer": 0.16}
@@ -176,11 +193,13 @@ static func stats(f: Dictionary) -> Dictionary:
 	# A Datu's own numbers come as "leads": the live game averages the team's instead.
 	var leads: bool = f.get("isDatu", false)
 	var own: Array = f.get("leads" if leads else "attributes", [])
+	if not live:
+		return _numbers(f, base, stance, own, "datu" if leads else f.type)
 	var d := []
 	for i in 6:
 		d.append(0 if own.is_empty() else own[i] - (3 if leads else BASELINES[f.type][i]))
 	return {
-		"max_hp": js_round(base.hp * (1 + d[5] * (0.025 if live else 0.035))),
+		"max_hp": js_round(base.hp * (1 + d[5] * 0.025)),
 		"attack": base.attack * stance.force * (1 + d[4] * 0.04),
 		"accuracy": d[0] * 0.02,
 		"combo_force": 1 + d[2] * 0.065,
@@ -190,9 +209,30 @@ static func stats(f: Dictionary) -> Dictionary:
 		"windup": js_round(maxf(220, base.windup * stance.tempo)),
 		"recovery": js_round(maxf(520, base.recovery * stance.tempo)),
 		"reach": base.reach,
-		"shot_force": 1.0 if live or not RANGED.has(f.type) or leads else 1 + d[2] * 0.04, # and gives it force
-		"draw": 1.0 if live else clampf(1 - d[2] * 0.07, 0.6, 1.3) * RANGED.get(f.type, {}).get("pace", 1.0), # fierceness hurries a shot
+		"shot_force": 1.0,
+		"draw": 1.0,
 		"pressure": base.pressure + stance.pressure + (0.025 + d[2] * 0.05 if f.has("attributes") or f.get("isDatu", false) else f.personality * 0.025),
+	}
+
+
+## What the six attributes come to. Speed and reach belong to the class and its weapon.
+static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: Array, kind: String) -> Dictionary:
+	var p: Array = own if own else PROFILES[kind]
+	var shoots: bool = RANGED.has(kind)
+	return {
+		"max_hp": js_round(32 + p[5] * 2.4),
+		"attack": WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
+		"accuracy": (p[0] - 5) * 0.025,
+		"combo_force": 1 + (p[2] - 5) * 0.05,
+		"dodge": maxf(0.03, 0.03 + p[1] * 0.026 + stance.defense),
+		"guard": maxf(0.05, 0.04 + p[3] * 0.026 + stance.defense),
+		"interval": js_round(maxf(1250, base.interval * stance.tempo)),
+		"windup": js_round(maxf(220, base.windup * stance.tempo)),
+		"recovery": js_round(maxf(520, base.recovery * stance.tempo)),
+		"reach": base.reach,
+		"shot_force": 1 + (p[2] - 5) * 0.04 if shoots else 1.0, # fierceness gives a shot force
+		"draw": clampf(1 - (p[2] - 5) * 0.07, 0.5, 1.3) * RANGED[kind].pace if shoots else 1.0, # and hurries it
+		"pressure": 0.095 + (p[2] - 5) * 0.03 + stance.pressure,
 	}
 
 
@@ -737,6 +777,8 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var thrust_vs_shield := id == "spearThrust" and target_type == "shield"
 	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else ((0.43 if id == "overhead" else 0.32) * units[a].combo_force if step > 1 else 0.43)
 	var match_up := 1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else (1.12 if jab_vs_brawler else (1.16 if id == "staffJab" and target_type == "blade" else 1.0)))
+	if shot and not live and target_type == "shield" and _trait(a, "archer"):
+		match_up *= 1.3 # slow and heavy: an arrow past the shield strikes true
 	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost * _range_force(fighters[a].type, id) * (units[a].shot_force if shot else 1.0)))
 	if shot and not live:
 		damage = mini(damage, int(units[b].max_hp * MOST))

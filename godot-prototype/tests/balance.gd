@@ -6,7 +6,7 @@ extends SceneTree
 const SHOTS := ["aim", "quickShot", "cast"]
 
 func _man(type: String, up := -1, by := 3) -> Dictionary:
-	var own: Array = BoutSim.BASELINES[type].duplicate()
+	var own: Array = BoutSim.PROFILES[type].duplicate()
 	if up >= 0:
 		own[up] += by
 	return {"name": type, "type": type, "personality": 1, "stance": "balanced", "attributes": own}

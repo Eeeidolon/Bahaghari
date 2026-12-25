@@ -484,6 +484,10 @@ func _fighter_page() -> void:
 
 	_board(body, Rect2(640, 70, 628, 318))
 	_text(body, Rect2(672, 94, 300, 32), "Attributes", 24, GOLD, BOLD)
+	if not leads: # what the class is made for
+		var order := range(6)
+		order.sort_custom(func(p, q): return BoutSim.PROFILES[type][p] > BoutSim.PROFILES[type][q])
+		_text(body, Rect2(830, 98, 414, 26), "%ss lead in %s and %s" % [titles[type], Tribe.ATTRIBUTES[order[0]][0], Tribe.ATTRIBUTES[order[1]][0]], 16, STRAW, PLAIN, HORIZONTAL_ALIGNMENT_RIGHT)
 	var born := Tribe.born(who, type, leads)
 	var now := Tribe.attributes(who, type, leads)
 	for row in 6:
@@ -493,7 +497,7 @@ func _fighter_page() -> void:
 		_text(body, Rect2(714, y - 2, 110, 26), Tribe.ATTRIBUTES[a][0], 20, IVORY, BOLD)
 		_text(body, Rect2(714, y + 18, 110, 20), Tribe.ATTRIBUTES[a][1], 14, STRAW)
 		for k in maxi(10, now[a]): # beads: those earned in the tree are gold
-			_picture(body, art("pip" if k >= now[a] else ("pip_gold" if k >= born[a] else "pip%d" % f)), Vector2(816 + k * 20, y + 8), 1.9)
+			_picture(body, art("pip" if k >= now[a] else ("pip_gold" if k >= born[a] else "pip%d" % f)), Vector2(816 + k * 200.0 / maxi(10, now[a]), y + 8), 1.9)
 		_text(body, Rect2(1016, y + 2, 34, 28), str(now[a]), 22, GOLD if now[a] > born[a] else IVORY, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		_text(body, Rect2(1062, y + 4, 182, 26), Tribe.worth(who, type, leads, a), 18, IVORY)
 
@@ -509,13 +513,14 @@ func _fighter_page() -> void:
 
 	_board(body, Rect2(950, 398, 318, 310))
 	_text(body, Rect2(982, 422, 240, 32), "Attacks", 24, GOLD, BOLD)
-	var force: float = BoutSim.CLASSES[type].attack * (1 + (now[4] - (3 if leads else BoutSim.BASELINES[type][4])) * 0.04)
+	var u := BoutSim.stats({"type": type, "personality": 1, "isDatu": leads, "leads" if leads else "attributes": now})
+	var force: float = u.attack
 	if leads:
 		_attack(0, "Leader's strike", "thrust" if Fighter.data.bodies[who].style == "spear" else "cut", force * 0.43)
 	else:
 		for k in MOVES[type].size():
 			var id: String = MOVES[type][k]
-			_attack(k, ATTACKS[id][0], ATTACKS[id][1], BoutSim.average(type, id, force) * (1 + (now[2] - BoutSim.BASELINES[type][2]) * 0.04 if BoutSim.WEAPONS[id].max > 100 else 1.0))
+			_attack(k, ATTACKS[id][0], ATTACKS[id][1], BoutSim.average(type, id, force) * (u.shot_force if BoutSim.WEAPONS[id].max > 100 else 1.0))
 
 
 func _attack(row: int, words: String, kind: String, damage: float) -> void:

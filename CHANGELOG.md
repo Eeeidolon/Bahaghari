@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: classes with really different attributes
+
+- Every class has its own 30 points from 1 to 10 (BoutSim.PROFILES), with clear strengths and weaknesses, in place of 18 points from 0 to 5. Each fighter still differs a little from the class.
+- The points now decide health, damage, dodging, blocking, landing hits and combos, by one rule for everyone. Before, those came from separate class numbers and Talas gave every class the same chance to hit. Attack speed and reach still belong to the class.
+- Each class's weapon strength (WEIGHT) was tuned so that all nine stay even. Arrows that get past a Shield Fighter's shield hit 30% harder.
+- One shot may now take up to 70% of full health (60% before), so javelin skills are not wasted.
+- The fighter's page names the two attributes the class leads in, and its beads fit past 10 points.
+- The live game's rules are unchanged (BoutSim.live).
+- Validation: tests/balance.gd puts all classes between 47% and 52% wins (44% to 57% before); 8,100 live-rule bouts match with no difference; 171 full fights at 60 fps with no problems; tests/tribe.gd, lodge.gd and hud.gd pass; web export opened in Chromium at desktop and phone sizes.
+
 ## 2026-12-25 — Godot prototype: light arrows, heavy javelins
 
 - An arrow now takes about 10 health and a thrown javelin about 20; before they were close together (13.5 and 15). Archers draw faster to make up for it, Javelin Fighters draw a little slower and are weaker when caught.
