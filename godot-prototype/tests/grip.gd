@@ -4,7 +4,9 @@ extends SceneTree
 ## godot --headless --path . --script tests/grip.gd
 
 func _init() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+	Fighter.add_new_people()
+	var data := Fighter.data
 	var failed := 0
 	for id in data.bodies:
 		var body: Dictionary = data.bodies[id].duplicate()

@@ -5,13 +5,14 @@ extends Node2D
 
 const ART := 1.6 ## arena pixels per art pixel: change this to resize the fighters
 const SIZE := ART / 2.56 ## footwork, effects and labels were tuned at 2.56
-const GRID := Vector2i(256, 236) ## pixel picture size
-const GROUND := Vector2(98, 176) ## where the feet are in it
+const GRID := Vector2i(288, 264) ## pixel picture size
+const GROUND := Vector2(110, 204) ## where the feet are in it
 
 static var data: Dictionary = {}
 
 var id := ""
 var type := "blade" ## fighting style
+var tall := 1.0 ## height next to the others; drawn with more pixels, not bigger ones
 var facing := 1.0
 var held := "weapon" ## weapon, sidearm or nothing
 var carried := 9
@@ -34,6 +35,15 @@ var cloth := 0.0
 var cloth_speed := 0.0
 
 
+## People made from layers by tools/make_layers.py, while they are on trial.
+static func add_new_people() -> void:
+	const FROM := "res://art/new_people.json"
+	if FileAccess.file_exists(FROM):
+		var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROM))
+		for key in ["parts", "bodies"]:
+			(data[key] as Dictionary).merge(made[key])
+
+
 ## `who` is a roster id such as "rust-sand-shield-b". Can be called again to change fighter.
 func setup(who: String, side: float) -> void:
 	if data.is_empty():
@@ -44,6 +54,7 @@ func setup(who: String, side: float) -> void:
 	for point in ["near", "far", "neck"]:
 		body[point] = Vector2(body[point][0], body[point][1])
 	type = body.style
+	tall = body.get("tall", 1.0)
 	puppet.type = type
 	puppet.body = body
 	puppet.parts = data.parts[id]
@@ -90,7 +101,7 @@ func plant() -> void:
 
 
 func _home(i: int) -> Vector2:
-	return position + Vector2(facing * pose.feet[i], -1.6 if i == 0 else 1.6) * ART
+	return position + Vector2(facing * pose.feet[i] * tall, -1.6 if i == 0 else 1.6) * ART
 
 
 ## Feet stay planted on the ground and only travel by stepping.
@@ -143,6 +154,13 @@ func animate(delta: float, next_position: Vector2) -> void:
 ## Shoulder, hand and weapon geometry for a pose. Also used to place the fighters
 ## so that the drawn weapon really touches.
 func arm_points(p: Dictionary) -> Dictionary:
+	var points := _arm_points(p)
+	for k in ["shoulder", "hand", "tip", "near"]:
+		points[k] *= tall
+	return points
+
+
+func _arm_points(p: Dictionary) -> Dictionary:
 	var turn := deg_to_rad(p.lean)
 	var shoulder := Puppet.far_shoulder(p, body, turn)
 	var hand: Vector2 = Puppet.weapon_hand(p, body, turn)
@@ -181,7 +199,7 @@ func refresh() -> void:
 	puppet.flash = 1.0 if flash > 0.45 else 0.0
 	puppet.walk = signf(velocity.x * facing)
 	for i in 2:
-		var at: Vector2 = (feet[i] - position) / ART
+		var at: Vector2 = (feet[i] - position) / ART / tall
 		at.x *= facing
 		var lift := 0.0
 		if swing[i] != null:
@@ -196,7 +214,8 @@ func refresh() -> void:
 	picture.scale.x = ART * facing * wide
 	picture.position.x = -GROUND.x * picture.scale.x
 	puppet.rotation = -TAU * fmod(pose.flip, 1.0)
-	puppet.position = GROUND + pose.hip - (pose.hip as Vector2).rotated(puppet.rotation)
+	puppet.scale = Vector2.ONE * tall
+	puppet.position = GROUND + (pose.hip - (pose.hip as Vector2).rotated(puppet.rotation)) * tall
 	puppet.queue_redraw()
 	queue_redraw()
 
@@ -204,4 +223,4 @@ func refresh() -> void:
 func _draw() -> void:
 	var lying: float = pose.flat
 	draw_set_transform(Vector2(lerpf(0, -8, lying) * ART * facing, lying * 6), 0, Vector2(1, 0.3))
-	draw_circle(Vector2.ZERO, lerpf(22 + pose.pin * 4, 50, lying) * ART * (1.0 - minf(pose.air, 30) * 0.014), Color(0.16, 0.05, 0.08, 0.32))
+	draw_circle(Vector2.ZERO, lerpf(22 + pose.pin * 4, 50, lying) * ART * tall * (1.0 - minf(pose.air, 30) * 0.014), Color(0.16, 0.05, 0.08, 0.32))

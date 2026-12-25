@@ -436,16 +436,8 @@ def neck(who, parts):
             if abs(x + .5 - 6) <= half: im[y + PAD, x + PAD] = (*(skin * (.92 if x < 5 else .8 if x < 8 else .68)).astype(int), 255)
     return im, (6, 14), (6, 6)
 
-def one(who):
-    parts, body = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
-    lender = MORE.get(who, {}).get("upper_from") # a whole bare arm, where the sheet only shows a covered one
-    if lender: parts["near_upper"] = other(lender, MORE[lender])[0]["near_upper"]
-    lender = MORE.get(who, {}).get("fore_from") # a forearm and fist, where the sheet shows no hand
-    if lender: parts["near_fore"] = other(lender, MORE[lender])[0]["near_fore"]
-    parts["neck"] = neck(who, parts)
-    swap = SWAPS.get(SHEETS[who]["number"], {})
-    frames = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
-    Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, max(f[1] + f[3] for f in frames))).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
+def pack(parts):
+    """Outlines every part and lays them all on one picture."""
     meta, layers = {}, []
     for name, (im, a, b) in parts.items():
         solid = im[..., 3] > 127
@@ -466,8 +458,21 @@ def one(who):
         meta[name][kind] = [x, y]; spots.append((im, x, y)); x += w + 8; row = max(row, h)
     atlas = np.zeros((y + row, W, 4), np.uint8)
     for im, x, y in spots: atlas[y:y + im.shape[0], x:x + im.shape[1]] = im
-    Image.fromarray(atlas).save(OUT + who + "_parts.png", optimize=True)
     for limb in ("upper", "fore"): meta["far_" + limb] = meta["near_" + limb]
+    return meta, Image.fromarray(atlas)
+
+def one(who):
+    parts, body = (FIRST[who][0](), FIRST[who][1]) if who in FIRST else other(who, MORE[who])
+    lender = MORE.get(who, {}).get("upper_from") # a whole bare arm, where the sheet only shows a covered one
+    if lender: parts["near_upper"] = other(lender, MORE[lender])[0]["near_upper"]
+    lender = MORE.get(who, {}).get("fore_from") # a forearm and fist, where the sheet shows no hand
+    if lender: parts["near_fore"] = other(lender, MORE[lender])[0]["near_fore"]
+    parts["neck"] = neck(who, parts)
+    swap = SWAPS.get(SHEETS[who]["number"], {})
+    frames = [SHEETS[who]["frames"][swap.get(i, i)] for i in range(24)]
+    Image.open(ROSTER + who + ".png").convert("RGBA").crop((0, 0, 1536, max(f[1] + f[3] for f in frames))).quantize(200, Image.Quantize.FASTOCTREE).save(OUT + who + "_original.png", optimize=True)
+    meta, atlas = pack(parts)
+    atlas.save(OUT + who + "_parts.png", optimize=True)
     return meta, body, frames
 
 def main():

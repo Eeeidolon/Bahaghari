@@ -18,6 +18,7 @@ Open this folder in Godot 4.8 and press Play. **Change fighter** and
 | `scripts/shots.gd` | Arrows and javelins in flight and on the ground |
 | `scripts/main.gd` | Fight timing, footwork, camera, interface |
 | `tools/cut_parts.py` | Cuts the roster sprites into parts, repairs erased pixels, adds faces, packs `art/*_parts.png` (run from the repository root) |
+| `tools/make_layers.py` | On trial: puts new mandirigmas together from layers; `tests/new_people.gd` takes their picture |
 | `tools/roster.py` | Where to cut each fighter: outlines, joints and hand repairs |
 | `tools/pack_single_page.py` | Packs the web export into one HTML file |
 

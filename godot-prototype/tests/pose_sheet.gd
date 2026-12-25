@@ -11,6 +11,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	var who := a[1].split(",")
 	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+	Fighter.add_new_people()
 	var shots := []
 	var big := float(a[3]) if a.size() > 3 else 1.0
 	var across := int(12 / big)

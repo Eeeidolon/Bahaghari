@@ -53,6 +53,12 @@ Attributes are a later combat-depth layer, not a replacement for fixing engageme
 - Set baselines for Heavy Fighter, Brawler, Staff Fighter, and any later classes after their combat roles and tradeoffs are agreed. For faction-specific looks and Mandirigma variants, retain class baselines unless a separately balanced character-growth system is approved.
 - Later progression may vary individual attributes through training, injury, or recruitment only after the base effects are readable and balanced.
 
+### Mandirigmas made from layers (Godot prototype, player's direction)
+
+- New mandirigmas are put together from separate pieces: build, face, hair, beard, clothes, wraps and weapon, picked at random by rules. The art style must not change, and redrawing pieces and weapons is allowed as long as they keep their identity.
+- Three builds: Heavy always big; Shield and Brawler sometimes; the others slim or medium. A big body has a big head. Heavy Fighters are clearly taller and broader than everyone else, because that is who they are; everyone else differs only a little in height, also within a class, so nobody looks like a dwarf. Size gives no hidden bonus.
+- Order of work, each waiting for the player's yes: (1) the Olive Rattan look trial, (2) three full sets of movements for each of the nine classes, one class first as a sample, (3) every current mandirigma and Datu rebuilt from the new pieces, one village at a time, still recognizable, with the current versions kept until approved, (4) names, traits and the campaign, (5) equipment that uses the same weapon pieces.
+
 ### Attack types, distinct move animations, and equipment upgrades
 
 Plan this layer only after the player is satisfied with engagement and core fight feel. Attack type and gear effects are proposals to discuss and balance, not final rules or implementation authorization.

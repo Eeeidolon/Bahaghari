@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-25 — Godot prototype: mandirigmas from layers, look trial
+
+- `tools/make_layers.py` puts new Olive Rattan mandirigmas together from pieces: ten faces, thirteen ways to wear hair, beards, a hat and headbands from the existing art, and newly painted clothes, blades, axes and shields in the same colors and pixel size. Three builds share the joints and movements; big bodies get bigger heads and necks. New Heavy Fighters stand about a sixth taller than the others, who differ a little from each other, also within a class.
+- Rules keep the pieces sensible: who can be big, no brimmed hats or long beards in the way of a bow.
+- This is a trial. No fighter in the game has changed, and nothing new appears in it yet. The plan is in `ROADMAP.md`.
+- Validation: 720 random people of all nine classes, all different, no loose pieces, gaps or broken build rules; hands stay on long weapons in every move; body parts checked through every move for twelve people of all builds; the current fighters' pieces come out exactly as before (10 of 57 compared); 171 full fights with the current fighters, 0 problems.
+
 ## 2026-12-25 — Godot prototype: Tag-ani, the harvest, and a new year
 
 - The campaign has its third season. Finished Tag-ulan saves continue into it with team, food, gold, friends and grudges.

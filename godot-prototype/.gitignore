@@ -3,3 +3,5 @@ build/
 *.import
 !art/*.import
 __pycache__/
+art/new-*
+art/new_people.json

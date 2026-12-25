@@ -35,6 +35,7 @@ class Marked extends Puppet:
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
+	Fighter.add_new_people()
 	var view := SubViewport.new()
 	view.size = Vector2i(CELL.x * ACROSS, CELL.y * ACROSS)
 	view.transparent_bg = true
