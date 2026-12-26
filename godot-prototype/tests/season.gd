@@ -121,14 +121,14 @@ func _plans() -> void:
 	s.offers = []
 	Season.choose_trainee(s.team[1])
 	Season.focus("farm")
-	_check(not Season.begin_day() and s.day == 2 and s.food in [6 + 5 - 2, 6 + 5 - 1] and [0, 1, 2].all(func(k): return xp.call(k) == 2), "most effort on the farm, the village eats, and everyone learns")
+	_check(not Season.begin_day() and s.day == 2 and s.food in [6 + 5 - 2, 6 + 5 - 1] and [0, 1, 2].all(func(k): return xp.call(k) == 5), "most effort on the farm, the village eats, and everyone learns")
 	s.offers = []
 	Season.focus("train")
 	var food: int = s.food
 	Season.begin_day()
-	_check(s.food >= food and s.plan.train == s.team[1] and xp.call(1) == 2 + 16 and xp.call(0) == 4, "most effort on one, and the farm still feeds everyone")
+	_check(s.food >= food and s.plan.train == s.team[1] and xp.call(1) == 5 + 16 and xp.call(0) == 10, "most effort on one, and the farm still feeds everyone")
 	Care.gold = 100
-	_check(Season.improve() and not Season.improve() and Care.gold == 40 and Season.lesson() == 20 and Season.daily() == 3, "a better yard")
+	_check(Season.improve() and not Season.improve() and Care.gold == 40 and Season.lesson() == 20 and Season.daily() == 7, "a better yard")
 	s.yard = 0
 	Season.focus("rest")
 	_check(s.plan.focus == "train", "nobody is hurt, so nothing to rest from")

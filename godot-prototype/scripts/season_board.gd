@@ -632,7 +632,7 @@ func who(what: String, k := 0) -> void:
 			who("train"))
 		yard.name = "yard"
 		yard.disabled = not more or Care.gold < Season.YARD[Season.s.yard]
-		_line(l, Rect2(LEFT + 304, 616, 450, 28), "Training yard %d of 3. Better: +4 for this one, +1 for all, every day." % (Season.s.yard + 1) if more else "Training yard 3 of 3.", 15, Lodge.STRAW)
+		_line(l, Rect2(LEFT + 304, 616, 450, 28), "Training yard %d of 3. Better: +4 for this one, +2 for all, every day." % (Season.s.yard + 1) if more else "Training yard 3 of 3.", 15, Lodge.STRAW)
 	elif Season.harvest():
 		var o: Dictionary = Season.s.offers[k]
 		stake = stake and Season.can_stake(o)

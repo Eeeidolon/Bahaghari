@@ -1,5 +1,10 @@
 # Change history
 
+## 2026-12-26 — Godot prototype: more experience every day
+
+- Every mandirigma gains 5 experience a day instead of 2, and each training yard improvement adds 2 for everyone instead of 1. The chosen one still gains 16 on a day of training.
+- Validation: daily plan and season rules, simulated years, the seasons played through their screens, and the packed page in Chromium.
+
 ## 2026-12-26 — Godot prototype: a day has room for everything
 
 - Every campaign day now has everything in it: all mandirigmas gain experience, the farm gives food, the village eats, the hurt heal, and one challenge can be answered. The player says what gets the most effort, and that brings clearly more: 16 experience for one chosen mandirigma, 3 to 4 food more from the farm in dry weather, healing twice as fast, or 10 gold and 8 experience more from a fight.

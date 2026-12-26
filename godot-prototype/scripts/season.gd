@@ -769,7 +769,7 @@ static func lesson() -> int:
 
 ## And for everyone, every day.
 static func daily() -> int:
-	return 2 + int(s.yard) + (3 if s.teacher else 0)
+	return 5 + 2 * int(s.yard) + (3 if s.teacher else 0)
 
 
 ## A better training yard, for as long as the village stands.
