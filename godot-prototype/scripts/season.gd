@@ -2,8 +2,8 @@ class_name Season
 extends RefCounted
 ## The campaign "Three Seasons, One Honor". Tagtanim is the planting,
 ## Tag-ulan the rain, with weather, hunger and storms, and Tag-ani the harvest, which ends with
-## Datu against Datu and how the year is remembered. Each has eight days with one thing to
-## do on each, then a feast. After the harvest a new year begins, harder than the last. Only rules here; the boards are in
+## Datu against Datu and how the year is remembered. Each has eight days, and on every
+## one the whole village works, with the most effort where you say; then a feast. After the harvest a new year begins, harder than the last. Only rules here; the boards are in
 ## season_board.gd. The campaign keeps its own levels, gold and injuries (Tribe.book), so
 ## Quick Fight's stay as they are.
 ## Everything is in `s`, plain enough to be written down as it is.
@@ -18,18 +18,21 @@ const SEASONS := ["Tagtanim", "Tag-ulan", "Tag-ani"]
 const MOST := [[4, 6, 6], [6, 7, 8]] ## mandirigmas by the end of each, in the first year and later
 const OPEN := 3 ## messengers waiting at once
 const VISITOR := [5, 14, 24] ## honor that brings one
-const FEAST := 6 ## food for a table people talk about
+const FEAST := 12 ## food for a table people talk about
 const DRIZZLE := 0
 const HEAVY := 1
 const STORM := 2
 const SKIES := ["Drizzle", "Heavy rain", "Storm"]
 const HUNGRY := 0.97 ## of one's strength
 const CATCH := [[0.05, 0.2, 0.4, 0.35], [0.2, 0.35, 0.3, 0.15]] ## how likely 0 to 3 fish are
+const BITE := [0.5, 0.25] ## and that one bites while everyone is busy elsewhere
 const SHARE := 3 ## food for a village that lost its own
 const ROOF := 20 ## gold
 const GUESTS := 2 ## food for travelers
 const LOST := 2 ## food the flooded rows take
-const FIELD := 14 ## baskets of rice waiting at the harvest
+const YARD := [60, 120] ## gold for a better training yard
+const FIELD := 40 ## baskets of rice waiting at the harvest
+const CHEER := [10, 8] ## gold and experience more when the whole village comes along to a fight
 const GIFT := 3 ## baskets that make a village like you better
 const SLOTS := ["weapon", "guard"] ## the guard is armor, and the shield of a Shield Fighter
 const SMITH := [40, 80] ## gold for a Fine and for a Master piece; an Heirloom is never for sale
@@ -112,7 +115,7 @@ static func begin(faction: int, team: Array) -> void:
 	Tribe.folk = {}
 	Care.fresh()
 	Care.lead = team[0]
-	s = {"faction": faction, "team": team.duplicate(), "day": 1, "honor": [0, 0, 0], "bond": [0, 0, 0], "food": 2, "offers": [], "refused": 0,
+	s = {"faction": faction, "team": team.duplicate(), "day": 1, "honor": [0, 0, 0], "bond": [0, 0, 0], "food": 6, "offers": [], "refused": 0,
 		"stood": false, "fight": {}, "after": {}, "guest": {}, "visited": false, "rivals": [[], [], []], "news": [], "over": false, "seen": false}
 	s.merge(_extra())
 	for id in team:
@@ -140,11 +143,13 @@ static func _turning() -> Dictionary:
 
 ## Remembered all year, and the year itself.
 static func _lasting() -> Dictionary:
-	return {"year": 1, "mark": "", "boasted": [], "helped": [], "deeds": {"help": 0, "boast": 0, "kind": 0, "hard": 0, "rice": 0}, "bouts": {}, "wins": {}, "fallen": [], "iron": 0, "chest": [], "earned": false, "heired": 0}
+	return {"year": 1, "mark": "", "boasted": [], "helped": [], "deeds": {"help": 0, "boast": 0, "kind": 0, "hard": 0, "rice": 0}, "bouts": {}, "wins": {}, "fallen": [], "iron": 0, "chest": [], "earned": false, "heired": 0, "yard": 0,
+		"plan": {"focus": "train", "train": "", "fight": "", "who": "", "stake": false}}
 
 
 static func _turn(season: int) -> void:
 	Care.hurt = {}
+	call_off()
 	s.merge(_turning(), true)
 	s.merge({"season": season, "day": 1, "offers": [], "refused": 0, "stood": false, "fight": {}, "after": {}, "guest": {}, "visited": false, "news": [], "over": false, "seen": false}, true)
 	s.erase("table")
@@ -247,12 +252,12 @@ static func footing(id: String) -> int:
 
 
 static func beds_help() -> bool:
-	return not rains() or s.wet == 0 and not s.hungry
+	return s.wet == 0 and not s.hungry
 
 
 ## Food eaten every night.
 static func eats() -> int:
-	return (2 if s.team.size() >= 5 else 1) if rains() and s.day <= DAYS else 0
+	return (3 if s.team.size() >= 5 else 2) if s.day <= DAYS else 0
 
 
 static func title() -> String:
@@ -505,6 +510,9 @@ static func accept(k: int, id: String, stake := false) -> void:
 	s.offers.remove_at(k)
 	if stake and can_stake(o):
 		o.stake = true
+	if s.plan.focus == "fight":
+		o.main = true
+	call_off()
 	_go(o, id)
 
 
@@ -515,7 +523,7 @@ static func can_stake(o: Dictionary) -> bool:
 static func _go(o: Dictionary, id: String) -> void:
 	ready_foe(o.foe, level_for(o)) # their Datu spent the year watching, like yours
 	s.fight = {"from": o.from, "foe": o.foe, "grade": o.grade, "id": id, "seed": randi() % 100000, "feast": feast_day()}
-	for key in ["old", "stake", "opener", "final", "death"]:
+	for key in ["old", "stake", "opener", "final", "death", "main"]:
 		if o.has(key):
 			s.fight[key] = o[key]
 	s.fight.dies = [randf() < risk(id, o), randf() < risk(o.foe, o)] # who would not get up again
@@ -552,7 +560,7 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 		s.earned = true
 	if won and f.has("death"):
 		s.iron += 1
-	var gold: int = (PAY[grade] if won else 6) * (2 if harvest() else 1) + mini(10, s.honor[s.faction] / 2) + (10 if f.feast else 0) + (PURSE if won and f.has("death") else 0)
+	var gold: int = (PAY[grade] if won else 6) * (2 if harvest() else 1) + mini(10, s.honor[s.faction] / 2) + (10 if f.feast else 0) + (PURSE if won and f.has("death") else 0) + (CHEER[0] if f.has("main") else 0)
 	if s.faction == 2:
 		gold = ceili(gold * 1.25) # Rust Sand's crowd pays best
 	Care.gold += gold
@@ -579,7 +587,9 @@ static func fought(won: bool, how: String, luck: Callable) -> Array:
 	if fresh:
 		said.append("%s is %s hurt." % [names[f.id], "seriously" if Care.unfit(f.id) else "lightly"])
 	s.after = {"from": f.from, "foe": f.foe, "won": won and ours_, "feast": f.feast, "fresh": fresh}
-	for key in ["opener", "final", "death"]:
+	if not f.feast:
+		s.after.id = f.id
+	for key in ["opener", "final", "death", "main"]:
 		if f.has(key):
 			s.after[key] = true
 	if dead:
@@ -600,7 +610,7 @@ static func _hurt(id: String, kind: String, days: int) -> Array:
 
 
 static func xp(id: String, won: bool) -> int:
-	return 0 if s.after.get("dead", "") == id else Tribe.gain(id, 25 if won else roundi(18 * People.effect(id, "lost", 1.0))) if id == datu() or id in s.team else 0 # not a Datu you only stood beside
+	return 0 if s.after.get("dead", "") == id else Tribe.gain(id, (25 if won else roundi(18 * People.effect(id, "lost", 1.0))) + (CHEER[1] if s.after.has("main") else 0)) if id == datu() or id in s.team else 0 # not a Datu you only stood beside
 
 
 ## A hand for the loser, or a word to the crowd ("help", "boast"), or nothing after a loss.
@@ -651,26 +661,154 @@ static func answer(what: String) -> void:
 	elif a.feast:
 		_close(words)
 	else:
-		night(a.fresh, words)
+		night(a.fresh, words, "none" if a.has("dead") and not a.won else "fight" if a.has("main") else plan().focus, a.get("id", ""))
 
 
-# --- The other days ---------------------------------------------------------
+# --- What a day is made of ---------------------------------------------------
 
+## Every day there is work on the farm, somebody practises, the hurt heal and one challenge can
+## be answered. What gets the most effort (the focus) brings clearly more. This puts right
+## whatever the day made impossible, and is what the board shows.
+static func plan() -> Dictionary:
+	var p: Dictionary = s.plan
+	if storm() or not s.offers.any(func(o): return o.foe == p.fight and p.who in can_answer(o)):
+		call_off()
+	if not p.train in can_train():
+		var free := can_train().filter(func(id): return id != datu())
+		free.sort_custom(func(a, b): return Tribe.of(a).level < Tribe.of(b).level)
+		p.train = free[0] if free else ""
+	if not can_focus(p.focus):
+		var other := ["train", "farm", "fish", "rest"].filter(can_focus)
+		p.focus = other[0] if other else "rest"
+	return p
+
+
+static func can_train() -> Array:
+	return (fit() + ([datu()] if harvest() else [])).filter(func(id): return id != s.plan.who)
+
+
+static func can_focus(what: String) -> bool:
+	match what:
+		"fight": return s.plan.fight != ""
+		"train": return not can_train().is_empty()
+		"farm": return crop() > crop(false)
+		"fish": return rains() and not storm()
+	return s.team.any(Care.is_hurt)
+
+
+static func focus(what: String) -> void:
+	if can_focus(what):
+		s.plan.focus = what
+		save()
+
+
+static func choose_trainee(id: String) -> void:
+	s.plan.train = id
+	save()
+
+
+## Somebody will answer this messenger today.
+static func agree(k: int, id: String, stake := false) -> void:
+	s.plan.merge({"fight": s.offers[k].foe, "who": id, "stake": stake}, true)
+	save()
+
+
+static func call_off() -> void:
+	s.plan.merge({"fight": "", "who": "", "stake": false}, true)
+
+
+## The day as planned. With a challenge it goes on after the fight, and this says true.
+static func begin_day() -> bool:
+	var p := plan()
+	if p.fight:
+		accept(range(s.offers.size()).filter(func(k): return s.offers[k].foe == p.fight)[0], p.who, p.stake)
+		return true
+	night([], "", p.focus)
+	return false
+
+
+## Everything that is done on a day besides fighting, and what to say about it. `tired` came from the arena.
+static func _work(main: String, tired: String) -> Array:
+	var told := []
+	var besides := []
+	var got := crop(main == "farm")
+	s.food += got
+	if harvest():
+		s.field -= got
+	if got and main == "farm":
+		told.append("Everyone was in the field: %d baskets of rice brought in%s." % [got, ", and it is empty now" if s.field == 0 else ""] if harvest() else "The whole village worked the rows: %d more food." % got)
+	elif got:
+		besides.append(("%d %s of rice" % [got, "basket" if got == 1 else "baskets"] if harvest() else "%d food from the farm" % got) + (", the last of it" if harvest() and s.field == 0 else ""))
+	if rains() and not storm():
+		got = fish(main == "fish")
+		if main == "fish":
+			told.append(["The nets came up empty.", "One fish, and it was not proud of it: 1 food.", "A fair catch: 2 food.", "The river was generous: 3 food."][got])
+		elif got:
+			besides.append("1 food from the river")
+	var grown := []
+	var best: String = plan().train if main == "train" else ""
+	for id in s.team + ([datu()] if best == datu() else []):
+		var level := Tribe.gain(id, lesson() if id == best else daily())
+		if level:
+			grown.append("%s is now level %d" % [names[id], level])
+	if best:
+		told.append("%s trained all day: %d experience. Everyone else gained %d." % [names[best], lesson(), daily()])
+	else:
+		besides.append("everyone gained %d experience" % daily())
+	if grown:
+		told.append(", ".join(grown) + ".")
+	if besides:
+		told.append("Also today: %s." % "; ".join(besides))
+	return told
+
+
+## Experience for the one who gets the most effort.
 static func lesson() -> int:
-	return 26 if s.teacher else 16
+	return 16 + 4 * int(s.yard) + (10 if s.teacher else 0)
 
 
-static func train(id: String) -> void:
-	var grown := Tribe.gain(id, lesson())
-	night([], "%s trained all day%s" % [names[id], ", and is now level %d." % grown if grown else "."])
+## And for everyone, every day.
+static func daily() -> int:
+	return 2 + int(s.yard) + (3 if s.teacher else 0)
 
 
-static func crop() -> int:
+## A better training yard, for as long as the village stands.
+static func improve() -> bool:
+	if s.yard >= YARD.size() or Care.gold < YARD[s.yard]:
+		return false
+	Care.gold -= YARD[s.yard]
+	s.yard += 1
+	Care.save()
+	save()
+	return true
+
+
+## What the farm brings today. It always brings something, and more hands bring more.
+static func crop(main := true) -> int:
 	var best := int(s.faction == 0)
+	var hands := int(s.team.size() >= 5)
 	if harvest(): # friends send hands
-		return mini(s.field, 3 + best + others().filter(friend).size())
-	return 2 + best if not rains() else [1 + best, best, 0][sky()]
+		return mini(s.field, 6 + best + hands + others().filter(friend).size() if main else 3 + hands)
+	if rains():
+		return [3 + best, 2 + best, 1][sky()] if main else 1
+	return 5 + best + hands if main else 2 + hands
 
+
+static func fish(main := true) -> int:
+	var luck := randf()
+	if not main:
+		s.food += int(luck < BITE[sky()])
+		return int(luck < BITE[sky()])
+	var got := 0
+	var odds: Array = CATCH[sky()]
+	while got < 3 and luck >= odds[got]:
+		luck -= odds[got]
+		got += 1
+	s.food += got
+	return got
+
+
+# --- Trading, sharing and the smith ------------------------------------------
 
 ## Baskets the traders buy, in gold. It takes no day.
 static func worth() -> int:
@@ -791,47 +929,21 @@ static func buy() -> bool:
 	return true
 
 
-static func fish() -> int:
-	var luck := randf()
-	var got := 0
-	var odds: Array = CATCH[sky()]
-	while got < 3 and luck >= odds[got]:
-		luck -= odds[got]
-		got += 1
-	s.food += got
-	night([], ["The nets came up empty.", "One fish, and it was not proud of it: 1 food.", "A fair catch: 2 food.", "The river was generous: 3 food."][got])
-	return got
-
-
-static func farm() -> void:
-	var got := crop()
-	s.food += got
-	if harvest():
-		s.field -= got
-		night([], "Everyone was in the field: %d baskets of rice brought in%s." % [got, ", and it is empty now" if s.field == 0 else ""])
-	else:
-		night([], "The whole village worked the rows: %d more food." % got)
-
-
-static func rest() -> void:
-	Care.end_day([])
-	night([], "A quiet day. The hurt heal twice as fast.")
-
-
-## The night, and what the others did meanwhile.
-static func night(fresh: Array, words: String) -> void:
+## The day's work, the night, and what the others did meanwhile. With the focus "none" nobody works.
+static func night(fresh: Array, words: String, main: String, tired := "") -> void:
 	var before: Array = s.team.filter(Care.is_hurt)
 	var waiting := all_hurt()
 	var stormy := storm()
+	var done := _work(main, tired) if main != "none" else [] # by today's sky, but told tomorrow
 	s.day += 1
-	_tell(words)
+	for one in ([words] if words else []) + done:
+		_tell(one)
+	if main == "rest" and before:
+		Care.end_day(fresh)
+		_tell("A quiet day. The hurt heal twice as fast.")
 	_supper()
 	s.wet = maxi(0, s.wet - 1)
 	s.gave = []
-	if s.teacher:
-		for id in s.team:
-			if id != s.teacher:
-				Tribe.gain(id, 3)
 	Care.end_day(fresh)
 	var well := before.filter(func(id): return not Care.is_hurt(id))
 	if well:
@@ -1235,25 +1347,25 @@ static func advice() -> Array:
 	var nights := DAYS + 1 - int(s.day)
 	if harvest():
 		if s.field > 0:
-			var need := ceili(float(s.field) / maxi(1, crop()))
+			var need := ceili(float(s.field - nights * crop(false)) / maxi(1, crop() - crop(false))) # days with the most effort there
 			if need >= nights:
-				must.append("%d baskets are still in the field: %d more %s of work, and %d %s left. The rest is lost." % [s.field, need, "day" if need == 1 else "days", nights, "day is" if nights == 1 else "days are"])
+				must.append("%d baskets are still in the field. That takes the most effort for %d %s, and %d %s left. The rest is lost." % [s.field, need, "day" if need == 1 else "days", nights, "day is" if nights == 1 else "days are"])
 		if s.day >= 5 and Tribe.of(datu()).level < their_datu() and s.faction in leading():
 			must.append("The last fight is Datu against Datu. Yours is level %d, theirs will be about %d. Train them." % [Tribe.of(datu()).level, their_datu()])
 		if not liked():
 			good.append("Grudges weigh more than friends just now. Help people up, or send them rice.")
 	var hurt: Array = s.team.filter(Care.is_hurt)
+	if s.hungry:
+		must.append("Everyone is hungry: they fight weaker, and beds do not help. %s first." % ("Buy food" if storm() else "Get food"))
+	elif s.day <= DAYS and s.food + crop(false) < eats():
+		must.append("Not enough food for tonight. %s, or everyone goes hungry." % ("Buy some" if storm() else "Put the most effort into food" + (", or buy some" if rains() else "")))
+	elif s.day <= DAYS and s.food + crop(false) == eats():
+		must.append("After tonight's meal the food is gone.")
 	if rains():
-		if s.hungry:
-			must.append("Everyone is hungry: they fight weaker, and beds do not help. %s first." % ("Buy food" if storm() else "Get food"))
-		elif s.food < eats():
-			must.append("Not enough food for tonight. %s, or everyone goes hungry." % ("Buy some" if storm() else "Fish, work the farm or buy some" if crop() else "Fish or buy some"))
-		elif s.food < 2 * eats():
-			must.append("After tonight's meal the food is gone.")
 		if s.wet:
 			must.append("The beds are wet and help nobody for %s." % ("one more day" if s.wet == 1 else "%d more days" % s.wet))
 		if storm():
-			good.append("Nobody can fight, fish or farm in the storm. Train or rest.")
+			good.append("Nobody can fight, fish or farm in the storm. A good day to train or rest.")
 		elif s.day < DAYS and sky(s.day + 1) == STORM:
 			must.append("Storm tomorrow: no fights, no fishing, no farming. Do today what cannot wait.")
 	if not storm() and not all_hurt():
@@ -1274,8 +1386,8 @@ static func advice() -> Array:
 	var left := nights
 	if left <= 3 and not harvest():
 		var enough := 5 + eats() * left if rains() else FEAST
-		if s.food < enough:
-			good.append("The feast is %s. For a great table have %d food by now; you have %d." % ["tomorrow" if left == 1 else "in %d days" % left, enough, s.food])
+		if s.food + (0 if rains() else left * (crop(false) - eats())) < enough:
+			good.append("The feast is %s. For a great table have %d food %s; you have %d." % ["tomorrow" if left == 1 else "in %d days" % left, enough, "by now" if rains() else "that evening", s.food])
 	if not s.stood and fit().is_empty() and s.offers and not storm():
 		good.append("Nobody is well enough, but the Datu may fight once this season.")
 	return must.map(func(w): return [true, w]) + good.map(func(w): return [false, w])
@@ -1328,10 +1440,10 @@ static func restore() -> void:
 static func _sound(w: Dictionary) -> bool:
 	var numbers := func(list, size_): return list is Array and list.size() == size_ and list.all(func(n): return n is float or n is int)
 	var known := func(id, f): return id is String and People.exists(id) and not id.begins_with("datu") and Lodge.faction_of(id) == f
-	for key in ["faction", "day", "food", "refused", "season", "wet", "bought", "year", "field"]:
+	for key in ["faction", "day", "food", "refused", "season", "wet", "bought", "year", "field", "yard"]:
 		if not (w.get(key) is float or w.get(key) is int) or w[key] < 0:
 			return false
-	if w.season > 2 or w.year < 1 or w.year > 90 or w.field > FIELD or w.wet > 3 or w.faction > 2 or w.day < 1 or w.day > DAYS + 1 or not numbers.call(w.get("honor"), 3) or not numbers.call(w.get("bond"), 3):
+	if w.season > 2 or w.year < 1 or w.year > 90 or w.field > FIELD or w.yard > YARD.size() or w.wet > 3 or w.faction > 2 or w.day < 1 or w.day > DAYS + 1 or not numbers.call(w.get("honor"), 3) or not numbers.call(w.get("bond"), 3):
 		return false
 	for key in ["stood", "visited", "over", "seen", "hungry", "asked"]:
 		if not w.get(key) is bool:
@@ -1345,6 +1457,8 @@ static func _sound(w: Dictionary) -> bool:
 		if not w.rivals[k] is Array or (k != f and (w.rivals[k].size() != 3 or not w.rivals[k].all(func(id): return known.call(id, k)))):
 			return false
 	var bout := func(o) -> bool: return o is Dictionary and (o.get("from") is float or o.get("from") is int) and int(o.from) in range(3) and int(o.from) != f and known.call(o.get("foe"), int(o.from))
+	if not w.get("plan") is Dictionary or not w.plan.get("focus") in ["fight", "train", "farm", "fish", "rest"] or not ["train", "fight", "who"].all(func(key): return w.plan.get(key) is String) or not w.plan.get("stake") is bool:
+		return false
 	if not w.final is Dictionary or not w.deeds is Dictionary or not _lasting().deeds.keys().all(func(key): return w.deeds.get(key) is float or w.deeds.get(key) is int):
 		return false
 	if not w.ending in ["", "loved", "feared", "respected", "humbled"] or not w.mark in ["", "loved", "feared", "respected", "humbled"]:

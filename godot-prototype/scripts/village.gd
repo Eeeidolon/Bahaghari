@@ -1176,11 +1176,11 @@ func _show_prompt() -> void:
 		var p: Dictionary = layout.places[near_place]
 		var does: Array = {"healer": [["Go inside", go_in.bind("healer")]], "requests": [["Go inside", go_in.bind("requests")]], "arena": [["Fight in the arena", _to_arena]], "train": [["Mandirigmas", func(): to_hall.emit(trainees[0].f.id if trainees else datu.id, "tree")]]}.get(near_place, [])
 		if Season.on and Season.free_day():
-			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Bring in rice" if Season.harvest() else "Work the farm", season.errand.bind("farm")]] if Season.crop() else []}.get(near_place, [])
+			does = does + {"requests": [["Messengers", season.errand.bind("fight")]], "train": [["Train", season.errand.bind("train")]], "farm": [["Bring in rice" if Season.harvest() else "Work the farm", season.errand.bind("farm")]] if Season.can_focus("farm") else []}.get(near_place, [])
 		if Season.on and near_place == "arena":
 			does = [["Challenges", _to_arena]]
 		_fill(p.name, {"healer": _hurt_words(), "requests": _waiting() if Season.on else news if news else "Elders and neighbours trade stories here.",
-			"train": "Look over everyone's strengths and talents, or spend the day on practice." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": (("Every basket is in." if Season.harvest() else "The rows are under water today.") if Season.crop() == 0 else "%d baskets still stand here. A day of work brings in %d." % [Season.s.field, Season.crop()] if Season.harvest() else "A day of work here brings %d food." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
+			"train": "Look over everyone's strengths and talents, or choose who gets the most training today." if Season.on else "Two are practising. Look over everyone's strengths and talents.", "farm": (("Every basket is in." if Season.harvest() else "Only the covered rows give something today.") if Season.crop() == 0 or Season.storm() else "%d baskets still stand here. Most effort brings in %d today." % [Season.s.field, Season.crop()] if Season.harvest() else "Most effort here brings %d food today." % Season.crop()) if Season.on else "The garden that feeds the village.", "arena": "The crowd is already waiting."}[near_place],
 			null, does)
 	elif who.worker or who.title:
 		_fill(who.title if who.title else "Garden Tender", who.said if talking else "Busy with the day's work." if who.worker else {"Elder": "Always knows tomorrow's weather.", "Fisher": "Knows what the river gives today."}.get(who.title, "Lives in the village.") if Season.painted() >= 0 else "Lives in the village.", who,

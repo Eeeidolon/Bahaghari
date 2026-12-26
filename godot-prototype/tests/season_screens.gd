@@ -211,20 +211,15 @@ func _days() -> void:
 			_check(v.folk.any(func(one): return one.id == newest) or v.trainees.any(func(t): return t.f.id == newest) or Care.is_hurt(newest), "they live here")
 			b.now()
 		var day: int = Season.s.day
-		var things: Array = range(5).map(func(k): return b.body.get_node_or_null("thing%d" % k)).filter(func(t): return t and not t.disabled)
-		var t: Button = b.body.get_node("thing0")
-		if t.disabled or randf() < 0.3 or Season.s.team.filter(Care.is_hurt).size() > 1:
-			t = things.pick_random()
-		var which := t.name
-		t.pressed.emit()
-		if which == "thing0":
+		if Season.s.offers and Season.can_fight() and not Season.storm() and randf() < 0.7:
+			(b.body.get_node("who_fight") as Button).pressed.emit()
 			await _look("messengers%d" % Season.s.offers.size())
 			if Season.s.offers.size() == 3:
 				_all("Say no")[0].pressed.emit()
 				await _look("after a no")
 			var yes := _all("Accept").filter(func(x): return not x.disabled)
 			if yes.is_empty():
-				b.errand("farm")
+				_tap("The day")
 			else:
 				yes[0].pressed.emit()
 				await _look("send")
@@ -234,14 +229,41 @@ func _days() -> void:
 					bet.pressed.emit()
 					await _look("staked")
 				_send()
-				await _fight()
-		elif which == "thing1":
-			await _look("train")
-			_send()
+				_check(Season.s.plan.fight != "", "agreed, and still planning")
+				await _look("planned")
+				if randf() < 0.2:
+					(b.body.get_node("who_fight") as Button).pressed.emit()
+					await _look("agreed")
+					_tap("Call it off")
+					_check(Season.s.plan.fight == "", "called off")
+					_tap("The day")
+		var things: Array = ["fight", "train", "farm", "fish", "rest"].map(func(k): return b.body.get_node_or_null("thing_" + k)).filter(func(t): return t and not t.disabled and (t.name != "thing_fight" or Season.s.plan.fight))
+		if things:
+			var which: Button = things.pick_random()
+			var what := which.name.trim_prefix("thing_")
+			which.pressed.emit()
+			if what == "train":
+				b.errand("train")
+				await _look("who gets the most")
+				var yard: Button = b.body.get_node("yard")
+				if not yard.disabled and randf() < 0.5:
+					yard.pressed.emit()
+					await _look("better yard")
+				var today_: int = Season.s.day
+				_send()
+				_check(Season.s.day == today_ and b.visible, "choosing somebody does not end the day")
+			_check(Season.s.plan.focus == what, "most effort on " + what)
+			await _look("most " + what)
+		var arena: bool = Season.s.plan.fight != ""
+		(b.body.get_node("begin") as Button).pressed.emit()
+		await _look("proceed" + (" arena" if arena else ""))
+		(b.body.get_node("proceed") as Button).pressed.emit()
+		if arena:
+			await _fight()
 		_wait(1.0)
 		if day == 3 or day == 6:
 			await _village()
-		_check(Season.s.day == day + 1, "day %d ended after %s" % [day, which])
+		_check(Season.s.day == day + 1, "day %d ended" % day)
 	b.now()
 
 

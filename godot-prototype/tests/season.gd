@@ -12,6 +12,15 @@ func _check(ok: bool, what: String) -> void:
 		print("FAILED ", what)
 
 
+## A day without a fight.
+func _day(what: String, id := "") -> void:
+	Season.call_off()
+	if id:
+		Season.choose_trainee(id)
+	Season.s.plan.focus = what
+	Season.begin_day()
+
+
 func _init() -> void:
 	Tribe.saving = false
 	Fighter.data = JSON.parse_string(FileAccess.get_file_as_string("res://art/parts.json"))
@@ -23,6 +32,7 @@ func _init() -> void:
 	seed(part * 1000 + 5)
 	if part == 0:
 		_rules()
+		_plans()
 		_deaths()
 		_rain()
 		_harvest()
@@ -81,12 +91,12 @@ func _rules() -> void:
 	var honor: int = s.honor[0]
 	for id in s.team:
 		Care.hurt[id] = {"type": "serious", "days": 3, "turn": 0}
-	Season.farm()
-	_check(s.honor[0] == honor and s.offers[0].left == 1 and s.food >= 5, "the messengers wait for the hurt; Olive's farm gives 3")
+	_day("farm")
+	_check(s.honor[0] == honor and s.offers[0].left == 1 and s.food >= 8, "the messengers wait for the hurt; Olive's farm gives 6")
 	Season.refuse(0)
 	_check(s.honor[0] == honor - 1, "the second no costs")
 	var days: int = Care.hurt[s.team[0]].days
-	Season.rest()
+	_day("rest")
 	_check(not Care.hurt.has(s.team[0]) or Care.hurt[s.team[0]].days <= days - 4, "resting heals twice")
 	# The other strengths.
 	s.faction = 1
@@ -96,11 +106,67 @@ func _rules() -> void:
 	Season.on = false
 	_check(Care._pace("indigo-clay-blade-b", false) == 1, "but not in Quick Fight")
 	Season.begin(2, Season.six(2).slice(0, 3))
-	_check(Season.crop() == 2, "Rust's farm gives 2")
+	_check(Season.crop() == 5 and Season.crop(false) == 2, "Rust's farm gives 5")
 	Season.s.offers = [{"from": 0, "foe": Season.s.rivals[0][0], "grade": 1, "left": 3}]
 	Season.accept(0, Season.s.team[0])
 	Season.fought(true, "spared", good)
 	_check(Care.gold == 40 + 19, "Rust's crowd pays more, %d" % Care.gold)
+
+
+## Everything is done every day, and what gets the most effort brings more.
+func _plans() -> void:
+	Season.begin(1, ["indigo-clay-blade-a", "indigo-clay-heavy-a", "indigo-clay-staff-a"])
+	var s := Season.s
+	var xp := func(k: int): return Tribe.of(s.team[k]).xp + range(1, Tribe.of(s.team[k]).level).reduce(func(sum, l): return sum + Tribe.xp_needed(l), 0)
+	s.offers = []
+	Season.choose_trainee(s.team[1])
+	Season.focus("farm")
+	_check(not Season.begin_day() and s.day == 2 and s.food in [6 + 5 - 2, 6 + 5 - 1] and [0, 1, 2].all(func(k): return xp.call(k) == 2), "most effort on the farm, the village eats, and everyone learns")
+	s.offers = []
+	Season.focus("train")
+	var food: int = s.food
+	Season.begin_day()
+	_check(s.food >= food and s.plan.train == s.team[1] and xp.call(1) == 2 + 16 and xp.call(0) == 4, "most effort on one, and the farm still feeds everyone")
+	Care.gold = 100
+	_check(Season.improve() and not Season.improve() and Care.gold == 40 and Season.lesson() == 20 and Season.daily() == 3, "a better yard")
+	s.yard = 0
+	Season.focus("rest")
+	_check(s.plan.focus == "train", "nobody is hurt, so nothing to rest from")
+	Season.focus("fight")
+	_check(s.plan.focus == "train", "nor to fight for")
+	# A fight, with the day's work around it. The fighter does not practise as well.
+	for main in ["fight", "farm"]:
+		s.offers = [{"from": 0, "foe": s.rivals[0][0], "grade": 0, "left": 3}, {"from": 0, "foe": s.rivals[0][1], "grade": 0, "left": 3}]
+		s.fallen = []
+		Care.hurt = {}
+		Season.agree(1, s.team[1])
+		Season.focus(main)
+		_check(Season.plan().train != s.team[1] and s.plan.fight == s.rivals[0][1], "somebody else practises then")
+		var gold: int = Care.gold
+		var day: int = s.day
+		food = s.food
+		_check(Season.begin_day() and s.fight.foe == s.rivals[0][1] and s.day == day and s.plan.fight == "", "into the arena first")
+		s.fight.dies = [false, false]
+		Season.fought(true, "spared", func(): return 0.99)
+		_check(Care.gold - gold == 10 + s.honor[1] / 2 + (Season.CHEER[0] if main == "fight" else 0), "a crowd from home")
+		Season.answer("")
+		_check(s.day == day + 1 and s.food >= food + Season.crop(main == "farm") - Season.eats(), "the day went on")
+	# The hurt, a storm, and an offer that is gone.
+	Care.hurt = {s.team[0]: {"type": "serious", "days": 9, "turn": 0}}
+	Season.choose_trainee(s.team[0])
+	_check(Season.plan().train != s.team[0] and Season.can_focus("rest"), "the seriously hurt do not practise")
+	var pace: int = Care._pace(s.team[0], true)
+	s.offers = []
+	Season.focus("rest")
+	Season.begin_day()
+	_check(9 - Care.hurt[s.team[0]].days >= 2 * pace, "rest heals twice")
+	s.offers = [{"from": 0, "foe": s.rivals[0][0], "grade": 0, "left": 3}]
+	Season.agree(0, s.team[1])
+	s.offers = []
+	_check(Season.plan().fight == "", "nobody waits any more")
+	s.erase("plan")
+	s.merge(Season._extra())
+	_check(Season.plan().train in s.team, "a campaign from before the plans")
 
 
 func _deaths() -> void:
@@ -192,8 +258,8 @@ func _saves() -> void:
 	Care.save()
 	Season.begin(0, ["olive-rattan-blade-a", "olive-rattan-archer-b", "olive-rattan-staff-a"])
 	_check(Tribe.of("olive-rattan-blade-a").level == 1 and Care.gold == 40, "everyone starts again")
-	Season.train("olive-rattan-blade-a")
-	Season.train("olive-rattan-blade-a")
+	_day("train", "olive-rattan-blade-a")
+	_day("train", "olive-rattan-blade-a")
 	Season.s.offers = [{"from": 1, "foe": Season.s.rivals[1][0], "grade": 1, "left": 3}]
 	Season.accept(0, "olive-rattan-blade-a")
 	var before := JSON.stringify(Season.s)
@@ -304,25 +370,29 @@ func _rain() -> void:
 		var w := Season._skies()
 		_check(w.size() == 9 and w[0] == 0 and w[8] == 1 and w.count(2) in [1, 2] and w.has(1) and not range(8).any(func(d): return w[d] == 2 and w[d + 1] == 2), "the weather %s" % [w])
 	# Eating, hunger and what it does.
-	s.weather = [0, 0, 0, 0, 0, 0, 0, 0, 1]
-	Season.train(s.team[0])
-	_check(s.food == 6 and not s.hungry, "one food a night")
+	s.weather = [0, 0, 2, 2, 0, 0, 0, 0, 1]
+	_day("train", s.team[0])
+	_check(s.food in [6, 7] and not s.hungry, "two food a night, one or two from the farm and the river")
+	s.day = 3
+	s.trouble = ""
 	s.food = 0
 	s.story = {}
-	Season.train(s.team[0])
+	_day("train", s.team[0])
+	s.trouble = ""
 	_check(s.hungry and not Season.beds_help() and Season.advice()[0][0], "hunger, and a warning")
 	s.food = 2
 	s.story = {}
-	Season.train(s.team[0])
+	s.day = 4
+	_day("train", s.team[0])
 	_check(not s.hungry and s.food == 1, "fed again")
 	# The farm and the river by weather.
-	_check([0, 1, 2].map(func(w): s.weather[s.day - 1] = w; return Season.crop()) == [1, 0, 0], "the farm in the rain")
+	_check([0, 1, 2].map(func(w): s.weather[s.day - 1] = w; return Season.crop()) == [3, 2, 1], "the farm in the rain")
 	# Storms: nobody waits in vain, no fights.
 	s.story = {}
 	s.day = 3
 	s.weather = [0, 0, 2, 0, 1, 0, 0, 0, 1]
 	s.offers = [{"from": 0, "foe": s.rivals[0][0], "grade": 0, "left": 1}]
-	Season.rest()
+	_day("rest")
 	_check(s.offers.size() >= 1 and s.offers[0].left == 1, "messengers sit out the storm")
 	for what in ["river", "roof", "travelers", "field"]:
 		for yes in [true, false]:
@@ -386,9 +456,9 @@ func _harvest() -> void:
 	Season.begin_harvest()
 	_check(s.season == 2 and s.field == Season.FIELD and s.food == 9 and Tribe.of("datu-0").level == 5 and s.boasted.size() == 1 and Season.painted() < 0, "the harvest begins")
 	# The field: Olive 4, one friend 1 more.
-	_check(Season.crop() == 5, "hands in the field")
-	Season.farm()
-	_check(s.field == Season.FIELD - 5 and s.food in [14, 15] and s.day == 2 and s.story.kind == "trader", "bringing it in, and the trader")
+	_check(Season.crop() == 8, "hands in the field")
+	_day("farm")
+	_check(s.field == Season.FIELD - 8 and s.food in [15, 16] and s.day == 2 and s.story.kind == "trader", "bringing it in, and the trader")
 	s.food = 14 # a friend may have sent a basket
 	var honor: int = s.honor[0]
 	var gold: int = Care.gold
@@ -399,7 +469,7 @@ func _harvest() -> void:
 	Season.give(2)
 	_check(s.bond[2] == 0 and s.food == 10 and not Season.can_give(2) and Season.can_give(1), "rice mends a grudge, once a day")
 	_smith()
-	Season.rest()
+	_day("rest")
 	_check(s.offers.any(func(o): return o.has("old") and o.foe == s.rivals[2][1]) or s.offers.size() >= Season.OPEN, "an old face is back")
 	# A stake: double, or gone.
 	s.honor[0] = 10
@@ -588,6 +658,8 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 			for f in Season.others():
 				if style == "careful" and Season.grudge(f):
 					Season.give(f)
+		if style != "careless" and s.yard < 2 and Care.gold > Season.YARD[s.yard] + 20:
+			Season.improve()
 		if style != "careless" and Care.gold > 60:
 			for id in s.team:
 				Season.forge(id, ["weapon", "guard"].pick_random())
@@ -627,44 +699,47 @@ func _play(style: String, sum: Dictionary, n: int) -> void:
 		var storm := Season.storm()
 		var get_food := func():
 			if Season.crop() == 0 and not Season.rains():
-				Season.rest()
+				_day("rest")
 			elif Season.rains() and Season.crop() < 2:
-				Season.fish()
+				_day("fish")
 			else:
-				Season.farm()
+				_day("farm")
 		var fight := func(id: String):
-			Season.accept(pick, id, style == "proud" and randf() < 0.5)
+			Season.agree(pick, id, style == "proud" and randf() < 0.5)
+			var short: bool = Season.crop() > 1 and s.food < (12 if not Season.rains() else 3 * Season.eats()) and not Season.harvest() or Season.harvest() and s.field > (Season.DAYS - s.day) * 4
+			Season.focus("farm" if short and style != "careless" else "rest" if s.team.filter(Care.is_hurt).size() > 1 else "train" if style == "careful" else "fight")
+			Season.begin_day()
 			sum.fights += 1
 			_bout(style)
 		if storm:
 			if well.size() < 2 or style == "careless":
-				Season.rest()
+				_day("rest")
 			else:
-				Season.train(well[-1])
+				_day("train", well[-1])
 		elif style == "careless":
 			var x := randi() % 4
 			if x == 0 and pick >= 0 and able:
 				fight.call(able.pick_random())
 			elif x == 1:
-				Season.rest()
+				_day("rest")
 			elif x == 2:
-				Season.train(s.team.pick_random())
+				_day("train", s.team.pick_random())
 			else:
 				get_food.call()
-		elif Season.harvest() and s.field > 0 and ceili(float(s.field) / Season.crop()) >= Season.DAYS - s.day + (0 if style == "proud" else 1):
+		elif Season.harvest() and s.field > 0 and ceili(float(s.field - (Season.DAYS - s.day) * 3) / (Season.crop() - 3 + 0.01)) >= Season.DAYS - s.day + (0 if style == "proud" else 1):
 			get_food.call()
 		elif Season.harvest() and s.day >= 5 and Tribe.of(Season.datu()).level < Season.their_datu():
-			Season.train(Season.datu())
+			_day("train", Season.datu())
 		elif Season.rains() and s.food < 2 * Season.eats():
 			get_food.call()
-		elif pick >= 0 and well and not (s.food < 6 and s.day >= 7 and not Season.harvest()):
+		elif pick >= 0 and well and not (s.food < 0 and s.day >= 7 and not Season.harvest()):
 			fight.call(well[0])
-		elif s.food < 6 and not Season.harvest():
+		elif s.food < 12 and not Season.harvest():
 			get_food.call()
 		elif well.size() < 2:
-			Season.rest()
+			_day("rest")
 		else:
-			Season.train(well[0])
+			_day("train", well[0])
 	_check(Season._sound(JSON.parse_string(JSON.stringify(s))), "the end of %s season %d would not load" % [style, s.season])
 	_check(s.over and turns <= 11, "%s season %d never ended" % [style, n])
 	var order := Season.standing()

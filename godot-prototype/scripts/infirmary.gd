@@ -34,7 +34,7 @@ func open(note := "") -> void:
 		if Care.add_bed(f):
 			village.refresh("The new bed is ready."))
 	more.disabled = full or Care.gold < Care.price(f)
-	l._press(body, Rect2(592, 596, 240, 52), "Rest today" if Season.on else "Rest until tomorrow", _rest).disabled = Season.on and not Season.free_day()
+	l._press(body, Rect2(592, 596, 240, 52), "Plan a day of rest" if Season.on else "Rest until tomorrow", _rest).disabled = Season.on and not (Season.free_day() and Season.can_focus("rest"))
 	l._press(body, Rect2(844, 596, 210, 52), "Close", hide)
 	show()
 
@@ -63,8 +63,8 @@ func _how() -> String:
 
 func _rest() -> void:
 	if Season.on:
-		Season.rest()
-		village.morning()
+		hide()
+		village.season.errand("rest")
 		return
 	var well := Care.end_day()
 	var who := ", ".join(well.filter(func(id): return Lodge.faction_of(id) == village.faction).map(func(id): return village.lodge.names[id]))

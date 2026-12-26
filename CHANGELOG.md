@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-26 — Godot prototype: a day has room for everything
+
+- Every campaign day now has everything in it: all mandirigmas gain experience, the farm gives food, the village eats, the hurt heal, and one challenge can be answered. The player says what gets the most effort, and that brings clearly more: 16 experience for one chosen mandirigma, 3 to 4 food more from the farm in dry weather, healing twice as fast, or 10 gold and 8 experience more from a fight.
+- The player chooses who gains the most from training, on the day's page or at the training yard. Choosing does not end the day and is remembered.
+- The training yard can be improved twice, for 60 and 120 gold: 4 more experience for the chosen one and 1 more for everyone each time.
+- "Begin the day" leads to a page that sums up the plan, food and warnings, and asks whether to proceed. A challenge can be changed or called off until then.
+- Food matters in every season: 2 a night, 3 with five mandirigmas. A great feast needs 12 food (was 6), and 40 baskets stand in the harvest field (was 14).
+- Saved campaigns go on and get the new things.
+- Validation: tests of the daily plan, the yard and older saves; simulated years by four kinds of player; the seasons played through their screens without overlaps; villages, injuries, saves and fights; the packed page in Chromium.
+
 ## 2026-12-25 — Godot prototype: larger Heavy Fighters
 
 - The six Heavy Fighters stand clearly above everyone else, in the arena and in the village. Their sprites are not equally tall, so each has a size of its own (`Wardrobe.HEAVIES`). Everyone else is unchanged, and so are the rules.
