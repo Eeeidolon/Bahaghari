@@ -34,7 +34,12 @@ const PROFILES := {
 	"datu": [5, 5, 5, 5, 5, 5],
 }
 ## Damage of the class's weapon in average hands (5 Lakas).
-const WEIGHT := {"shield": 10.5, "skirmisher": 9.65, "spear": 9.35, "blade": 10.5, "heavy": 10.9, "brawler": 9.9, "staff": 10.35, "archer": 7.8, "javelin": 7.9, "datu": 11.6}
+const WEIGHT := {"shield": 10.73, "skirmisher": 7.56, "spear": 11.24, "blade": 12.46, "heavy": 14.58, "brawler": 8.24, "staff": 9.03, "archer": 7.97, "javelin": 7.51, "datu": 11.6}
+## What each point of Lakas adds to the damage.
+const MIGHT := 0.075
+## Heavy weapons strike rarely and light ones often: the time between attacks, against the
+## live game's. It makes up for the damage of a hit, so that no class is worse off.
+const PACE := {"shield": 0.976, "skirmisher": 0.677, "spear": 1.277, "blade": 1.259, "heavy": 1.453, "brawler": 0.749, "staff": 0.837, "archer": 1.096, "javelin": 0.835, "datu": 1.0}
 const STANCES := {
 	"aggressive": {"force": 1.16, "defense": -0.075, "tempo": 0.96, "pressure": 0.16},
 	"balanced": {"force": 1.0, "defense": 0.0, "tempo": 1.0, "pressure": 0.07},
@@ -102,7 +107,9 @@ const RANGED := {
 const MOST := 0.7 ## of the full health is the most one shot can take
 ## Who is hard to shoot: a long shaft knocks shots aside, a blade cuts some down, and an
 ## archer knows when to step aside. Added to blocking, for archers to dodging.
-const AGAINST_SHOTS := {"spear": 0.16, "blade": 0.08, "archer": 0.16}
+const AGAINST_SHOTS := {"spear": 0.16, "blade": 0.08, "archer": 0.16, "brawler": 0.12, "skirmisher": 0.08}
+## And who is easy to: slow and heavy, an arrow that gets past the guard strikes true.
+const ARROWS := {"shield": 1.3, "heavy": 1.3}
 static var live := false ## true plays by the live game's rules, for tests/parity.gd
 
 var _seed: int
@@ -144,6 +151,7 @@ var pending: Array = [null, null] ## the shot being released right now
 var talents := [[], []]
 var landed := [0, 0] ## hits so far
 var taken := [0, 0]
+var rest := [0.0, 0.0] ## what rounding left over, kept for the next hit: a tenth more counts for small hits too
 var after := ["", ""] ## what just happened to each: block, dodge or missed
 var breath := [true, true] ## Last Breath not used yet
 var back_at := [INF, INF] ## when Mastery returns the class skill
@@ -234,12 +242,12 @@ static func _numbers(f: Dictionary, base: Dictionary, stance: Dictionary, own: A
 	var arms: Array = f.get("arms", [0, 0]) # tiers of the weapon and the guard
 	return {
 		"max_hp": js_round((32 + p[5] * 2.4) * well * (1 + PLATE * arms[1])),
-		"attack": (1 + EDGE * arms[0]) * well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * 0.055),
+		"attack": (1 + EDGE * arms[0]) * well * WEIGHT[kind] * stance.force * (1 + (p[4] - 5) * MIGHT),
 		"accuracy": (p[0] - 5) * 0.025 + (ground if shoots else 0.0),
 		"combo_force": 1 + (p[2] - 5) * 0.05,
 		"dodge": maxf(0.03, (0.03 + p[1] * 0.026 + stance.defense + (ground if ground < 0 and not shoots else 0.0)) * well),
 		"guard": maxf(0.05, (0.04 + p[3] * 0.026 + stance.defense + maxf(0, ground)) * well),
-		"interval": js_round(maxf(1250, base.interval * stance.tempo / well)),
+		"interval": js_round(maxf(900, base.interval * PACE[kind] * stance.tempo / well)),
 		"windup": js_round(maxf(220, base.windup * stance.tempo / well)),
 		"recovery": js_round(maxf(520, base.recovery * stance.tempo / well)),
 		"reach": base.reach,
@@ -790,17 +798,20 @@ func _strike(a: int, b: int, skill: String, step: int) -> Dictionary:
 	var thrust_vs_shield := id == "spearThrust" and target_type == "shield"
 	var force: float = {"skirmisher": 0.44, "breakingArc": 0.60}.get(skill, 0.54) if skill else ((0.43 if id == "overhead" else 0.32) * units[a].combo_force if step > 1 else 0.43)
 	var match_up := 1.57 if thrust_vs_shield else (1.33 if thrust_vs_blade else (1.12 if jab_vs_brawler else (1.16 if id == "staffJab" and target_type == "blade" else 1.0)))
-	if shot and not live and target_type == "shield" and _trait(a, "archer"):
-		match_up *= 1.3 # slow and heavy: an arrow past the shield strikes true
-	var damage := maxi(1, js_round(units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost * _range_force(fighters[a].type, id) * (units[a].shot_force if shot else 1.0)))
+	if shot and not live and _trait(a, "archer"):
+		match_up *= ARROWS.get(target_type, 1.0)
+	var exact: float = units[a].attack * (0.8 + rng() * 0.4) * force * (0.82 if skill == "staff" else weapon.get("damage", 1.0)) * match_up * boost * _range_force(fighters[a].type, id) * (units[a].shot_force if shot else 1.0)
+	if not live and not blocked:
+		exact = maxf(0.5, exact * (1 - _sum(b, "def", "less", now)) + rest[a])
+	var damage := maxi(1, js_round(exact))
+	if not live and not blocked:
+		rest[a] = clampf(exact - damage, -0.5, 0.5)
 	if shot and not live:
 		damage = mini(damage, int(units[b].max_hp * MOST))
 	if blocked:
 		damage = 0
 	else:
 		taken[b] += 1
-		if taken[b] % 3 == 0 and _has(b, "less"):
-			damage = maxi(1, damage - 1)
 	if damage >= hp[b] and hp[b] > 1 and breath[b] and _has(b, "breath"):
 		breath[b] = false
 		damage = hp[b] - 1

@@ -23,7 +23,7 @@ const MOVES := {
 
 const BREATH := ["Huling Hininga", "Last Breath", "hininga", {"on": "self", "breath": true}]
 const MASTER := ["Dalubhasa", "Mastery", "dalubhasa", {"on": "self", "again": 5000, "mighty": 0.35}]
-const HIDE := ["Balat Kalabaw", "Carabao Hide", "kalabaw", {"on": "def", "less": 3}]
+const HIDE := ["Balat Kalabaw", "Carabao Hide", "kalabaw", {"on": "def", "less": 0.08}]
 
 ## Class -> paths: name, English, aim, the three attributes of its small steps, skills.
 const TREES := {
@@ -113,7 +113,7 @@ const TREES := {
 		["Ilag", "Evasion", "Make them miss, then make them pay", [1, 5, 3], [
 			["Ilag", "Slip", "liksi", {"on": "def", "dodge": 0.04}],
 			["Ganting Suntok", "Counterpunch", "ganti", {"on": "atk", "after": "dodge", "dmg": 0.45}],
-			["Matigas na Panga", "Iron Jaw", "kalabaw", {"on": "def", "less": 3}], BREATH]],
+			["Matigas na Panga", "Iron Jaw", "kalabaw", {"on": "def", "less": 0.08}], BREATH]],
 	],
 	"staff": [
 		["Ikot", "The Turn", "The staff never stops", [4, 2, 0], [
@@ -123,7 +123,7 @@ const TREES := {
 		["Kawayan", "Bamboo", "Give way and spring back", [5, 3, 4], [
 			["Salag", "Parry", "shield", {"on": "def", "block": 0.04}],
 			["Igkas", "Spring Back", "ganti", {"on": "atk", "after": "block", "dmg": 0.40}],
-			["Ugat", "Deep Roots", "tree", {"on": "def", "less": 3}], BREATH]],
+			["Ugat", "Deep Roots", "tree", {"on": "def", "less": 0.08}], BREATH]],
 		["Pantas", "The Sage", "Watch, wait and learn", [3, 0, 1], [
 			["Pitik", "Flick", "target", {"on": "atk", "with": "poke", "sure": 0.07}],
 			["Tiyaga", "Patience", "moon", {"on": "atk", "after": "missed", "sure": 0.16}],
@@ -143,7 +143,7 @@ const TREES := {
 		["Gubat", "The Forest", "Hard to corner, hard to catch", [5, 1, 3], [
 			["Magaang Paa", "Light Feet", "paa", {"on": "def", "high": true, "dodge": 0.06}],
 			["Tulak", "Push Off", "archer", {"on": "land", "with": "shove", "stun": 700}],
-			["Kubli", "Cover", "tree", {"on": "def", "less": 3}], BREATH]],
+			["Kubli", "Cover", "tree", {"on": "def", "less": 0.08}], BREATH]],
 	],
 	"javelin": [
 		["Bulusok", "The Plunge", "The throw decides the fight", [0, 4, 3], [
@@ -192,7 +192,7 @@ static func describe(kind: String, t: Dictionary) -> String:
 	if t.has("combo"):
 		return "%s more chance to continue a combo." % pct.call(t.combo)
 	if t.has("less"):
-		return "Every third hit you take deals 1 less damage."
+		return "Every hit you take deals %s less damage." % pct.call(t.less)
 	if t.on == "block" and t.has("stun"):
 		return "After you block, the foe's next attack is delayed by %s." % secs.call(t.stun)
 	if t.on == "block" or t.on == "dodge":

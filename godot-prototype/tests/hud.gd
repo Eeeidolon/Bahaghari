@@ -30,7 +30,7 @@ func _init() -> void:
 			steps += 1
 			if steps % 60 == 0 or main.ended:
 				await process_frame
-				var parts: Array = [main.message, main.plaque, main.banner] + main.titles + main.faces.map(func(f): return f.get_parent()) \
+				var parts: Array = [main.message, main.plaque, main.banner] + main.titles + main.trades + main.crafts + main.quivers + main.faces.map(func(f): return f.get_parent()) \
 					+ main.bars.map(func(b): return b[0].get_parent()) + main.buttons.values().filter(func(b): return b.is_visible_in_tree() and not main.lodge.is_ancestor_of(b))
 				for i in parts.size():
 					if not parts[i].is_visible_in_tree():

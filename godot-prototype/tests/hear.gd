@@ -8,6 +8,7 @@ func _init() -> void:
 	root.add_child(main)
 	await process_frame
 	main.new_fight(int(a[0]))
+	main.unseen = false
 	for i in int(float(a[1]) * 30):
 		await process_frame
 	print("crowd ", main.crowd.calls.map(func(c): return "%.1f %s" % c))

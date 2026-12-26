@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-26 — Godot prototype: different damage, face to face, and a new fight screen
+
+- Damage differs clearly by class. A usual hit is now about 2 for a Skirmisher, 3 for Brawler and Staff, 4 for Shield, 5 for Spear, 6 for Blade and 9 for Heavy. Light weapons strike more often and heavy ones less, so every class still wins about half of its fights. A point of Lakas adds 7.5% damage (was 5.5%).
+- Fractions of damage carry over to the next hit, so bonuses count for small hits too. Carabao Hide and its kin take 8% off every hit instead of 1 off every third.
+- Brawlers and Skirmishers meet arrows and javelins better, and arrows strike Heavies harder, so no matchup is hopeless.
+- Before every fight both mandirigmas are shown side by side: attributes, health, damage, attack speed, chance to land, equipment, talents and condition; in a campaign also the outlook and the risk of death, before anyone is sent. Rivals are shown exactly as they will fight.
+- The fight screen has carved name plates with class, health in the village's colour, the class skill and whether it is used, and arrows or javelins left. Messages stand on a dark strip, damage numbers are solid and grow with the blow, and buttons not needed during a fight wait until its end. A hard blow no longer shakes the view past the arena's edge.
+- Validation: parity with the live rules (8,100 bouts), every class against every other, shown numbers against simulated fights, 120 simulated campaigns, all seasons through their screens, fight-screen overlap checks for every fighter, and the packed page in Chromium.
+
 ## 2026-12-26 — Godot prototype: more experience every day
 
 - Every mandirigma gains 5 experience a day instead of 2, and each training yard improvement adds 2 for everyone instead of 1. The chosen one still gains 16 on a day of training.

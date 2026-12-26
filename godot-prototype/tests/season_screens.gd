@@ -135,7 +135,7 @@ func _days() -> void:
 			_tap("Lay the table")
 			if not Season.s.final.opened:
 				await _look("opening")
-				_send()
+				await _send()
 				await _fight()
 				_check(Season.feast_day() and b.visible, "the evening goes on")
 			if Season.s.final.side < 0:
@@ -151,7 +151,7 @@ func _days() -> void:
 			continue
 		if Season.feast_day():
 			await _look("feast")
-			_send()
+			await _send()
 			await _fight()
 			if Season.s.after:
 				await _look("who eats first")
@@ -228,7 +228,7 @@ func _days() -> void:
 				if bet and not bet.disabled and randf() < 0.6:
 					bet.pressed.emit()
 					await _look("staked")
-				_send()
+				await _send()
 				_check(Season.s.plan.fight != "", "agreed, and still planning")
 				await _look("planned")
 				if randf() < 0.2:
@@ -250,7 +250,7 @@ func _days() -> void:
 					yard.pressed.emit()
 					await _look("better yard")
 				var today_: int = Season.s.day
-				_send()
+				await _send()
 				_check(Season.s.day == today_ and b.visible, "choosing somebody does not end the day")
 			_check(Season.s.plan.focus == what, "most effort on " + what)
 			await _look("most " + what)
@@ -299,16 +299,24 @@ func _send() -> void:
 		var c: Button = b.body.get_node_or_null("card%d" % n)
 		if c and not c.disabled:
 			c.pressed.emit()
+			await _look("compared") # shown before a fight, not before training
+			if main.matchup.visible:
+				_check(main.matchup.body.get_node_or_null("agree") != null, "both are compared first")
+				(main.matchup.body.get_node("agree") as Button).pressed.emit()
 			return
 	_check(false, "nobody to send")
 
 
 func _fight() -> void:
 	_check(not v.visible and Season.s.fight, "the arena")
-	_check(["fight", "random", "swap0", "swap1", "village", "tribe", "help"].all(func(id): return not main.buttons[id].visible), "only the fight that was agreed")
+	_check(["fight", "random", "village", "tribe", "help"].all(func(id): return not main.buttons[id].visible), "only the fight that was agreed")
 	var t := 0
 	while not main.ended and t < 20000:
 		main._process(1.0 / 20)
+		if main.matchup.visible:
+			await _look("face to face")
+			_check(main.time == 0, "the fight waits")
+			(main.matchup.body.get_node("begin") as Button).pressed.emit()
 		t += 1
 		if t % 20 == 10 and t < 200:
 			await _picture("fighting%s %d" % [" in mud" if Season.mud() else "", t])
@@ -414,7 +422,10 @@ func _ink(l: Label) -> Rect2:
 func _look(name_: String) -> void:
 	await process_frame
 	var things := []
-	for c in b.body.get_children():
+	var over: bool = main.matchup.visible
+	var on: Control = main.matchup.body if over else b.body
+	var board := Rect2(20, 16, 1240, 688) if over else SeasonBoard.BOX
+	for c in on.get_children():
 		if c is Button:
 			things.append([c.get_global_rect(), "'%s'" % c.text])
 			var wide: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
@@ -422,12 +433,12 @@ func _look(name_: String) -> void:
 			for l in c.get_children():
 				if l is Label:
 					_check(c.get_global_rect().grow(-4).encloses(_ink(l)), "%s: '%s' leaves its button" % [name_, l.text])
-	for c in b.body.get_children():
+	for c in on.get_children():
 		if c is Label and c.text:
 			var box := _ink(c)
 			if not things.any(func(t): return t[0].encloses(box) and t[1] == "''"):
 				things.append([box, "'%s'" % c.text])
-			_check(SeasonBoard.BOX.grow(-18).encloses(box), "%s: '%s' leaves the board" % [name_, c.text])
+			_check(board.grow(-18).encloses(box), "%s: '%s' leaves the board" % [name_, c.text])
 	for i in things.size():
 		for j in range(i + 1, things.size()):
 			_check(not things[i][0].intersects(things[j][0]), "%s: %s covers %s" % [name_, things[i][1], things[j][1]])

@@ -436,6 +436,9 @@ func proceed() -> void:
 		l._board(body, Rect2(LEFT, y, WIDE, 68), "frame")
 		_line(l, Rect2(LEFT + 24, y + 23, 190, 32), lines[k][0], 21, Lodge.GOLD, true)
 		_line(l, Rect2(LEFT + 220, y + 25, 740, 28), lines[k][1], 18)
+	if plan.fight: # one more look at both
+		l._press(body, Rect2(LEFT + WIDE - 196, 135, 180, 46), "Compare them", func():
+			compare(plan.who, s.offers.filter(func(o): return o.foe == plan.fight)[0])).name = "compare"
 	var warn: Array = Season.advice().filter(func(one): return one[0]).map(func(one): return one[1])
 	if s.offers and not plan.fight and not Season.storm() and Season.can_fight():
 		warn.append("%s, and nobody answers." % ("A messenger waits" if s.offers.size() == 1 else "%d messengers wait" % s.offers.size()))
@@ -644,12 +647,28 @@ func who(what: String, k := 0) -> void:
 		_line(l, Rect2(LEFT + 274, 616, 480, 28), "Win: +%d honor. Lose: -%d honor. You have %d." % [Season.prize(o) * 2, Season.prize(o), Season.s.honor[Season.ours()]] if stake else "A win counts twice, a loss costs %d honor." % Season.prize(o) if Season.can_stake(o) else "Life is stake enough in this one." if o.has("death") else "Not enough honor to stake.", 17, URGENT if stake else Lodge.STRAW)
 	_cards(l, 150, "Choose", Season.s.offers[k] if fight else {}, func(id: String):
 		if fight:
-			Season.agree(k, id, stake)
-			stake = false
-		else:
-			Season.choose_trainee(id)
+			compare(id, Season.s.offers[k], func():
+				Season.agree(k, id, stake)
+				stake = false
+				today())
+			return
+		Season.choose_trainee(id)
 		today())
 	l._press(body, Rect2(LEFT + WIDE - 210, 604, 210, 50), "Back", messengers if fight else today)
+
+
+## Both side by side before anyone is sent. `does` sends them; without it this is only a look.
+func compare(id: String, o: Dictionary, does := Callable()) -> void:
+	var told := _verdict(id, o)
+	var notes := [told]
+	if not id.begins_with("datu"):
+		notes.append(["%d%% risk of death if %s loses" % [_risk(id, o), village.lodge.names[id]], _dread(id, o)])
+	var buttons := [["back", "Close", func(): pass, "button"]]
+	if does.is_valid():
+		buttons = [["back", "Choose someone else", func(): pass, "button"], ["agree", "Send %s" % village.lodge.names[id], func():
+			village.main.agreed = [id, o.foe]
+			does.call(), "button_on"]]
+	village.main.matchup.open([id, o.foe], o, "Face to face", notes, buttons)
 
 
 ## The foe's place in the mud, in the words of a messenger.
@@ -922,9 +941,10 @@ func opening() -> void:
 	_face(l, foe, Vector2(LEFT, 140), 76)
 	_line(l, Rect2(LEFT + 92, 140, WIDE - 92, 60), "The third village opens the evening. %s of %s waits in the ring, %s, level %d. A win brings 2 honor, and nothing is lost." % [l.names[foe], Season.factions[two[0]], _class(foe), maxi(Tribe.of(foe).level, Season.level_of(1))], 18)
 	_cards(l, 226, "Send", {"foe": foe, "from": two[0], "grade": 1, "opener": true}, func(id: String):
-		hide()
-		Season.open_final(id)
-		village.to_bout.emit())
+		compare(id, {"foe": foe, "from": two[0], "grade": 1, "opener": true}, func():
+			hide()
+			Season.open_final(id)
+			village.to_bout.emit()))
 
 
 ## Whose side the third village takes.
@@ -1102,9 +1122,10 @@ func feast() -> void:
 	_line(l, Rect2(LEFT + 110, 142, WIDE - 110, 34), "%s of %s beat %s, and now waits for you." % [l.names[t.foe], Season.factions[t.from], l.names[t.lost]], 22, Lodge.GOLD, true)
 	_line(l, Rect2(LEFT + 110, 176, WIDE - 110, 56), "%s, level %d.%s Winning the last fight of the season is worth 4 honor. Losing it bravely is worth 1, and 3 for them." % [_class(t.foe), maxi(Tribe.of(t.foe).level, Season.level_of(1)), _ground(t.foe)], 17)
 	_cards(l, 236, "Send", {"foe": t.foe, "from": t.from, "grade": 1}, func(id: String):
-		hide()
-		Season.feast_fight(id)
-		village.to_bout.emit())
+		compare(id, {"foe": t.foe, "from": t.from, "grade": 1}, func():
+			hide()
+			Season.feast_fight(id)
+			village.to_bout.emit()))
 
 
 func standings() -> void:

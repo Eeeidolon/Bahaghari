@@ -65,7 +65,7 @@ func _draw() -> void:
 		var flat := sin(f.beat * 1.7) > 0
 		draw_rect(Rect2(at, Vector2(5, 3) * PX if flat else Vector2(3, 4) * PX), c)
 		draw_rect(Rect2(at + Vector2(PX, PX), Vector2(2, 1) * PX), c.darkened(0.25))
-	var font := ThemeDB.fallback_font
+	var font := Lodge.BOLD
 	for n in numbers:
 		var width := font.get_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, n.s).x
 		var c: Color = n.c

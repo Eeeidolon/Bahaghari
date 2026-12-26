@@ -33,6 +33,7 @@ node tests/reference.cjs > /tmp/ref.json
 godot --headless --path . --script tests/parity.gd -- /tmp/ref.json   # rules match the live game
 godot --headless --path . --script tests/tribe.gd -- 0   # talent rules, and what each skill is worth (parts 0 to 3)
 godot --headless --path . --script tests/balance.gd -- 0 # who beats whom, shots against close combat; 1 and 2: what attributes are worth
+godot --headless --path . --script tests/matchup.gd   # the comparison before a fight shows what really happens in it; with a folder it takes pictures
 godot --headless --path . --script tests/care.gd   # days, gold, injuries and healing beds
 godot --headless --path . --script tests/season.gd -- 0 40   # the campaign's rules, saves and whole seasons (other part numbers: other seasons)
 godot --path . --script tests/season_screens.gd -- 0 [folder] [seed]   # plays all three seasons by their buttons (0, 1 or 2: the village); after the seed "rain" or "six" starts in Tag-ulan, "harvest" or "third" in Tag-ani with eight fighters
