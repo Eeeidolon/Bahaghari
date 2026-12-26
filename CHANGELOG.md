@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-26 — Godot prototype: main menu and team battles
+
+- The game opens with a main menu: Campaign, Quick Battle and, smaller, the Free Village (the former Quick Fight, with its levels, gold and injuries kept).
+- Quick Battle is a board of its own: one against one up to five against five, everyone's level, either village, and any mandirigma or Datu by a tap, each with health and damage. It replaces "Watch a battle", and still nothing is earned, lost or saved.
+- Team battles use the same blows, skills and talents as duels. Fighters go for the nearest opponent who is not yet surrounded, those in front keep bows and javelins safe, everyone gets their turn, spent arrows are fetched, and a Datu's call reaches friends nearby. Damage is slightly adjusted per class for team battles only.
+- Both teams stand along the top with faces and health; in the arena everyone has a ring in their team's color and a small health bar.
+- Fixed: preparing opponents above level 8 failed while no campaign had been started.
+- Validation: duel parity with the live game (8,100 bouts, none differ), class balance over thousands of team battles (47 to 56 percent in three against three), 80 team battles checked step by step, quick battle flow with saved games compared, all three seasons through their screens, fight-screen overlap checks, and the packed page in Chromium.
+
 ## 2026-12-26 — Godot prototype: watch a battle
 
 - The first page offers "Watch a battle": straight to the arena with two random mandirigmas or Datus of the same level, from 1 to 8. Either can be changed, another pair takes one tap, and afterwards there is another battle, a rematch or a replay.

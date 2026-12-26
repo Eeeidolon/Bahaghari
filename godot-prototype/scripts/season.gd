@@ -392,7 +392,7 @@ static func _arm_foe(id: String, luck: float) -> void:
 	var gear: Dictionary = f.get("gear", {}).duplicate()
 	for k in 2:
 		var may := Tribe.GATES.filter(func(g): return Tribe.spent(id) >= (g + 4 + 2 * k if g else 0)).size() - 1
-		if may == 3 and (k == 1 or luck > 0.3 or s.year < 2):
+		if may == 3 and (k == 1 or luck > 0.3 or s.get("year", 1) < 2):
 			may = 2
 		gear[SLOTS[k]] = maxi(may, int(gear.get(SLOTS[k], 0)))
 		if gear[SLOTS[k]] == 3 and not f.get("heir", {}).has(SLOTS[k]):

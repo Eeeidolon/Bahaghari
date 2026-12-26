@@ -210,17 +210,17 @@ func start() -> void:
 	_line(l, Rect2(LEFT, 238, WIDE, 60), "Dangal ng Nayon", 46, Lodge.GOLD, true, MIDDLE)
 	_line(l, Rect2(LEFT, 296, WIDE, 30), "Three seasons, one honor", 20, Lodge.STRAW, false, MIDDLE)
 	l._board(body, Rect2(LEFT, 346, 480, 300), "frame")
-	for k in 2:
-		l._board(body, Rect2(LEFT + 500, 346 + k * 153, 480, 147), "frame")
-	_line(l, Rect2(LEFT + 24, 372, 432, 36), "The campaign", 27, Lodge.GOLD, true, MIDDLE)
-	_line(l, Rect2(LEFT + 526, 364, 250, 34), "Watch a battle", 25, Lodge.GOLD, true)
-	_line(l, Rect2(LEFT + 526, 400, 262, 72), "Any two mandirigmas, straight to the arena. Nothing is at stake.", 16)
-	l._press(body, Rect2(LEFT + 798, 392, 160, 54), "Watch", func(): village.main.watch()).name = "watch"
-	_line(l, Rect2(LEFT + 526, 517, 250, 34), "Quick Fight", 25, Lodge.GOLD, true)
-	_line(l, Rect2(LEFT + 526, 553, 262, 72), "A village of your own, with levels, gold and injuries apart from the campaign.", 16)
-	l._press(body, Rect2(LEFT + 798, 545, 160, 54), "Quick Fight", func(): village.to_play.emit(false))
+	l._board(body, Rect2(LEFT + 500, 346, 480, 212), "frame")
+	l._board(body, Rect2(LEFT + 500, 562, 480, 84), "frame")
+	_line(l, Rect2(LEFT + 24, 372, 432, 36), "Campaign", 27, Lodge.GOLD, true, MIDDLE)
+	_line(l, Rect2(LEFT + 524, 366, 432, 36), "Quick Battle", 27, Lodge.GOLD, true, MIDDLE)
+	_line(l, Rect2(LEFT + 536, 408, 408, 60), "One against one, or up to five against five. Straight to the arena, with nothing at stake.", 18, Lodge.IVORY, false, MIDDLE)
+	l._press(body, Rect2(LEFT + 610, 480, 260, 54), "Quick Battle", func(): village.main.quick_battle(), "button_on").name = "quick"
+	_line(l, Rect2(LEFT + 526, 576, 250, 28), "Free Village", 20, Lodge.GOLD, true)
+	_line(l, Rect2(LEFT + 526, 602, 262, 28), "Your own village, without seasons.", 15)
+	l._press(body, Rect2(LEFT + 810, 582, 148, 44), "Visit", func(): village.to_play.emit(false)).name = "free"
 	if not Season.exists():
-		_line(l, Rect2(LEFT + 36, 420, 408, 110), "Lead one village with three mandirigmas through planting, rain and harvest. Then the year is remembered, and a new one begins.", 18, Lodge.IVORY, false, MIDDLE)
+		_line(l, Rect2(LEFT + 36, 416, 408, 110), "Lead one village with three mandirigmas through planting, rain and harvest. Then the year is remembered, and a new one begins.", 18, Lodge.IVORY, false, MIDDLE)
 		l._press(body, Rect2(LEFT + 110, 568, 260, 54), "Begin", found, "button_on")
 		return
 	var s := Season.s

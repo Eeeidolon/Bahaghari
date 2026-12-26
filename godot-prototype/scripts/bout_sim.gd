@@ -156,6 +156,7 @@ var after := ["", ""] ## what just happened to each: block, dodge or missed
 var breath := [true, true] ## Last Breath not used yet
 var back_at := [INF, INF] ## when Mastery returns the class skill
 var mastered := [false, false]
+var foe := [1, 0] ## who each of them is up against right now
 var keep_last := [-1, -1] ## last javelin against a bow: 1 keeps it for a thrust
 
 
@@ -389,7 +390,7 @@ func _sum(i: int, on: String, key: String, now := {}, why = null) -> float:
 			continue
 		if t.has("first") and landed[i] != 1 or t.has("every") and landed[i] % int(t.every) != 0:
 			continue
-		if t.has("low") and not _below_half(i) or t.has("high") and _below_half(i) or t.has("weak") and not _below_half(1 - i):
+		if t.has("low") and not _below_half(i) or t.has("high") and _below_half(i) or t.has("weak") and not _below_half(foe[i]):
 			continue
 		total += t[key]
 		if why != null and (t.has("first") or t.has("every") or t.has("after")):

@@ -108,9 +108,9 @@ func _init() -> void:
 	await _village()
 	b.start()
 	await _look("start again")
-	_tap("Quick Fight")
+	_tap("Visit")
 	_wait(0.3)
-	_check(not Season.on and v.arena_button.text == "Arena" and v.trainees.size() == 2, "Quick Fight as before")
+	_check(not Season.on and v.arena_button.text == "Arena" and v.trainees.size() == 2, "the free village as before")
 	v.choice.open()
 	for k in bad:
 		print("PROBLEM ", k)

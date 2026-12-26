@@ -25,8 +25,11 @@ var freeze := 0.0
 var speed := 1.0
 var matchup := Matchup.new() ## both fighters side by side, before every fight
 var unseen := false ## this pair has not been shown there yet
-var watching := false ## a battle just to look at: everyone is lent a level, and nothing is kept
-var watch_level := 1
+var watching := false ## a quick battle: everyone is lent a level, and nothing is kept
+var teams: Array = [] ## who stands on each side when many fight, empty in a duel
+var many := TeamView.new()
+var quick := QuickBoard.new()
+var falls := {} ## who goes down, when and how
 var keeps := true ## whether what happens was being written down before
 var agreed := [] ## the pair seen when the fight was agreed
 var next_strike := 0
@@ -63,6 +66,7 @@ var picker: Control
 var lodge := Lodge.new()
 var village := Village.new()
 var hud: CanvasLayer
+var duel := Control.new() ## the health of two
 @export var start_in_village := false ## the game opens there, the tests in the arena
 var faces: Array = []
 var cloths: Array = []
@@ -95,14 +99,13 @@ func _ready() -> void:
 	puddles.hits = Rect2(300, 450, 940, 440)
 	add_child(puddles)
 	add_child(spent)
+	many.main = self
+	add_child(many)
 	actors.y_sort_enabled = true
 	add_child(actors)
-	for i in 2:
-		var f := Fighter.new()
-		f.setup(picked[i], 1.0 if i == 0 else -1.0)
-		actors.add_child(f)
-		fighters.append(f)
+	_stand(picked, 1)
 	add_child(flying)
+	add_child(many.over)
 	add_child(effects)
 	rain.px = Fighter.ART * 1.25
 	rain.area = Rect2(0, 0, 1536, 1024)
@@ -132,8 +135,59 @@ func _ready() -> void:
 		village.season.start()
 
 
+## Whoever fights next takes their place in the arena, the first `left` of them on the left.
+func _stand(ids: Array, left: int) -> void:
+	while fighters.size() > ids.size():
+		var gone: Fighter = fighters.pop_back()
+		actors.remove_child(gone)
+		gone.queue_free()
+	for i in ids.size():
+		var side := 1.0 if i < left else -1.0
+		if i == fighters.size():
+			fighters.append(Fighter.new())
+			fighters[i].setup(ids[i], side)
+			actors.add_child(fighters[i])
+		elif fighters[i].id != ids[i]:
+			fighters[i].setup(ids[i], side)
+		fighters[i].facing = side
+	for one in [[hp, 0.0], [hp_shown, 0.0], [shown_action, ""], [blend_from, {}], [blend_age, 1.0], [walked, 0.0], [ammo, 0], [_aloft, false]]:
+		one[0].resize(ids.size())
+		one[0].fill(one[1])
+
+
+## Many against many. Nothing is ever earned there.
+func _clash(value: int, again: bool) -> void:
+	var ids: Array = teams[0] + teams[1]
+	_stand(ids, teams[0].size())
+	unseen = false
+	if not again:
+		sheets = []
+		for i in ids.size():
+			sheets.append(Matchup.sheet(ids[i], int(i >= teams[0].size())).merged({"name": NAMES[ids[i]]}))
+	many.plan(sheets.duplicate(true), teams[0].size(), value)
+	many.fill(ids)
+	_begin(again)
+	_count()
+	_fit(message, "%s against %s." % [many.camp(0), many.camp(1)], 22)
+	camera.position = Vector2(768, 560)
+
+
+## How many are still on their feet.
+func _count() -> void:
+	plaque.show()
+	_fit(banner, "%d  against  %d" % [many.count(0), many.count(1)], 30)
+
+
 func new_fight(value: int, again := false) -> void:
 	seed_value = value
+	many.visible = not teams.is_empty()
+	many.over.visible = many.visible
+	many.hud.visible = many.visible
+	duel.visible = not many.visible
+	if teams:
+		earning = false
+		_clash(value, again)
+		return
 	earning = not again
 	var stand_in := "" if again or Season.on else _stand_ins()
 	if Care.on and Care.lead != picked[0]:
@@ -142,9 +196,8 @@ func new_fight(value: int, again := false) -> void:
 	if not again:
 		unseen = true
 		sheet_hurt = [Care.is_hurt(picked[0]), Care.is_hurt(picked[1])]
+	_stand(picked, 1)
 	for i in 2:
-		if fighters[i].id != picked[i]:
-			fighters[i].setup(picked[i], fighters[i].facing)
 		_fit(titles[i], _name(i), 21)
 		_fit(trades[i], "Datu" if picked[i] in DATU_FACTION else TITLES[fighters[i].type], 15)
 		quivers[i].add_theme_color_override("font_color", Color("ff9c7c") if sheet_hurt[i] else IVORY)
@@ -156,6 +209,12 @@ func new_fight(value: int, again := false) -> void:
 	result = sim.simulate()
 	units = result.units
 	_schedule()
+	_begin(again)
+	_fit(message, stand_in if stand_in else "%s faces %s." % [_name(0), _name(1)], 22)
+
+
+## Everyone in their places, and the sand swept.
+func _begin(again: bool) -> void:
 	time = 0
 	freeze = 0
 	next_strike = 0
@@ -164,7 +223,7 @@ func new_fight(value: int, again := false) -> void:
 	arena.clear()
 	crowd.clear()
 	plaque.hide()
-	for i in 2:
+	for i in fighters.size():
 		hp[i] = units[i].max_hp
 		hp_shown[i] = hp[i]
 		shown_action[i] = ""
@@ -179,7 +238,6 @@ func new_fight(value: int, again := false) -> void:
 	if not again: # what the light was when the fight began, for its replay too
 		harvest_night = Season.autumn() == 1
 	arena.fill(Season.autumn() >= 0)
-	_fit(message, stand_in if stand_in else "%s faces %s." % [_name(0), _name(1)], 22)
 	camera.position = Vector2(768, 440)
 	camera.zoom = Vector2.ONE * 0.84
 	_show_buttons()
@@ -193,7 +251,7 @@ func _face_off() -> void:
 			new_fight(int(randi() % 100000))
 			unseen = false, "button_on"]]
 	if watching:
-		does = [["mine", "Change left", _swap.bind(0), "button"], ["theirs", "Change right", _swap.bind(1), "button"], ["other", "Another pair", random_pair, "button"]] + does
+		does = [["back", "Change fighters", quick.open, "button"]] + does
 	elif not Season.on:
 		does = [["mine", "Change yours", _swap.bind(0), "button"], ["theirs", "Change theirs", _swap.bind(1), "button"]] + does
 	matchup.open(picked, Season.s.fight if Season.on else {}, "Face to face", [], does)
@@ -205,9 +263,10 @@ func _swap(i: int) -> void:
 	_open_picker(i)
 
 
-## Straight to the arena, to watch any two mandirigmas of one level. What was learned, earned
-## or suffered in Quick Fight and in the campaign is put away meanwhile and never touched.
-func watch() -> void:
+## A quick battle: any mandirigmas of one level, one against one or many against many. What
+## was learned, earned or suffered in the campaign and in the free village is put away
+## meanwhile and never touched.
+func quick_battle() -> void:
 	watching = true
 	keeps = Tribe.saving
 	Season.play(false)
@@ -218,12 +277,26 @@ func watch() -> void:
 	show()
 	hud.show()
 	crowd.set_enabled(sound.enabled)
-	random_pair()
+	quick.open()
 
 
-## Back to the first page, with everything as it was left.
-func _stop_watching() -> void:
+## The two sides that were put together, as the board has them.
+func quick_start() -> void:
+	var sides: Array = quick.sides
+	many.camps = quick.camps.duplicate()
+	if sides[0].size() == 1:
+		teams = []
+		picked = [sides[0][0], sides[1][0]]
+	else:
+		teams = sides.duplicate(true)
+	new_fight(int(randi() % 100000))
+
+
+## Back to the main menu, with everything as it was left.
+func leave_quick() -> void:
 	watching = false
+	quick.hide()
+	teams = []
 	Tribe.saving = keeps
 	Care.on = true
 	Season.play(false)
@@ -233,13 +306,6 @@ func _stop_watching() -> void:
 	new_fight(int(randi() % 100000))
 	_open_village()
 	village.season.start()
-
-
-## Both know as much as each other, and have spent their points their own way.
-func _lend() -> void:
-	Tribe.folk = {}
-	for id in picked:
-		Season.ready_foe(id, watch_level)
 
 
 ## Whoever is seriously hurt stays in the Healing House and a clan mate steps in.
@@ -320,8 +386,9 @@ func _variant(base: String, before: String, roll: int) -> String:
 ## Turns rules events into a schedule with room for each windup, then plans
 ## where both fighters stand so the drawn weapon meets the opponent.
 func _schedule() -> void:
-	strikes.clear()
+	strikes = []
 	ending = {}
+	falls = {}
 	tracks = [[], []]
 	var last := -INF
 	var used := ["", ""]
@@ -467,6 +534,8 @@ func _schedule() -> void:
 			_walk(w, extra)
 	if ending:
 		ending.t += extra
+		if ending.loser >= 0:
+			falls[ending.loser] = ending
 
 
 func _goes_to_pick_up(n: int) -> bool:
@@ -569,6 +638,8 @@ func _sprint(i: int, where: Vector2) -> float:
 
 
 func _place(i: int, ms: float) -> Vector2:
+	if teams:
+		return many.place(i, ms)
 	var track: Array = tracks[i]
 	for k in range(1, track.size()):
 		if ms < track[k][0]:
@@ -586,7 +657,7 @@ func _process(delta: float) -> void:
 			sky.struck = false
 			rain_sound.strike()
 	rain_sound.advance(delta, Season.painted(), village.visible and village.inside != "")
-	if not picker.visible and not lodge.visible and not village.visible and not matchup.visible:
+	if not picker.visible and not lodge.visible and not village.visible and not matchup.visible and not quick.visible:
 		if unseen:
 			_face_off()
 		else:
@@ -608,19 +679,27 @@ func step(delta: float) -> void:
 	for s in strikes:
 		if s.flight > 0 and s.cue <= time and s.cue > time - delta * 1000.0:
 			sound.play("dodge")
-	for i in 2:
+	for i in fighters.size():
+		if teams:
+			fighters[i].facing = many.look(i, time)
 		_arm(i)
 		_animate(i, delta)
 	spent.queue_redraw()
 	flying.queue_redraw()
 	effects.advance(delta)
 	_weather(real)
-	arena.advance(real, (fighters[0].position.x + fighters[1].position.x) / 2)
+	arena.advance(real, camera.position.x if teams else (fighters[0].position.x + fighters[1].position.x) / 2)
 	crowd.advance(real)
 	_camera(real)
 	_hud(real)
 	if ending and not ended and time > ending.t + (1700 if ending.loser >= 0 else 300):
 		ended = true
+		if teams:
+			var left := many.count(ending.winner)
+			_fit(banner, "%s wins" % many.camp(ending.winner), 38)
+			_fit(message, "%s still standing." % (["Nobody is", "One is"][left] if left < 2 else "%d are" % left), 22)
+			_show_buttons()
+			return
 		var winner: String = _name(ending.winner)
 		_fit(banner, "%s wins" % winner, 38)
 		plaque.show()
@@ -629,9 +708,7 @@ func step(delta: float) -> void:
 			_campaign_end()
 		else:
 			_show_buttons()
-		if watching:
-			earning = false
-		if not Season.on and earning: # a replay teaches nothing new
+		if not Season.on and earning and not watching: # a replay teaches nothing new
 			earning = false
 			var before := Care.gold
 			var fresh := Care.after_fight(picked, ending.winner, ending.how, randf)
@@ -674,20 +751,27 @@ func _arm(i: int) -> void:
 			f.carried = left - (2 if f.lifting else 1)
 
 
+func _winners() -> Array:
+	return [ending.winner] if teams.is_empty() else range(fighters.size()).filter(func(i): return many.sim.side(i) == ending.winner)
+
+
 ## The newest thing that has started happening to this fighter wins.
 func _action(i: int) -> Array:
-	if ending:
-		if i == ending.loser and time >= ending.t:
-			return ["yield" if ending.how == "spared" else "fall", time - ending.t, "end"]
-		if i == ending.winner and time >= ending.t + (900 if ending.loser >= 0 else 100):
-			return ["victory", 0.0, "end"]
-	var greeting := time - 520.0 - i * 160
+	if falls.has(i):
+		if time >= falls[i].t:
+			return ["yield" if falls[i].how == "spared" else "fall", time - falls[i].t, "end"]
+	elif ending and i in _winners() and time >= ending.t + (900 if ending.loser >= 0 else 100):
+		return ["victory", 0.0, "end"]
+	var greeting := time - 520.0 - (i * 160 if teams.is_empty() else i * 97 % 400)
 	if greeting > -500 and greeting < 620: # a nod before the bout
 		return ["salute", greeting, "salute"]
 	var best: Array = ["", 0.0, ""]
 	var newest := -INF
-	for k in range(maxi(0, next_strike - 4), mini(strikes.size(), next_strike + 3)):
+	var around := 1 if teams.is_empty() else fighters.size() # how many blows may be under way
+	for k in range(maxi(0, next_strike - 4 * around), mini(strikes.size(), next_strike + 3 * around)):
 		var s: Dictionary = strikes[k]
+		if s.actor != i and s.target != i:
+			continue
 		var move: String = s.move if s.actor == i else s.reaction
 		if move == "":
 			continue
@@ -787,7 +871,7 @@ func _face(i: int, action: Array) -> String:
 	var rest := "blink" if fmod(beat, 3.4) < 0.12 else "calm"
 	match action[0]:
 		"victory":
-			var since: float = time - ending.t - (900 if ending.loser >= 0 else 100)
+			var since: float = time - ending.t - (900 if ending.loser >= 0 else 100) - (0 if teams.is_empty() else i * 83 % 500)
 			return "cheer" if since > 150 and since < 1000 else rest
 		"hurt", "gut", "buckle", "stagger": return "hurt" if ms < 240 else rest
 		"fall": return "hurt" if ms < 640 else "ko"
@@ -824,56 +908,70 @@ func _trail(i: int, action: Array) -> void:
 		f.trail.append([root + pts.tip * flip, root + inner * flip])
 
 
+## Words and numbers over somebody's head, smaller where many fight.
+func _call(at: Vector2, words: String, color: Color, size: int) -> void:
+	if words:
+		effects.number(at, words, color, size if teams.is_empty() else int(size * 0.72))
+
+
 func _impact(s: Dictionary) -> void:
-	var b: int = 1 - s.actor
-	var side := 1.0 if s.actor == 0 else -1.0
+	var b: int = s.target
+	var side := fighters[s.actor].facing
+	var calm := 1.0 if teams.is_empty() else 0.35 # one blow among many stops nobody else
 	var heading := 0.0 if side > 0 else PI
-	_fit(message, s.text, 22)
+	if teams.is_empty():
+		_fit(message, s.text, 22)
+	elif s.effect == "hit" and s.hp[b] <= 0:
+		_fit(message, "%s brings down %s." % [NAMES[fighters[s.actor].id], NAMES[fighters[b].id]], 22)
+	elif s.skill if s.has("skill") else false:
+		_fit(message, "%s uses %s." % [NAMES[fighters[s.actor].id], BoutSim.SKILL_NAMES[s.skill]], 22)
 	if s.effect == "pickup":
 		return
 	if s.effect == "rally":
-		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
+		_call(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
 		effects.burst(fighters[s.actor].position + Vector2(0, -150) * Fighter.SIZE, 14, Color("ffcf5e"), 300, -PI / 2, 3.0)
 		arena.cheer(fighters[s.actor].position, 0.8, 1.2)
 		crowd.react("cheer")
 		return
 	if s.effect == "hit" and s.has("shove"):
-		freeze = 0.05
-		shake = 5.0
+		freeze = 0.05 * calm
+		shake = 5.0 * calm
 		effects.burst(s.contact, 9, Color("ffe2ad"), 420, heading, 0.9)
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Shoved", Color("ffd98a"), 28)
+		_call(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Shoved", Color("ffd98a"), 28)
 		sound.play("block")
 	elif s.effect == "hit":
 		hp[b] = s.hp[b]
 		var final: bool = s.hp[b] <= 0
 		var strong: bool = final or s.blow >= 7 or s.skill != ""
 		fighters[b].flash = 1.0
-		freeze = 0.13 if final else (0.085 if strong else 0.055)
-		shake = 9.0 if strong else 4.0
+		freeze = (0.13 if final else (0.085 if strong else 0.055)) * calm
+		shake = (9.0 if strong else 4.0) * calm
+		if final and teams:
+			_count()
 		effects.burst(s.contact, 16 if strong else 9, Color("ffe2ad"), 620, heading, 0.9)
 		effects.burst(s.contact, 5, Color("a8332a"), 330 * Fighter.SIZE, heading, 0.7)
 		var called: Array = s.get("boosts", [])
 		for k in called.size():
-			effects.number(fighters[s.actor].position + Vector2(0, -335 - 44 * k) * Fighter.SIZE, called[k], Color("ffcf5e"), 30)
+			_call(fighters[s.actor].position + Vector2(0, -335 - 44 * k) * Fighter.SIZE, called[k], Color("ffcf5e"), 30)
 		if s.has("saved"):
-			effects.number(fighters[b].position + Vector2(0, -345) * Fighter.SIZE, s.saved, Color("d8e8b0"), 34)
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("fff3d6") if not strong else Color("ffc247"), clampi(30 + int(s.blow) * 2, 34, 60))
+			_call(fighters[b].position + Vector2(0, -345) * Fighter.SIZE, s.saved, Color("d8e8b0"), 34)
+		_call(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, str(s.blow), Color("fff3d6") if not strong else Color("ffc247"), clampi(30 + int(s.blow) * 2, 34, 60))
 		sound.play("finish" if final else ("heavy" if strong else "hit"))
 		arena.cheer(s.contact, 1.0 if final else (0.75 if strong else 0.34), 9.0 if final else (1.1 if strong else 0.6))
 		crowd.react("roar" if final else ("cheer" if strong else "clap"))
 	elif s.effect == "block":
-		freeze = 0.04
-		shake = 2.5
+		freeze = 0.04 * calm
+		shake = 2.5 * calm
 		effects.burst(s.contact, 13, Color("fff3c4"), 520, heading + PI, 1.3)
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.defense] if s.has("defense") else "Block", Color("ffcf5e") if s.has("defense") else Color("cfe3ea"), 34 if s.has("defense") else 28)
+		_call(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.defense] if s.has("defense") else "Block" if teams.is_empty() else "", Color("ffcf5e") if s.has("defense") else Color("cfe3ea"), 34 if s.has("defense") else 28)
 		sound.play("block")
 	else:
-		effects.number(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge", Color("d8e8b0"), 28)
+		_call(fighters[b].position + Vector2(0, -292) * Fighter.SIZE, "Dodge" if teams.is_empty() else "", Color("d8e8b0"), 28)
 		sound.play("dodge")
 		crowd.react("ooh")
 	if s.skill and s.skill != "staff": # Turning Guard was named when it caught the blow
-		effects.number(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
-	for i in 2:
+		_call(fighters[s.actor].position + Vector2(0, -335) * Fighter.SIZE, BoutSim.SKILL_NAMES[s.skill], Color("ffcf5e"), 34)
+	for i in [s.actor, b]:
 		_kick(fighters[i].position + Vector2(-20 * fighters[i].facing, 0) * Fighter.SIZE, 3, 0.2, 60)
 
 
@@ -906,13 +1004,20 @@ func _weather(delta: float) -> void:
 func _camera(delta: float) -> void:
 	var a := fighters[0].position
 	var b := fighters[1].position
+	if teams: # everyone who still stands
+		var standing := range(fighters.size()).filter(many.up).map(func(i): return fighters[i].position)
+		a = standing[0]
+		b = standing[0]
+		for p in standing:
+			a = a.min(p)
+			b = b.max(p)
 	var spread := absf(a.x - b.x)
 	var zoom := clampf(760.0 / maxf(spread + 480, 1), 0.86, 1.0)
 	if ended:
 		zoom = 0.92
 	var w := 1.0 - exp(-delta * 2.6)
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, w)
-	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -150), w)
+	camera.position = camera.position.lerp((a + b) / 2 + Vector2(0, -150 if teams.is_empty() else -80), w)
 	shake = maxf(0, shake - delta * 40)
 	var half := Vector2(640, 360) / camera.zoom # never past the edge of the arena
 	var most := Vector2(1536, 1024) - half
@@ -967,6 +1072,8 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	hud = layer
 	add_child(layer)
+	layer.add_child(duel)
+	layer.add_child(many.hud)
 	for i in 2:
 		var align := HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		var other := HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT
@@ -975,13 +1082,13 @@ func _build_hud() -> void:
 		plate.position = Vector2(116 if i == 0 else 834, 12)
 		plate.size = Vector2(330, 104)
 		plate.add_theme_stylebox_override("panel", Lodge.skin("frame", 13))
-		layer.add_child(plate)
+		duel.add_child(plate)
 		var frame := Panel.new()
 		frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		frame.position = Vector2(16 if i == 0 else 1160, 12)
 		frame.size = Vector2(104, 104)
 		frame.add_theme_stylebox_override("panel", Lodge.skin("frame", 13))
-		layer.add_child(frame)
+		duel.add_child(frame)
 		var cloth := TextureRect.new() # the face stands on its faction's cloth, inside the wood
 		cloth.texture_filter = Lodge.SOFT
 		cloth.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1039,22 +1146,20 @@ func _build_hud() -> void:
 	_button(row, "boast", "Boast to the crowd: +10 gold", _reply.bind("boast"))
 	_button(row, "home", "Back to the village", _reply.bind(""))
 	_button(row, "fight", "New fight", func():
-		if watching:
-			random_pair()
-		else:
-			new_fight(int(randi() % 100000)))
-	_button(row, "pair", "Change fighters", _face_off)
+		new_fight(int(randi() % 100000))
+		if watching: # both were seen already
+			unseen = false)
+	_button(row, "pair", "Change fighters", quick.open)
 	_button(row, "tribe", "Mandirigmas", _open_lodge)
 	_button(row, "random", "Random pair", random_pair)
 	_button(row, "replay", "Replay", func(): new_fight(seed_value, true))
 	_button(row, "slow", "Slow motion: off", toggle_slow)
 	_button(row, "village", "Village", func():
 		if watching:
-			_stop_watching()
+			leave_quick()
 		else:
 			_open_village())
 	_button(row, "sound", "Sound: on", toggle_sound)
-	_build_picker(layer)
 	lodge.names = NAMES
 	lodge.titles = TITLES
 	lodge.factions = FACTIONS
@@ -1063,6 +1168,9 @@ func _build_hud() -> void:
 	add_child(above)
 	matchup.lodge = lodge
 	above.add_child(matchup)
+	quick.main = self
+	above.add_child(quick)
+	_build_picker(above)
 	above.add_child(lodge)
 	lodge.hide()
 	village.main = self
@@ -1188,7 +1296,9 @@ func _show_buttons() -> void:
 	for id in ["random", "tribe"]: # while they fight only what is of use then
 		buttons[id].visible = not Season.on and ended and not watching
 	buttons.pair.visible = watching and ended
-	buttons.fight.text = "Another battle" if watching else "New fight"
+	if watching:
+		buttons.fight.visible = ended
+	buttons.fight.text = "Fight again" if watching else "New fight"
 	buttons.village.text = "Main menu" if watching else "Village"
 	buttons.replay.visible = ended
 	var after: Dictionary = Season.s.get("after", {}) if Season.on and ended else {}
@@ -1207,9 +1317,6 @@ func random_pair() -> void:
 	if Care.on: # your own faction stays yours
 		var ours := func(id): return Lodge.faction_of(id) == Lodge.faction_of(Care.lead)
 		picked = [all.filter(ours)[0], all.filter(func(id): return not ours.call(id))[0]]
-	if watching:
-		watch_level = randi_range(1, 8)
-		_lend()
 	new_fight(int(randi() % 100000))
 
 
@@ -1317,18 +1424,24 @@ func _open_picker(i: int) -> void:
 		cells[id][0].disabled = Care.unfit(id)
 		cells[id][0].modulate = Color(0.6, 0.55, 0.55) if Care.unfit(id) else Color.WHITE
 		cells[id][1].text = "Healing" if Care.unfit(id) else cells[id][2] + (", hurt" if Care.is_hurt(id) else "")
+		if quick.visible and quick.taken(id):
+			cells[id][0].disabled = true
+			cells[id][0].modulate = Color(0.6, 0.55, 0.55)
+			cells[id][1].text = "Already chosen"
 	picker.get_node("Heading").text = "Choose the %s fighter" % ["left", "right"][i]
+	buttons.close.text = "Back" if quick.visible else "Back to the fight"
 	for id in cells:
 		_show_face(id)
-	_show_page(Lodge.faction_of(picked[i]))
+	_show_page(Lodge.faction_of(quick.now() if quick.visible else picked[i]))
 	picker.show()
 
 
 func _choose(id: String) -> void:
-	picked[choosing] = id
 	picker.hide()
-	if watching:
-		_lend()
+	if quick.visible:
+		quick.put(id)
+		return
+	picked[choosing] = id
 	new_fight(int(randi() % 100000))
 
 
@@ -1393,8 +1506,12 @@ func toggle_sound() -> void:
 
 
 func _hud(delta: float) -> void:
-	for i in 2:
+	for i in fighters.size():
 		hp_shown[i] = maxf(hp[i], hp_shown[i] - delta * 14) if hp_shown[i] > hp[i] else hp[i]
+	if teams:
+		many.advance()
+		return
+	for i in 2:
 		var full: float = units[i].max_hp
 		for k in 2:
 			var bar: ColorRect = bars[i][k]
