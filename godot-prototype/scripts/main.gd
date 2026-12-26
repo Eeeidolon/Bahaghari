@@ -25,6 +25,9 @@ var freeze := 0.0
 var speed := 1.0
 var matchup := Matchup.new() ## both fighters side by side, before every fight
 var unseen := false ## this pair has not been shown there yet
+var watching := false ## a battle just to look at: everyone is lent a level, and nothing is kept
+var watch_level := 1
+var keeps := true ## whether what happens was being written down before
 var agreed := [] ## the pair seen when the fight was agreed
 var next_strike := 0
 var hp := [0.0, 0.0]
@@ -185,8 +188,13 @@ func new_fight(value: int, again := false) -> void:
 ## Both fighters side by side. The fight waits until it is told to begin.
 func _face_off() -> void:
 	unseen = false
-	var does := [["begin", "Begin the fight", func(): pass, "button_on"]]
-	if not Season.on:
+	var does := [["begin", "Begin the fight", func():
+		if ended: # these two once more
+			new_fight(int(randi() % 100000))
+			unseen = false, "button_on"]]
+	if watching:
+		does = [["mine", "Change left", _swap.bind(0), "button"], ["theirs", "Change right", _swap.bind(1), "button"], ["other", "Another pair", random_pair, "button"]] + does
+	elif not Season.on:
 		does = [["mine", "Change yours", _swap.bind(0), "button"], ["theirs", "Change theirs", _swap.bind(1), "button"]] + does
 	matchup.open(picked, Season.s.fight if Season.on else {}, "Face to face", [], does)
 
@@ -195,6 +203,43 @@ func _face_off() -> void:
 func _swap(i: int) -> void:
 	unseen = true
 	_open_picker(i)
+
+
+## Straight to the arena, to watch any two mandirigmas of one level. What was learned, earned
+## or suffered in Quick Fight and in the campaign is put away meanwhile and never touched.
+func watch() -> void:
+	watching = true
+	keeps = Tribe.saving
+	Season.play(false)
+	Tribe.saving = false
+	Care.on = false
+	village.season.hide()
+	village.hide()
+	show()
+	hud.show()
+	crowd.set_enabled(sound.enabled)
+	random_pair()
+
+
+## Back to the first page, with everything as it was left.
+func _stop_watching() -> void:
+	watching = false
+	Tribe.saving = keeps
+	Care.on = true
+	Season.play(false)
+	picked = ["olive-rattan-blade-a", "indigo-clay-spear-b"]
+	if Care.lead:
+		_send_left(Care.lead)
+	new_fight(int(randi() % 100000))
+	_open_village()
+	village.season.start()
+
+
+## Both know as much as each other, and have spent their points their own way.
+func _lend() -> void:
+	Tribe.folk = {}
+	for id in picked:
+		Season.ready_foe(id, watch_level)
 
 
 ## Whoever is seriously hurt stays in the Healing House and a clan mate steps in.
@@ -584,6 +629,8 @@ func step(delta: float) -> void:
 			_campaign_end()
 		else:
 			_show_buttons()
+		if watching:
+			earning = false
 		if not Season.on and earning: # a replay teaches nothing new
 			earning = false
 			var before := Care.gold
@@ -991,12 +1038,21 @@ func _build_hud() -> void:
 	_button(row, "help", "Help them up: +1 honor", _reply.bind("help"))
 	_button(row, "boast", "Boast to the crowd: +10 gold", _reply.bind("boast"))
 	_button(row, "home", "Back to the village", _reply.bind(""))
-	_button(row, "fight", "New fight", func(): new_fight(int(randi() % 100000)))
+	_button(row, "fight", "New fight", func():
+		if watching:
+			random_pair()
+		else:
+			new_fight(int(randi() % 100000)))
+	_button(row, "pair", "Change fighters", _face_off)
 	_button(row, "tribe", "Mandirigmas", _open_lodge)
 	_button(row, "random", "Random pair", random_pair)
 	_button(row, "replay", "Replay", func(): new_fight(seed_value, true))
 	_button(row, "slow", "Slow motion: off", toggle_slow)
-	_button(row, "village", "Village", _open_village)
+	_button(row, "village", "Village", func():
+		if watching:
+			_stop_watching()
+		else:
+			_open_village())
 	_button(row, "sound", "Sound: on", toggle_sound)
 	_build_picker(layer)
 	lodge.names = NAMES
@@ -1130,7 +1186,10 @@ func _show_buttons() -> void:
 	for id in ["fight", "random", "village", "tribe"]:
 		buttons[id].visible = not Season.on
 	for id in ["random", "tribe"]: # while they fight only what is of use then
-		buttons[id].visible = not Season.on and ended
+		buttons[id].visible = not Season.on and ended and not watching
+	buttons.pair.visible = watching and ended
+	buttons.fight.text = "Another battle" if watching else "New fight"
+	buttons.village.text = "Main menu" if watching else "Village"
 	buttons.replay.visible = ended
 	var after: Dictionary = Season.s.get("after", {}) if Season.on and ended else {}
 	var meal: bool = after.get("feast", false) and Season.rains()
@@ -1148,6 +1207,9 @@ func random_pair() -> void:
 	if Care.on: # your own faction stays yours
 		var ours := func(id): return Lodge.faction_of(id) == Lodge.faction_of(Care.lead)
 		picked = [all.filter(ours)[0], all.filter(func(id): return not ours.call(id))[0]]
+	if watching:
+		watch_level = randi_range(1, 8)
+		_lend()
 	new_fight(int(randi() % 100000))
 
 
@@ -1265,6 +1327,8 @@ func _open_picker(i: int) -> void:
 func _choose(id: String) -> void:
 	picked[choosing] = id
 	picker.hide()
+	if watching:
+		_lend()
 	new_fight(int(randi() % 100000))
 
 

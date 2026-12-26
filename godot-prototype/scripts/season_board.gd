@@ -209,12 +209,16 @@ func start() -> void:
 		_face(l, "datu-%d" % f, Vector2(367 + f * 192, 62), 162)
 	_line(l, Rect2(LEFT, 238, WIDE, 60), "Dangal ng Nayon", 46, Lodge.GOLD, true, MIDDLE)
 	_line(l, Rect2(LEFT, 296, WIDE, 30), "Three seasons, one honor", 20, Lodge.STRAW, false, MIDDLE)
+	l._board(body, Rect2(LEFT, 346, 480, 300), "frame")
 	for k in 2:
-		l._board(body, Rect2(LEFT + k * 500, 346, 480, 300), "frame")
+		l._board(body, Rect2(LEFT + 500, 346 + k * 153, 480, 147), "frame")
 	_line(l, Rect2(LEFT + 24, 372, 432, 36), "The campaign", 27, Lodge.GOLD, true, MIDDLE)
-	_line(l, Rect2(LEFT + 524, 372, 432, 36), "Quick Fight", 27, Lodge.GOLD, true, MIDDLE)
-	_line(l, Rect2(LEFT + 536, 420, 408, 90), "Any two mandirigmas, as often as you like. Its levels, gold and injuries stay apart from the campaign.", 18, Lodge.IVORY, false, MIDDLE)
-	var quick := l._press(body, Rect2(LEFT + 610, 568, 260, 54), "Quick Fight", func(): village.to_play.emit(false))
+	_line(l, Rect2(LEFT + 526, 364, 250, 34), "Watch a battle", 25, Lodge.GOLD, true)
+	_line(l, Rect2(LEFT + 526, 400, 262, 72), "Any two mandirigmas, straight to the arena. Nothing is at stake.", 16)
+	l._press(body, Rect2(LEFT + 798, 392, 160, 54), "Watch", func(): village.main.watch()).name = "watch"
+	_line(l, Rect2(LEFT + 526, 517, 250, 34), "Quick Fight", 25, Lodge.GOLD, true)
+	_line(l, Rect2(LEFT + 526, 553, 262, 72), "A village of your own, with levels, gold and injuries apart from the campaign.", 16)
+	l._press(body, Rect2(LEFT + 798, 545, 160, 54), "Quick Fight", func(): village.to_play.emit(false))
 	if not Season.exists():
 		_line(l, Rect2(LEFT + 36, 420, 408, 110), "Lead one village with three mandirigmas through planting, rain and harvest. Then the year is remembered, and a new one begins.", 18, Lodge.IVORY, false, MIDDLE)
 		l._press(body, Rect2(LEFT + 110, 568, 260, 54), "Begin", found, "button_on")

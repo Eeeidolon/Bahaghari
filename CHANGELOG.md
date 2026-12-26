@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-26 — Godot prototype: watch a battle
+
+- The first page offers "Watch a battle": straight to the arena with two random mandirigmas or Datus of the same level, from 1 to 8. Either can be changed, another pair takes one tap, and afterwards there is another battle, a rematch or a replay.
+- Nothing is won, lost or written down while watching: Quick Fight and the campaign stay exactly as they were.
+- Validation: a saved game compared before and after watching, the comparison and fighter picker, all seasons through their screens, fight-screen overlap checks, and the packed page in Chromium.
+
 ## 2026-12-26 — Godot prototype: different damage, face to face, and a new fight screen
 
 - Damage differs clearly by class. A usual hit is now about 2 for a Skirmisher, 3 for Brawler and Staff, 4 for Shield, 5 for Spear, 6 for Blade and 9 for Heavy. Light weapons strike more often and heavy ones less, so every class still wins about half of its fights. A point of Lakas adds 7.5% damage (was 5.5%).
